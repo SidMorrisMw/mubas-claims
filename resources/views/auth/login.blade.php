@@ -96,7 +96,7 @@
         <!-- Right: image panel -->
         <div class="hidden md:block flex-1 relative">
             <img
-                src="https://images.unsplash.com/photo-1523050854058-8df90110c9f1?q=80&w=1200&auto=format&fit=crop"
+               src="{{ asset('images/lecturers-mubas.png') }}"
                 alt="MUBAS Campus"
                 class="absolute inset-0 w-full h-full object-cover object-center"
             >
