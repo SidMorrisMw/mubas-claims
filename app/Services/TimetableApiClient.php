@@ -116,8 +116,11 @@ class TimetableApiClient
         $pairs = collect($lecturer['modules'] ?? [])
             ->filter(fn ($module) => isset($module['class_code'], $module['semester_id']))
             ->map(fn ($module) => [
-                'class_code' => (string) $module['class_code'],
-                'semester_id' => $module['semester_id'],
+                // Trimmed: an untrimmed class_code from the API would build a
+                // different URL than the clean value used elsewhere, and the
+                // pooled request would silently 404/empty out.
+                'class_code' => trim((string) $module['class_code']),
+                'semester_id' => is_string($module['semester_id']) ? trim($module['semester_id']) : $module['semester_id'],
             ])
             ->unique(fn ($pair) => $pair['class_code'].'|'.$pair['semester_id'])
             ->values();
@@ -126,11 +129,25 @@ class TimetableApiClient
             return collect();
         }
 
+        Log::debug('Timetable: resolved class/semester pairs for lecturer', [
+            'username' => $username,
+            'pairs' => $pairs->all(),
+        ]);
+
         $slots = $this->fetchSlotsForPairs($pairs, $username);
+
+        Log::debug('Timetable: slots collected across all pairs before dedup', [
+            'username' => $username,
+            'slot_count' => $slots->count(),
+        ]);
 
         $semesterNames = $this->semesters()->keyBy(fn ($semester) => (string) ($semester['id'] ?? ''));
 
-        return $slots
+        // Dedup key is deliberately semester_id + day + time + room: combined
+        // classes (same room/day/time within one semester) collapse to one
+        // session, but a lecturer teaching in two concurrent semesters keeps
+        // one session per semester even if day/time/room happen to match.
+        $sessions = $slots
             ->unique(fn ($slot) => implode('|', [
                 $slot['semester_id'],
                 $slot['day'] ?? '',
@@ -153,6 +170,15 @@ class TimetableApiClient
                 ];
             })
             ->values();
+
+        Log::debug('Timetable: final deduped sessions for lecturer', [
+            'username' => $username,
+            'session_count' => $sessions->count(),
+            'total_hours' => $sessions->sum('hours'),
+            'semesters' => $sessions->pluck('semester_id')->unique()->values()->all(),
+        ]);
+
+        return $sessions;
     }
 
     /**
@@ -172,11 +198,13 @@ class TimetableApiClient
         $slots = collect();
 
         foreach ($pairs as $pair) {
-            $response = $responses[$this->pairKey($pair)] ?? null;
+            $key = $this->pairKey($pair);
+            $response = $responses[$key] ?? null;
 
             if ($response instanceof Throwable) {
                 Log::error('Timetable: class-timetable request failed', [
                     'pair' => $pair,
+                    'pool_key' => $key,
                     'message' => $response->getMessage(),
                 ]);
 
@@ -186,21 +214,44 @@ class TimetableApiClient
             if (! $response || ! $response->successful()) {
                 Log::error('Timetable: class-timetable request returned an error status', [
                     'pair' => $pair,
+                    'pool_key' => $key,
                     'status' => $response?->status(),
+                    'found_in_pool' => array_key_exists($key, $responses),
                 ]);
 
                 continue;
             }
 
-            foreach ($this->extractData($response->json()) as $slot) {
+            $rawSlots = $this->extractData($response->json());
+            $matched = collect();
+
+            foreach ($rawSlots as $slot) {
                 if (! isset($slot['lecturer']) || trim((string) $slot['lecturer']) !== $username) {
                     continue;
                 }
 
+                // The API never echoes class_code/semester_id back on a slot —
+                // tag it from the request pair that produced this response.
                 $slot['class_code'] = $pair['class_code'];
                 $slot['semester_id'] = $pair['semester_id'];
-                $slots->push($slot);
+                $matched->push($slot);
             }
+
+            Log::debug('Timetable: class-timetable pool response', [
+                'pair' => $pair,
+                'pool_key' => $key,
+                'status' => $response->status(),
+                'raw_slot_count' => $rawSlots->count(),
+                'matched_slot_count' => $matched->count(),
+                'matched_slots' => $matched->map(fn ($slot) => [
+                    'day' => $slot['day'] ?? null,
+                    'time' => $slot['time'] ?? null,
+                    'room' => $slot['room'] ?? null,
+                    'module_code' => $slot['module_code'] ?? null,
+                ])->all(),
+            ]);
+
+            $slots->push(...$matched);
         }
 
         return $slots;

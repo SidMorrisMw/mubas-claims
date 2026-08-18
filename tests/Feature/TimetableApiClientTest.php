@@ -122,4 +122,67 @@ class TimetableApiClientTest extends TestCase
 
         $this->assertTrue($schools->isEmpty());
     }
+
+    public function test_untrimmed_class_code_from_the_api_does_not_break_the_pooled_request(): void
+    {
+        Http::fake([
+            'https://timetable.test/api/v1/lecturers' => Http::response([
+                'data' => [
+                    [
+                        'username' => 'enkhoma',
+                        // A trailing space here must not change the URL the client requests.
+                        'modules' => [
+                            ['module_code' => 'CS101', 'class_code' => ' BSE1 ', 'semester_id' => 3],
+                        ],
+                    ],
+                ],
+            ]),
+            'https://timetable.test/api/v1/semesters' => Http::response([]),
+            'https://timetable.test/api/v1/class-timetable/BSE1/3' => Http::response([
+                'data' => [
+                    ['lecturer' => 'enkhoma', 'day' => 'Monday', 'time' => '07:30 - 09:20', 'module_code' => 'CS101', 'name' => 'Intro to SE', 'room' => 'NT-4'],
+                ],
+            ]),
+        ]);
+
+        $sessions = (new TimetableApiClient)->getLecturerSessions('enkhoma');
+
+        $this->assertCount(1, $sessions);
+        $this->assertSame('BSE1', $sessions->first()['class_code']);
+    }
+
+    public function test_same_module_taught_in_two_concurrent_semesters_never_merges(): void
+    {
+        // Same module, same day/time/room, but two genuinely different semesters —
+        // this must stay two sessions, not collapse into one.
+        Http::fake([
+            'https://timetable.test/api/v1/lecturers' => Http::response([
+                'data' => [
+                    [
+                        'username' => 'enkhoma',
+                        'modules' => [
+                            ['module_code' => 'CIS-ISE-111', 'class_code' => 'BSE1', 'semester_id' => 1],
+                            ['module_code' => 'CIS-ISE-111', 'class_code' => 'BSE1', 'semester_id' => 3],
+                        ],
+                    ],
+                ],
+            ]),
+            'https://timetable.test/api/v1/semesters' => Http::response([]),
+            'https://timetable.test/api/v1/class-timetable/BSE1/1' => Http::response([
+                'data' => [
+                    ['lecturer' => 'enkhoma', 'day' => 'Monday', 'time' => '07:30 - 09:20', 'module_code' => 'CIS-ISE-111', 'name' => 'Intro to SE', 'room' => 'NT-4'],
+                ],
+            ]),
+            'https://timetable.test/api/v1/class-timetable/BSE1/3' => Http::response([
+                'data' => [
+                    ['lecturer' => 'enkhoma', 'day' => 'Monday', 'time' => '07:30 - 09:20', 'module_code' => 'CIS-ISE-111', 'name' => 'Intro to SE', 'room' => 'NT-4'],
+                ],
+            ]),
+        ]);
+
+        $sessions = (new TimetableApiClient)->getLecturerSessions('enkhoma');
+
+        $this->assertCount(2, $sessions);
+        $this->assertSame([1, 3], $sessions->pluck('semester_id')->sort()->values()->all());
+    }
 }
