@@ -3,31 +3,49 @@
 namespace App\Http\Controllers\Lecturer;
 
 use App\Http\Controllers\Controller;
+use App\Services\LecturerDashboardService;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\View\View;
 
 class DashboardController extends Controller
 {
-    public function index(): View
+    protected const REFRESH_MAX_ATTEMPTS = 5;
+
+    protected const REFRESH_DECAY_SECONDS = 3600;
+
+    public function __construct(protected LecturerDashboardService $dashboard) {}
+
+    public function index(Request $request): View
     {
-        $stats = [
-            'hours_this_cycle' => 8,
-            'hours_breakdown' => '5 lecturing · 3 invigilation',
-            'pending_value' => 'MWK 385,000',
-            'paid_this_year' => 'MWK 1,120,000',
-            'paid_claims_count' => 4,
-        ];
+        return view('lecturer.dashboard', [
+            'data' => $this->dashboard->build($request->user()),
+        ]);
+    }
 
-        $claims = [
-            ['id' => 'CLM-2025-09', 'period' => 'September 2025', 'amount' => 'MWK 385,000', 'status' => 'With HOD'],
-            ['id' => 'CLM-2025-08', 'period' => 'August 2025', 'amount' => 'MWK 310,000', 'status' => 'Paid'],
-            ['id' => 'CLM-2025-07', 'period' => 'July 2025', 'amount' => 'MWK 425,000', 'status' => 'Paid'],
-        ];
+    public function refresh(Request $request): RedirectResponse
+    {
+        $key = 'timetable-refresh:'.$request->user()->id;
 
-        $modules = [
-            ['code' => 'CIT-PRJ-411', 'name' => 'Project I', 'group' => 'Class group BIS4'],
-            ['code' => 'CS-OS-211', 'name' => 'Operating Systems', 'group' => 'Class group BCS2'],
-        ];
+        if (RateLimiter::tooManyAttempts($key, self::REFRESH_MAX_ATTEMPTS)) {
+            $minutes = (int) ceil(RateLimiter::availableIn($key) / 60);
 
-        return view('lecturer.dashboard', compact('stats', 'claims', 'modules'));
+            return redirect()->route('lecturer.dashboard')->with(
+                'timetable_notice',
+                "You've reached the refresh limit for now. Try again in about {$minutes} minute(s)."
+            );
+        }
+
+        RateLimiter::hit($key, self::REFRESH_DECAY_SECONDS);
+
+        $data = $this->dashboard->build($request->user(), fresh: true);
+
+        return redirect()->route('lecturer.dashboard')->with(
+            $data->refreshFailed ? 'timetable_notice' : 'timetable_success',
+            $data->refreshFailed
+                ? "We couldn't reach the timetable system just now. You're seeing the last known version."
+                : 'Your timetable has been refreshed.'
+        );
     }
 }

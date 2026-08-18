@@ -1,0 +1,139 @@
+<?php
+
+namespace App\Services;
+
+use App\Exceptions\TimetableRefreshFailedException;
+use App\Models\Department;
+use App\Models\Module;
+use App\Models\School;
+use App\Models\TimetableLecturer;
+use App\Models\User;
+use Illuminate\Support\Collection;
+
+/**
+ * Builds the view model for the lecturer dashboard: resolves the local
+ * timetable record, fetches sessions (cached by default), and resolves
+ * department/school/module names — so the controller stays thin and the
+ * Blade view stays free of queries.
+ */
+class LecturerDashboardService
+{
+    protected const DAY_ORDER = [
+        'Monday' => 1, 'Tuesday' => 2, 'Wednesday' => 3, 'Thursday' => 4,
+        'Friday' => 5, 'Saturday' => 6, 'Sunday' => 7,
+    ];
+
+    public function __construct(protected TimetableApiClient $client) {}
+
+    public function build(User $user, bool $fresh = false): LecturerDashboardData
+    {
+        if (! $user->timetable_username) {
+            return $this->emptyData($user, notLinked: true);
+        }
+
+        $username = trim($user->timetable_username);
+        $lecturerRecord = TimetableLecturer::where('username', $username)->first();
+
+        if (! $lecturerRecord) {
+            return $this->emptyData($user, noLocalRecord: true);
+        }
+
+        $refreshFailed = false;
+
+        try {
+            $sessions = $this->client->getLecturerSessions($lecturerRecord->username, $fresh);
+        } catch (TimetableRefreshFailedException) {
+            $refreshFailed = true;
+            $sessions = $this->client->cachedSessionsOnly($lecturerRecord->username);
+        }
+
+        $department = $lecturerRecord->department_code
+            ? Department::where('code', $lecturerRecord->department_code)->first()
+            : null;
+
+        $school = $department?->school_code
+            ? School::where('code', $department->school_code)->first()
+            : null;
+
+        return new LecturerDashboardData(
+            user: $user,
+            notLinked: false,
+            noLocalRecord: false,
+            refreshFailed: $refreshFailed,
+            sessions: $sessions,
+            sessionsByDay: $this->groupByDay($sessions),
+            weeklyHours: (float) $sessions->sum('hours'),
+            departmentName: $department?->name,
+            schoolName: $school?->name,
+            qualificationLabel: $this->qualificationLabel($user->qualification),
+            modulesAssigned: $this->modulesAssigned($lecturerRecord),
+            lastFetchedAt: $this->client->lastFetchedAt($lecturerRecord->username),
+        );
+    }
+
+    protected function emptyData(User $user, bool $notLinked = false, bool $noLocalRecord = false): LecturerDashboardData
+    {
+        return new LecturerDashboardData(
+            user: $user,
+            notLinked: $notLinked,
+            noLocalRecord: $noLocalRecord,
+            refreshFailed: false,
+            sessions: collect(),
+            sessionsByDay: collect(),
+            weeklyHours: 0.0,
+            departmentName: null,
+            schoolName: null,
+            qualificationLabel: $this->qualificationLabel($user->qualification),
+            modulesAssigned: collect(),
+            lastFetchedAt: null,
+        );
+    }
+
+    /**
+     * Sessions sorted by day-of-week then time, grouped under each day name.
+     */
+    protected function groupByDay(Collection $sessions): Collection
+    {
+        return $sessions
+            ->sortBy(fn ($session) => sprintf(
+                '%d-%s',
+                self::DAY_ORDER[$session['day']] ?? 8,
+                $session['time'] ?? ''
+            ))
+            ->groupBy(fn ($session) => $session['day'] ?? 'Unscheduled');
+    }
+
+    /**
+     * The lecturer's assigned modules (from their own record, not sessions —
+     * so a module with no scheduled sessions yet still shows up), with full
+     * names resolved from the local modules reference table where possible.
+     */
+    protected function modulesAssigned(TimetableLecturer $lecturerRecord): Collection
+    {
+        $rawModules = collect($lecturerRecord->modules ?? [])
+            ->filter(fn ($module) => isset($module['module_code']))
+            ->unique(fn ($module) => $module['module_code'].'|'.($module['class_code'] ?? ''))
+            ->values();
+
+        $moduleCodes = $rawModules->pluck('module_code')->unique();
+        $moduleNames = Module::whereIn('code', $moduleCodes)->get()->keyBy('code');
+
+        return $rawModules->map(fn ($module) => [
+            'code' => $module['module_code'],
+            'name' => $moduleNames->get($module['module_code'])?->name,
+            'class_code' => $module['class_code'] ?? null,
+        ]);
+    }
+
+    protected function qualificationLabel(?string $qualification): ?string
+    {
+        return match ($qualification) {
+            'PhD' => 'PhD',
+            'Masters' => "Master's degree",
+            'Bachelors' => "Bachelor's degree",
+            'Diploma' => 'Diploma',
+            'Other' => 'Other',
+            default => null,
+        };
+    }
+}

@@ -1,128 +1,224 @@
 @php
-    $statusClasses = [
-        'Paid' => 'bg-green-50 text-green-700',
-        'With HOD' => 'bg-amber-50 text-amber-700',
-    ];
+    $firstName = explode(' ', trim($data->user->name))[0] ?? $data->user->name;
+    $weeklyHoursDisplay = rtrim(rtrim(number_format($data->weeklyHours, 1), '0'), '.') ?: '0';
 @endphp
 
 <x-app-layout title="Payment Claims">
-    <div class="bg-white rounded-xl p-5 sm:p-6 border border-gray-100 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-            <p class="text-xs text-gray-500">September 2025 claim cycle</p>
-            <h1 class="text-xl font-bold text-gray-900 mt-0.5">Welcome back, {{ explode(' ', auth()->user()->name)[0] }}</h1>
-            <p class="text-sm text-gray-500 mt-1">Check your timetable hours, submit a claim, and follow it through approval.</p>
+
+    @if (session('timetable_notice'))
+        <div class="bg-amber-50 border border-amber-100 text-amber-800 text-sm rounded-xl px-4 py-3">
+            {{ session('timetable_notice') }}
         </div>
-        <a href="{{ route('lecturer.claims.create') }}" class="bg-[#1c1669] hover:bg-[#15114f] text-white text-sm font-semibold px-4 py-2.5 rounded-md transition shrink-0 text-center">Start a new claim</a>
-    </div>
+    @endif
 
-    <div class="grid grid-cols-1 sm:grid-cols-3 gap-5">
-        <div class="bg-white rounded-xl p-5 border border-gray-100">
-            <p class="text-xs text-gray-500">Hours this cycle</p>
-            <p class="text-2xl font-bold text-gray-900 mt-1">{{ $stats['hours_this_cycle'] }}</p>
-            <p class="text-xs text-gray-400 mt-1">{{ $stats['hours_breakdown'] }}</p>
+    @if (session('timetable_success'))
+        <div class="bg-green-50 border border-green-100 text-green-800 text-sm rounded-xl px-4 py-3">
+            {{ session('timetable_success') }}
         </div>
-        <div class="bg-white rounded-xl p-5 border border-gray-100">
-            <p class="text-xs text-gray-500">Claim value pending</p>
-            <p class="text-2xl font-bold text-gray-900 mt-1">{{ $stats['pending_value'] }}</p>
-            <p class="text-xs text-gray-400 mt-1">Locked at submission</p>
+    @endif
+
+    @if ($data->notLinked)
+        <div class="bg-white rounded-xl border border-gray-100 p-8 sm:p-10 flex flex-col items-center text-center gap-3 max-w-lg mx-auto">
+            <span class="material-symbols-outlined text-4xl text-[#1c1669]">link_off</span>
+            <h1 class="text-lg font-bold text-gray-900">Your account isn't linked to the timetable system yet</h1>
+            <p class="text-sm text-gray-600">Contact your Head of Department so they can link your account. Once that's done, your weekly timetable and claim details will appear here automatically.</p>
         </div>
-        <div class="bg-white rounded-xl p-5 border border-gray-100">
-            <p class="text-xs text-gray-500">Paid this year</p>
-            <p class="text-2xl font-bold text-gray-900 mt-1">{{ $stats['paid_this_year'] }}</p>
-            <p class="text-xs text-gray-400 mt-1">Across {{ $stats['paid_claims_count'] }} claims</p>
+    @elseif ($data->noLocalRecord)
+        <div class="bg-white rounded-xl border border-gray-100 p-8 sm:p-10 flex flex-col items-center text-center gap-3 max-w-lg mx-auto">
+            <span class="material-symbols-outlined text-4xl text-[#1c1669]">sync_problem</span>
+            <h1 class="text-lg font-bold text-gray-900">We can't find your timetable record yet</h1>
+            <p class="text-sm text-gray-600">This usually clears up after the next system sync — check back shortly. If it's still like this tomorrow, contact your Head of Department.</p>
         </div>
-    </div>
+    @else
 
-    <div class="grid grid-cols-1 lg:grid-cols-3 gap-5 items-start">
-
-        <div class="lg:col-span-2 space-y-5">
-
-            <section class="bg-white rounded-xl border border-gray-100 overflow-hidden">
-                <div class="flex items-center justify-between px-5 sm:px-6 py-4 border-b border-gray-100">
-                    <h2 class="text-sm font-semibold text-gray-900">Your claims</h2>
-                    <a href="{{ route('lecturer.claims.create') }}" class="text-sm text-[#148bc2] hover:underline font-medium">New claim</a>
-                </div>
-
-                <div class="overflow-x-auto">
-                    <table class="w-full text-left text-sm whitespace-nowrap">
-                        <thead class="bg-[#f7f9fd] text-gray-500 text-xs border-b border-gray-100">
-                            <tr>
-                                <th class="px-5 sm:px-6 py-3 font-medium">Claim</th>
-                                <th class="px-4 py-3 font-medium">Period</th>
-                                <th class="px-4 py-3 font-medium text-right">Amount</th>
-                                <th class="px-4 py-3 font-medium">Status</th>
-                                <th class="px-5 sm:px-6 py-3 font-medium text-right">&nbsp;</th>
-                            </tr>
-                        </thead>
-                        <tbody class="divide-y divide-gray-100">
-                            @foreach ($claims as $claim)
-                                <tr class="hover:bg-gray-50/70 transition">
-                                    <td class="px-5 sm:px-6 py-3.5 font-semibold text-gray-900">{{ $claim['id'] }}</td>
-                                    <td class="px-4 py-3.5 text-gray-600">{{ $claim['period'] }}</td>
-                                    <td class="px-4 py-3.5 text-right font-semibold text-gray-900">{{ $claim['amount'] }}</td>
-                                    <td class="px-4 py-3.5"><span class="{{ $statusClasses[$claim['status']] ?? 'bg-gray-100 text-gray-700' }} text-xs font-medium px-2.5 py-1 rounded-full">{{ $claim['status'] }}</span></td>
-                                    <td class="px-5 sm:px-6 py-3.5 text-right"><a href="{{ route('lecturer.claims.track') }}" class="text-[#148bc2] hover:underline font-medium">{{ $claim['status'] === 'Paid' ? 'View' : 'Track' }}</a></td>
-                                </tr>
-                            @endforeach
-                        </tbody>
-                    </table>
-                </div>
-            </section>
-
-            <section class="bg-white rounded-xl p-5 sm:p-6 border border-gray-100">
-                <h2 class="text-sm font-semibold text-gray-900">How a claim moves</h2>
-                <p class="text-sm text-gray-500 mt-1 mb-5">Every claim follows the same route. You can see where yours sits at any time.</p>
-                <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 text-sm">
-                    <div class="border border-gray-100 rounded-lg p-4">
-                        <span class="material-symbols-outlined text-[#1c1669] text-xl">sync</span>
-                        <h4 class="font-semibold text-gray-900 mt-2">Hours come from the timetable</h4>
-                        <p class="text-gray-500 text-xs mt-1 leading-relaxed">Your scheduled sessions are already listed, so you only confirm what you taught.</p>
-                    </div>
-                    <div class="border border-gray-100 rounded-lg p-4">
-                        <span class="material-symbols-outlined text-[#1c1669] text-xl">assignment_turn_in</span>
-                        <h4 class="font-semibold text-gray-900 mt-2">Add extra duties</h4>
-                        <p class="text-gray-500 text-xs mt-1 leading-relaxed">Marking, invigilation and consultations are added with their own rates.</p>
-                    </div>
-                    <div class="border border-gray-100 rounded-lg p-4">
-                        <span class="material-symbols-outlined text-[#1c1669] text-xl">lock</span>
-                        <h4 class="font-semibold text-gray-900 mt-2">Totals lock on submission</h4>
-                        <p class="text-gray-500 text-xs mt-1 leading-relaxed">Later rate changes never alter a claim you have already sent.</p>
-                    </div>
-                </div>
-            </section>
-
-        </div>
-
-        <aside class="bg-white rounded-xl border border-gray-100">
-            <div class="px-5 py-4 border-b border-gray-100">
-                <h2 class="text-sm font-semibold text-gray-900">Your details</h2>
+        @if ($data->refreshFailed && ! session('timetable_notice'))
+            <div class="bg-amber-50 border border-amber-100 text-amber-800 text-sm rounded-xl px-4 py-3">
+                We couldn't reach the timetable system just now. You're seeing the last known version.
             </div>
-            <div class="p-5 space-y-4 text-sm">
-                <div>
-                    <p class="text-xs text-gray-500">Department</p>
-                    <p class="font-medium text-gray-900">{{ auth()->user()->department_code ?? '—' }}</p>
-                </div>
-                <div>
-                    <p class="text-xs text-gray-500">Qualification tier</p>
-                    <p class="font-medium text-gray-900">{{ auth()->user()->qualification ?? '—' }}</p>
-                </div>
-                <div>
-                    <p class="text-xs text-gray-500">Lecturing rate</p>
-                    <p class="font-medium text-gray-900">MWK 25,000 per hour</p>
-                </div>
-                <div class="pt-4 border-t border-gray-100">
-                    <p class="text-xs text-gray-500 mb-2">Modules assigned</p>
-                    <div class="space-y-2">
-                        @foreach ($modules as $module)
-                            <div class="bg-[#f7f9fd] rounded-md p-3">
-                                <p class="font-medium text-gray-900">{{ $module['code'] }} &middot; {{ $module['name'] }}</p>
-                                <p class="text-xs text-gray-500 mt-0.5">{{ $module['group'] }}</p>
+        @endif
+
+        <div class="bg-white rounded-xl p-5 sm:p-6 border border-gray-100 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div>
+                <p class="text-xs text-gray-500">{{ now()->format('F Y') }} claim cycle</p>
+                <h1 class="text-xl font-bold text-gray-900 mt-0.5">Welcome back, {{ $firstName }}</h1>
+                <p class="text-sm text-gray-500 mt-1">Check your timetable hours, submit a claim, and follow it through approval.</p>
+            </div>
+            <a href="{{ route('lecturer.claims.create') }}" class="min-h-11 inline-flex items-center justify-center bg-[#1c1669] hover:bg-[#15114f] text-white text-sm font-semibold px-4 rounded-md transition shrink-0 text-center">Start a new claim</a>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-5">
+            <div class="bg-white rounded-xl p-5 border border-gray-100">
+                <p class="text-sm text-gray-500">Hours scheduled this week</p>
+                <p class="text-2xl font-bold text-gray-900 mt-1">{{ $weeklyHoursDisplay }}</p>
+                <p class="text-sm text-gray-500 mt-1">From your weekly timetable below</p>
+            </div>
+            <div class="bg-white rounded-xl p-5 border border-gray-100">
+                <p class="text-sm text-gray-500">Claim value pending</p>
+                <p class="text-2xl font-bold text-gray-900 mt-1">MWK 0</p>
+                <p class="text-sm text-gray-500 mt-1">You have no claims waiting on a decision</p>
+            </div>
+            <div class="bg-white rounded-xl p-5 border border-gray-100">
+                <p class="text-sm text-gray-500">Paid this year</p>
+                <p class="text-2xl font-bold text-gray-900 mt-1">MWK 0</p>
+                <p class="text-sm text-gray-500 mt-1">Nothing paid out yet this year</p>
+            </div>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-5 items-start">
+
+            <div class="lg:col-span-2 space-y-5">
+
+                <section class="bg-white rounded-xl border border-gray-100">
+                    <div class="px-5 sm:px-6 py-4 border-b border-gray-100">
+                        <h2 class="text-sm font-semibold text-gray-900">Your claims</h2>
+                    </div>
+                    <div class="p-6 sm:p-8 flex flex-col items-center text-center gap-3">
+                        <span class="material-symbols-outlined text-4xl text-[#1c1669]">receipt_long</span>
+                        <p class="text-sm text-gray-600 max-w-sm">You haven't submitted any claims yet. Once you start one, it will show up here so you can follow it through approval.</p>
+                        <a href="{{ route('lecturer.claims.create') }}" class="min-h-11 inline-flex items-center justify-center bg-[#1c1669] hover:bg-[#15114f] text-white text-sm font-semibold px-5 rounded-md transition">Start a new claim</a>
+                    </div>
+                    {{-- Once claims exist, list them here using the same sm:table / below-sm:stacked-card pattern as "Your weekly timetable" below. --}}
+                </section>
+
+                <section class="bg-white rounded-xl border border-gray-100 overflow-hidden">
+                    <div class="px-5 sm:px-6 py-4 border-b border-gray-100 flex flex-col sm:flex-row sm:items-start sm:items-center justify-between gap-3">
+                        <div>
+                            <h2 class="text-sm font-semibold text-gray-900">Your weekly timetable</h2>
+                            <p class="text-sm text-gray-500 mt-0.5">
+                                {{ $data->sessions->count() }} session{{ $data->sessions->count() === 1 ? '' : 's' }}
+                                &middot; {{ $weeklyHoursDisplay }} hrs/week total
+                            </p>
+                        </div>
+                        <div class="flex items-center gap-3 shrink-0">
+                            <span class="text-xs text-gray-500">
+                                @if ($data->lastFetchedAt)
+                                    Last updated {{ $data->lastFetchedAt->diffForHumans() }}
+                                @else
+                                    Not synced yet
+                                @endif
+                            </span>
+                            <form method="POST" action="{{ route('lecturer.timetable.refresh') }}" id="refresh-form">
+                                @csrf
+                                <button type="submit" id="refresh-btn" class="min-h-11 inline-flex items-center gap-1.5 bg-white border border-gray-200 hover:bg-gray-50 text-gray-700 text-sm font-medium px-4 rounded-md transition cursor-pointer">
+                                    <span class="material-symbols-outlined text-base" id="refresh-icon">refresh</span>
+                                    <span id="refresh-label">Refresh</span>
+                                </button>
+                            </form>
+                        </div>
+                    </div>
+
+                    @if ($data->sessions->isEmpty())
+                        <div class="p-6 sm:p-8 text-center">
+                            <p class="text-sm text-gray-600">No scheduled sessions found.</p>
+                            <p class="text-sm text-gray-500 mt-1">Try Refresh, or contact your Head of Department if this looks wrong.</p>
+                        </div>
+                    @else
+                        @foreach ($data->sessionsByDay as $day => $daySessions)
+                            <div class="border-b border-gray-100 last:border-b-0">
+                                <div class="px-5 sm:px-6 py-2.5 bg-[#f7f9fd] text-xs font-semibold uppercase tracking-wide text-gray-500">{{ $day }}</div>
+
+                                {{-- Below sm: stacked cards, no horizontal scrolling --}}
+                                <div class="sm:hidden divide-y divide-gray-100">
+                                    @foreach ($daySessions as $session)
+                                        <div class="p-4 space-y-1.5">
+                                            <h4 class="text-sm font-semibold text-gray-900">{{ $session['time'] ?? 'Time not set' }}</h4>
+                                            <p class="text-sm text-gray-600 break-words"><span class="text-gray-400">Module:</span> {{ $session['module_name'] ?? $session['module_code'] ?? 'Not set' }}</p>
+                                            <p class="text-sm text-gray-600"><span class="text-gray-400">Class:</span> {{ $session['class_code'] ?? '—' }}</p>
+                                            <p class="text-sm text-gray-600"><span class="text-gray-400">Room:</span> {{ $session['room'] ?? '—' }}</p>
+                                            <p class="text-sm text-gray-600"><span class="text-gray-400">Hours:</span> {{ $session['hours'] }}</p>
+                                            <span class="inline-block bg-blue-50 text-blue-700 text-xs font-semibold px-2.5 py-1 rounded-full mt-1">{{ $session['semester_name'] ?? ('Semester '.$session['semester_id']) }}</span>
+                                        </div>
+                                    @endforeach
+                                </div>
+
+                                {{-- sm and up: table --}}
+                                <div class="hidden sm:block overflow-x-auto">
+                                    <table class="w-full text-left text-sm">
+                                        <thead class="text-gray-500 text-xs">
+                                            <tr>
+                                                <th class="px-5 sm:px-6 py-2 font-medium">Time</th>
+                                                <th class="px-4 py-2 font-medium">Module</th>
+                                                <th class="px-4 py-2 font-medium">Class</th>
+                                                <th class="px-4 py-2 font-medium">Room</th>
+                                                <th class="px-4 py-2 font-medium text-right">Hours</th>
+                                                <th class="px-5 sm:px-6 py-2 font-medium">Semester</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody class="divide-y divide-gray-100">
+                                            @foreach ($daySessions as $session)
+                                                <tr>
+                                                    <td class="px-5 sm:px-6 py-3 font-medium text-gray-900 whitespace-nowrap">{{ $session['time'] ?? 'Not set' }}</td>
+                                                    <td class="px-4 py-3 text-gray-700 break-words">{{ $session['module_name'] ?? $session['module_code'] ?? 'Not set' }}</td>
+                                                    <td class="px-4 py-3 text-gray-500 whitespace-nowrap">{{ $session['class_code'] ?? '—' }}</td>
+                                                    <td class="px-4 py-3 text-gray-500 whitespace-nowrap">{{ $session['room'] ?? '—' }}</td>
+                                                    <td class="px-4 py-3 text-right text-gray-700">{{ $session['hours'] }}</td>
+                                                    <td class="px-5 sm:px-6 py-3">
+                                                        <span class="inline-block bg-blue-50 text-blue-700 text-xs font-semibold px-2.5 py-1 rounded-full whitespace-nowrap">{{ $session['semester_name'] ?? ('Semester '.$session['semester_id']) }}</span>
+                                                    </td>
+                                                </tr>
+                                            @endforeach
+                                        </tbody>
+                                    </table>
+                                </div>
                             </div>
                         @endforeach
+                    @endif
+                </section>
+
+            </div>
+
+            <aside class="bg-white rounded-xl border border-gray-100">
+                <div class="px-5 py-4 border-b border-gray-100">
+                    <h2 class="text-sm font-semibold text-gray-900">Your details</h2>
+                </div>
+                <div class="p-5 space-y-4 text-sm">
+                    <div>
+                        <p class="text-xs text-gray-500">Department</p>
+                        <p class="font-medium text-gray-900 break-words">{{ $data->departmentName ?? 'Not set yet' }}</p>
+                    </div>
+                    <div>
+                        <p class="text-xs text-gray-500">School</p>
+                        <p class="font-medium text-gray-900 break-words">{{ $data->schoolName ?? 'Not set yet' }}</p>
+                    </div>
+                    <div>
+                        <p class="text-xs text-gray-500">Qualification tier</p>
+                        <p class="font-medium text-gray-900">{{ $data->qualificationLabel ?? 'Not set yet' }}</p>
+                    </div>
+                    <div>
+                        <p class="text-xs text-gray-500">Lecturing rate</p>
+                        <p class="font-medium text-gray-900">Not set yet</p>
+                    </div>
+                    <div class="pt-4 border-t border-gray-100">
+                        <p class="text-xs text-gray-500 mb-2">Modules assigned</p>
+                        @if ($data->modulesAssigned->isEmpty())
+                            <p class="text-sm text-gray-500">No modules assigned yet.</p>
+                        @else
+                            <div class="space-y-2">
+                                @foreach ($data->modulesAssigned as $module)
+                                    <div class="bg-[#f7f9fd] rounded-md p-3">
+                                        <p class="font-medium text-gray-900 break-words">{{ $module['code'] }} @if ($module['name']) &middot; {{ $module['name'] }} @endif</p>
+                                        @if ($module['class_code'])
+                                            <p class="text-xs text-gray-500 mt-0.5">Class group {{ $module['class_code'] }}</p>
+                                        @endif
+                                    </div>
+                                @endforeach
+                            </div>
+                        @endif
                     </div>
                 </div>
-            </div>
-        </aside>
+            </aside>
 
-    </div>
+        </div>
+
+        <script>
+            document.getElementById('refresh-form')?.addEventListener('submit', function () {
+                var btn = document.getElementById('refresh-btn');
+                btn.disabled = true;
+                btn.classList.add('opacity-60', 'cursor-not-allowed');
+                document.getElementById('refresh-icon').classList.add('animate-spin');
+                document.getElementById('refresh-label').textContent = 'Refreshing…';
+            });
+        </script>
+    @endif
+
 </x-app-layout>
