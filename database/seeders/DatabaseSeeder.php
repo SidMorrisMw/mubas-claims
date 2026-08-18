@@ -55,5 +55,7 @@ class DatabaseSeeder extends Seeder
             'role' => UserRole::Admin,
             'password' => 'password',
         ]);
+
+        $this->call(HourlyRateSeeder::class);
     }
 }

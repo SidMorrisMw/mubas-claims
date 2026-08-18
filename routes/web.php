@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Admin\RatesController as AdminRatesController;
 use App\Http\Controllers\Hod\ApprovalsController as HodApprovalsController;
 use App\Http\Controllers\Lecturer\DashboardController as LecturerDashboardController;
 use App\Http\Controllers\ProfileController;
@@ -42,11 +43,14 @@ Route::middleware(['auth', 'role:finance'])->prefix('finance')->name('finance.')
     ])->name('claims');
 });
 
-Route::middleware(['auth', 'role:admin'])->group(function () {
-    Route::view('/admin', 'placeholder', [
+Route::middleware(['auth', 'role:admin'])->prefix('admin')->name('admin.')->group(function () {
+    Route::view('/', 'placeholder', [
         'title' => 'Admin',
         'description' => 'System administration tools are coming soon.',
-    ])->name('admin.dashboard');
+    ])->name('dashboard');
+
+    Route::get('/rates', [AdminRatesController::class, 'index'])->name('rates.index');
+    Route::post('/rates', [AdminRatesController::class, 'store'])->name('rates.store');
 });
 
 Route::middleware('auth')->group(function () {
