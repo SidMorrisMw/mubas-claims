@@ -2,6 +2,10 @@
 
 namespace App\Services;
 
+use App\Exceptions\TimetableRefreshFailedException;
+use App\Models\Semester;
+use App\Models\TimetableLecturer;
+use Carbon\Carbon;
 use Illuminate\Http\Client\Pool;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
@@ -11,50 +15,72 @@ use Throwable;
 
 class TimetableApiClient
 {
+    public const CACHE_KEY_LECTURERS = 'timetable:lecturers';
+
+    public const CACHE_KEY_DEPARTMENTS = 'timetable:departments';
+
+    public const CACHE_KEY_SCHOOLS = 'timetable:schools';
+
+    public const CACHE_KEY_SEMESTERS = 'timetable:semesters';
+
+    public const CACHE_KEY_MODULES = 'timetable:modules';
+
+    public const CACHE_KEY_PROGRAMS = 'timetable:programs';
+
+    public const CACHE_KEY_CLASSES = 'timetable:classes';
+
     protected string $baseUrl;
 
     protected const CACHE_TTL_HOURS = 6;
 
     protected const REQUEST_TIMEOUT = 10;
 
-    public function __construct()
+    /** How long a lecturer's "last fetched at" marker survives, independent of the data TTL. */
+    protected const FETCHED_AT_TTL_DAYS = 30;
+
+    public function __construct(protected TimetableFreshnessPolicy $freshnessPolicy = new TimetableFreshnessPolicy)
     {
         $this->baseUrl = rtrim((string) config('services.timetable.base_url'), '/');
     }
 
+    /**
+     * The full lecturer directory from the live API. Used only by the sync
+     * command to populate the local timetable_lecturers table — nothing on
+     * the request path should call this, that's the whole point of Tier 2.
+     */
     public function lecturers(): Collection
     {
-        return $this->cachedGet('lecturers', 'timetable:lecturers');
+        return $this->cachedGet('lecturers', self::CACHE_KEY_LECTURERS);
     }
 
     public function departments(): Collection
     {
-        return $this->cachedGet('departments', 'timetable:departments');
+        return $this->cachedGet('departments', self::CACHE_KEY_DEPARTMENTS);
     }
 
     public function schools(): Collection
     {
-        return $this->cachedGet('schools', 'timetable:schools');
+        return $this->cachedGet('schools', self::CACHE_KEY_SCHOOLS);
     }
 
     public function semesters(): Collection
     {
-        return $this->cachedGet('semesters', 'timetable:semesters');
+        return $this->cachedGet('semesters', self::CACHE_KEY_SEMESTERS);
     }
 
     public function modules(): Collection
     {
-        return $this->cachedGet('modules', 'timetable:modules');
+        return $this->cachedGet('modules', self::CACHE_KEY_MODULES);
     }
 
     public function programs(): Collection
     {
-        return $this->cachedGet('programs', 'timetable:programs');
+        return $this->cachedGet('programs', self::CACHE_KEY_PROGRAMS);
     }
 
     public function classes(): Collection
     {
-        return $this->cachedGet('classes', 'timetable:classes');
+        return $this->cachedGet('classes', self::CACHE_KEY_CLASSES);
     }
 
     /**
@@ -94,26 +120,138 @@ class TimetableApiClient
     /**
      * All sessions a lecturer teaches, deduplicated per semester, with computed hours.
      *
+     * Reads the lecturer from the local timetable_lecturers table (Tier 2) —
+     * never hits /lecturers on the request path. When $fresh is false (the
+     * default) a cached result is served if one exists, with a semester-aware
+     * TTL (see TimetableFreshnessPolicy). $fresh = true always re-fetches
+     * class-timetable data over the wire.
+     *
+     * CRITICAL: claim creation must always call this with $fresh = true.
+     * Dashboards should use the default (false). Browsing tolerates a
+     * timetable that's up to a day stale; a claim being created must not.
+     *
+     * @throws TimetableRefreshFailedException if every class-timetable
+     *         request for this lecturer failed (API outage) — never thrown
+     *         for a lecturer who genuinely has zero scheduled sessions.
+     *
      * @return Collection<int, array{
      *     day: ?string, time: ?string, hours: float, module_code: ?string, module_name: ?string,
      *     class_code: ?string, room: ?string, semester_id: mixed, semester_name: ?string,
      * }>
      */
-    public function getLecturerSessions(string $username): Collection
+    public function getLecturerSessions(string $username, bool $fresh = false): Collection
     {
         $username = trim($username);
+        $dataKey = $this->sessionsCacheKey($username);
 
-        $lecturer = $this->lecturers()->first(
-            fn ($record) => isset($record['username']) && trim((string) $record['username']) === $username
-        );
+        if (! $fresh && Cache::has($dataKey)) {
+            return collect(Cache::get($dataKey));
+        }
 
-        if (! $lecturer) {
-            Log::warning('Timetable: lecturer not found', ['username' => $username]);
+        $lecturerRecord = TimetableLecturer::where('username', $username)->first();
+
+        if (! $lecturerRecord) {
+            Log::warning('Timetable: no local lecturer record — has timetable:sync run?', ['username' => $username]);
 
             return collect();
         }
 
-        $pairs = collect($lecturer['modules'] ?? [])
+        $pairs = $this->buildPairs($lecturerRecord->modules ?? []);
+
+        if ($pairs->isEmpty()) {
+            Cache::put($dataKey, [], now()->addMinutes($this->freshnessPolicy->cacheTtlMinutesFor(collect())));
+            $this->markFetched($username);
+
+            return collect();
+        }
+
+        Log::debug('Timetable: resolved class/semester pairs for lecturer', [
+            'username' => $username,
+            'pairs' => $pairs->all(),
+        ]);
+
+        $fetch = $this->fetchSlotsForPairs($pairs, $username);
+
+        if ($fetch['attempted'] > 0 && $fetch['failed'] === $fetch['attempted']) {
+            Log::error('Timetable: refresh failed for lecturer — every class-timetable request errored', [
+                'username' => $username,
+                'attempted' => $fetch['attempted'],
+            ]);
+
+            throw new TimetableRefreshFailedException("Could not fetch timetable sessions for '{$username}'.");
+        }
+
+        Log::debug('Timetable: slots collected across all pairs before dedup', [
+            'username' => $username,
+            'slot_count' => $fetch['slots']->count(),
+        ]);
+
+        $sessions = $this->dedupeAndEnrich($fetch['slots']);
+        $semesters = $this->relevantSemesters($pairs);
+        $ttlMinutes = $this->freshnessPolicy->cacheTtlMinutesFor($semesters);
+
+        Cache::put($dataKey, $sessions->all(), now()->addMinutes($ttlMinutes));
+        $this->markFetched($username);
+
+        Log::debug('Timetable: final deduped sessions for lecturer', [
+            'username' => $username,
+            'session_count' => $sessions->count(),
+            'total_hours' => $sessions->sum('hours'),
+            'semesters' => $sessions->pluck('semester_id')->unique()->values()->all(),
+            'cache_ttl_minutes' => $ttlMinutes,
+        ]);
+
+        return $sessions;
+    }
+
+    /**
+     * Peek at whatever is currently cached for a lecturer without ever
+     * fetching. Used to keep showing the last known data when a refresh
+     * attempt fails.
+     */
+    public function cachedSessionsOnly(string $username): Collection
+    {
+        return collect(Cache::get($this->sessionsCacheKey(trim($username)), []));
+    }
+
+    /**
+     * When this lecturer's sessions were last successfully fetched (from
+     * cache or over the wire) — for "last updated" display. Not updated by
+     * a failed fetch.
+     */
+    public function lastFetchedAt(string $username): ?Carbon
+    {
+        $meta = Cache::get($this->fetchedAtCacheKey(trim($username)));
+
+        return isset($meta['fetched_at']) ? Carbon::parse($meta['fetched_at']) : null;
+    }
+
+    protected function sessionsCacheKey(string $username): string
+    {
+        return "timetable:sessions:{$username}";
+    }
+
+    protected function fetchedAtCacheKey(string $username): string
+    {
+        return "timetable:sessions:{$username}:meta";
+    }
+
+    protected function markFetched(string $username): void
+    {
+        Cache::put(
+            $this->fetchedAtCacheKey($username),
+            ['fetched_at' => now()->toIso8601String()],
+            now()->addDays(self::FETCHED_AT_TTL_DAYS)
+        );
+    }
+
+    /**
+     * @param  array<int, array<string, mixed>>  $modules
+     * @return Collection<int, array{class_code: string, semester_id: mixed}>
+     */
+    protected function buildPairs(array $modules): Collection
+    {
+        return collect($modules)
             ->filter(fn ($module) => isset($module['class_code'], $module['semester_id']))
             ->map(fn ($module) => [
                 // Trimmed: an untrimmed class_code from the API would build a
@@ -124,30 +262,33 @@ class TimetableApiClient
             ])
             ->unique(fn ($pair) => $pair['class_code'].'|'.$pair['semester_id'])
             ->values();
+    }
 
-        if ($pairs->isEmpty()) {
-            return collect();
-        }
+    /**
+     * @param  Collection<int, array{class_code: string, semester_id: mixed}>  $pairs
+     */
+    protected function relevantSemesters(Collection $pairs): Collection
+    {
+        $externalIds = $pairs->pluck('semester_id')->unique()->values();
 
-        Log::debug('Timetable: resolved class/semester pairs for lecturer', [
-            'username' => $username,
-            'pairs' => $pairs->all(),
-        ]);
+        return Semester::whereIn('external_id', $externalIds)->get();
+    }
 
-        $slots = $this->fetchSlotsForPairs($pairs, $username);
+    /**
+     * Dedup key is deliberately semester_id + day + time + room: combined
+     * classes (same room/day/time within one semester) collapse to one
+     * session, but a lecturer teaching in two concurrent semesters keeps
+     * one session per semester even if day/time/room happen to match.
+     *
+     * Semester names are resolved from the local semesters table (Tier 1) —
+     * not the API — keeping this fully off the request-time wire.
+     */
+    protected function dedupeAndEnrich(Collection $slots): Collection
+    {
+        $semesterIds = $slots->pluck('semester_id')->unique()->values();
+        $semesterNames = Semester::whereIn('external_id', $semesterIds)->get()->keyBy(fn ($s) => (string) $s->external_id);
 
-        Log::debug('Timetable: slots collected across all pairs before dedup', [
-            'username' => $username,
-            'slot_count' => $slots->count(),
-        ]);
-
-        $semesterNames = $this->semesters()->keyBy(fn ($semester) => (string) ($semester['id'] ?? ''));
-
-        // Dedup key is deliberately semester_id + day + time + room: combined
-        // classes (same room/day/time within one semester) collapse to one
-        // session, but a lecturer teaching in two concurrent semesters keeps
-        // one session per semester even if day/time/room happen to match.
-        $sessions = $slots
+        return $slots
             ->unique(fn ($slot) => implode('|', [
                 $slot['semester_id'],
                 $slot['day'] ?? '',
@@ -166,19 +307,10 @@ class TimetableApiClient
                     'class_code' => $slot['class_code'],
                     'room' => $slot['room'] ?? null,
                     'semester_id' => $slot['semester_id'],
-                    'semester_name' => $semester['name'] ?? null,
+                    'semester_name' => $semester?->name,
                 ];
             })
             ->values();
-
-        Log::debug('Timetable: final deduped sessions for lecturer', [
-            'username' => $username,
-            'session_count' => $sessions->count(),
-            'total_hours' => $sessions->sum('hours'),
-            'semesters' => $sessions->pluck('semester_id')->unique()->values()->all(),
-        ]);
-
-        return $sessions;
     }
 
     /**
@@ -186,8 +318,9 @@ class TimetableApiClient
      * tag each slot with its pair, and filter down to the given lecturer's slots.
      *
      * @param  Collection<int, array{class_code: string, semester_id: mixed}>  $pairs
+     * @return array{slots: Collection, attempted: int, failed: int}
      */
-    protected function fetchSlotsForPairs(Collection $pairs, string $username): Collection
+    protected function fetchSlotsForPairs(Collection $pairs, string $username): array
     {
         $responses = Http::pool(fn (Pool $pool) => $pairs
             ->map(fn ($pair) => $pool->as($this->pairKey($pair))
@@ -196,12 +329,14 @@ class TimetableApiClient
             ->all());
 
         $slots = collect();
+        $failed = 0;
 
         foreach ($pairs as $pair) {
             $key = $this->pairKey($pair);
             $response = $responses[$key] ?? null;
 
             if ($response instanceof Throwable) {
+                $failed++;
                 Log::error('Timetable: class-timetable request failed', [
                     'pair' => $pair,
                     'pool_key' => $key,
@@ -212,6 +347,7 @@ class TimetableApiClient
             }
 
             if (! $response || ! $response->successful()) {
+                $failed++;
                 Log::error('Timetable: class-timetable request returned an error status', [
                     'pair' => $pair,
                     'pool_key' => $key,
@@ -254,7 +390,7 @@ class TimetableApiClient
             $slots->push(...$matched);
         }
 
-        return $slots;
+        return ['slots' => $slots, 'attempted' => $pairs->count(), 'failed' => $failed];
     }
 
     protected function pairKey(array $pair): string

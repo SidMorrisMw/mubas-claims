@@ -26,15 +26,15 @@
             <img src="https://accommodation.mubas.ac.mw/images/logo-white.png" alt="MUBAS" class="h-7 w-auto object-contain">
             <span class="text-sm font-semibold">{{ $title ?? 'Payment Claims' }}</span>
         </div>
-        <button onclick="document.getElementById('sidebarMenu').classList.toggle('-translate-x-full')" class="p-1 cursor-pointer">
+        <button type="button" data-drawer-open class="min-w-11 min-h-11 flex items-center justify-center cursor-pointer" aria-label="Open navigation menu" aria-controls="sidebarMenu" aria-expanded="false">
             <span class="material-symbols-outlined text-2xl block">menu</span>
         </button>
     </header>
 
-    <aside id="sidebarMenu" class="fixed inset-y-0 left-0 transform -translate-x-full md:translate-x-0 md:sticky md:top-0 transition-transform duration-300 z-50 w-64 xl:w-72 bg-[#1c1669] text-white flex flex-col justify-between p-5 shrink-0 h-screen overflow-y-auto">
+    <aside id="sidebarMenu" role="dialog" aria-modal="true" aria-label="Navigation" class="fixed inset-y-0 left-0 transform -translate-x-full md:translate-x-0 md:sticky md:top-0 transition-transform duration-300 z-50 w-64 xl:w-72 bg-[#1c1669] text-white flex flex-col justify-between p-5 shrink-0 h-screen overflow-y-auto">
         <div>
             <div class="flex justify-end md:hidden">
-                <button onclick="document.getElementById('sidebarMenu').classList.add('-translate-x-full')" class="text-white/70 hover:text-white cursor-pointer">
+                <button type="button" data-drawer-close class="min-w-11 min-h-11 flex items-center justify-center text-white/70 hover:text-white cursor-pointer" aria-label="Close navigation menu">
                     <span class="material-symbols-outlined">close</span>
                 </button>
             </div>
@@ -56,7 +56,7 @@
             <p class="text-[11px] text-blue-200/70 mb-4 truncate max-w-full">{{ $user->email }}</p>
             <form method="POST" action="{{ route('logout') }}" class="w-full">
                 @csrf
-                <button type="submit" class="w-full bg-white/10 hover:bg-white/20 text-white text-sm font-medium py-2.5 rounded-md transition text-center block cursor-pointer">Sign out</button>
+                <button type="submit" class="w-full min-h-11 bg-white/10 hover:bg-white/20 text-white text-sm font-medium rounded-md transition text-center flex items-center justify-center cursor-pointer">Sign out</button>
             </form>
         </div>
     </aside>
@@ -70,6 +70,67 @@
 
         {{ $slot }}
     </main>
+
+    <script>
+        (function () {
+            var sidebar = document.getElementById('sidebarMenu');
+            if (!sidebar) return;
+
+            var openButtons = document.querySelectorAll('[data-drawer-open]');
+            var closeButtons = document.querySelectorAll('[data-drawer-close]');
+            var lastFocused = null;
+
+            function focusableEls() {
+                return sidebar.querySelectorAll('a[href], button:not([disabled])');
+            }
+
+            function isOpen() {
+                return window.getComputedStyle(sidebar).transform === 'none' && window.innerWidth < 768;
+            }
+
+            function openDrawer() {
+                lastFocused = document.activeElement;
+                sidebar.classList.remove('-translate-x-full');
+                openButtons.forEach(function (btn) { btn.setAttribute('aria-expanded', 'true'); });
+                var els = focusableEls();
+                if (els.length) els[0].focus();
+                document.addEventListener('keydown', onKeydown);
+            }
+
+            function closeDrawer() {
+                sidebar.classList.add('-translate-x-full');
+                openButtons.forEach(function (btn) { btn.setAttribute('aria-expanded', 'false'); });
+                document.removeEventListener('keydown', onKeydown);
+                if (lastFocused && typeof lastFocused.focus === 'function') lastFocused.focus();
+            }
+
+            function onKeydown(e) {
+                if (e.key === 'Escape') {
+                    closeDrawer();
+                    return;
+                }
+
+                if (e.key !== 'Tab') return;
+
+                var els = Array.prototype.slice.call(focusableEls());
+                if (!els.length) return;
+
+                var first = els[0];
+                var last = els[els.length - 1];
+
+                if (e.shiftKey && document.activeElement === first) {
+                    e.preventDefault();
+                    last.focus();
+                } else if (!e.shiftKey && document.activeElement === last) {
+                    e.preventDefault();
+                    first.focus();
+                }
+            }
+
+            openButtons.forEach(function (btn) { btn.addEventListener('click', openDrawer); });
+            closeButtons.forEach(function (btn) { btn.addEventListener('click', closeDrawer); });
+        })();
+    </script>
 
 </body>
 </html>

@@ -11,6 +11,7 @@ Route::get('/', function () {
 
 Route::middleware(['auth', 'role:lecturer'])->prefix('lecturer')->name('lecturer.')->group(function () {
     Route::get('/dashboard', [LecturerDashboardController::class, 'index'])->name('dashboard');
+    Route::post('/timetable/refresh', [LecturerDashboardController::class, 'refresh'])->name('timetable.refresh');
 
     Route::view('/claims/create', 'placeholder', [
         'title' => 'New claim',

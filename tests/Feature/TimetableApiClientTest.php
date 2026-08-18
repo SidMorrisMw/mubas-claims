@@ -2,13 +2,19 @@
 
 namespace Tests\Feature;
 
+use App\Exceptions\TimetableRefreshFailedException;
+use App\Models\Semester;
+use App\Models\TimetableLecturer;
 use App\Services\TimetableApiClient;
+use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
 class TimetableApiClientTest extends TestCase
 {
+    use RefreshDatabase;
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -41,30 +47,20 @@ class TimetableApiClientTest extends TestCase
 
     public function test_get_lecturer_sessions_dedupes_combined_classes_but_keeps_semesters_distinct(): void
     {
+        TimetableLecturer::create([
+            'username' => 'enkhoma',
+            'teacher_name' => 'Enock Nkhoma',
+            'modules' => [
+                ['module_code' => 'CS101', 'class_code' => 'BCS2', 'semester_id' => 10],
+                ['module_code' => 'CS101', 'class_code' => 'BCS2B', 'semester_id' => 10],
+                ['module_code' => 'IS201', 'class_code' => 'BIS4', 'semester_id' => 20],
+            ],
+        ]);
+
+        Semester::create(['external_id' => 10, 'name' => 'Semester , 2025/2026', 'start_date' => '2025-09-01', 'end_date' => '2026-01-15']);
+        Semester::create(['external_id' => 20, 'name' => 'Semester , 2025/2026', 'start_date' => '2025-09-01', 'end_date' => '2026-01-15']);
+
         Http::fake([
-            'https://timetable.test/api/v1/lecturers' => Http::response([
-                'data' => [
-                    [
-                        'teacher_name' => 'Enock Nkhoma',
-                        'part_timer' => true,
-                        'email' => null,
-                        'username' => 'enkhoma',
-                        'department_code' => 'CSIS',
-                        'department_code_2' => null,
-                        'modules' => [
-                            ['module_code' => 'CS101', 'class_code' => 'BCS2', 'semester_id' => 10],
-                            ['module_code' => 'CS101', 'class_code' => 'BCS2B', 'semester_id' => 10],
-                            ['module_code' => 'IS201', 'class_code' => 'BIS4', 'semester_id' => 20],
-                        ],
-                        'module_groups' => [],
-                    ],
-                ],
-            ]),
-            // Bare array, no {data:} wrapper — the client must handle both shapes.
-            'https://timetable.test/api/v1/semesters' => Http::response([
-                ['id' => 10, 'name' => 'Semester , 2025/2026', 'start_date' => '2025-09-01', 'end_date' => '2026-01-15', 'academic_year_id' => 1],
-                ['id' => 20, 'name' => 'Semester , 2025/2026', 'start_date' => '2025-09-01', 'end_date' => '2026-01-15', 'academic_year_id' => 1],
-            ]),
             'https://timetable.test/api/v1/class-timetable/BCS2/10' => Http::response([
                 'data' => [
                     ['lecturer' => 'enkhoma', 'day' => 'Monday', 'time' => '07:30 - 09:20', 'module_code' => 'CS101', 'name' => 'Operating Systems', 'room' => 'LR1'],
@@ -72,7 +68,8 @@ class TimetableApiClientTest extends TestCase
                     ['lecturer' => 'someone-else', 'day' => 'Monday', 'time' => '07:30 - 09:20', 'module_code' => 'CS101', 'name' => 'Operating Systems', 'room' => 'LR1'],
                 ],
             ]),
-            // Bare array again — same combined class (BCS2B), shares room/day/time with BCS2's Monday slot.
+            // Bare array — the client must handle both shapes. Same combined class (BCS2B),
+            // shares room/day/time with BCS2's Monday slot.
             'https://timetable.test/api/v1/class-timetable/BCS2B/10' => Http::response([
                 ['lecturer' => 'enkhoma', 'day' => 'Monday', 'time' => '07:30 - 09:20', 'module_code' => 'CS101', 'name' => 'Operating Systems', 'room' => 'LR1'],
             ]),
@@ -99,17 +96,71 @@ class TimetableApiClientTest extends TestCase
 
         // No slot for "someone-else" should have leaked through.
         $this->assertTrue($sessions->pluck('module_code')->every(fn ($code) => in_array($code, ['CS101', 'IS201'], true)));
+
+        // Semester names resolved from the local semesters table, not the API.
+        $this->assertTrue($sessions->every(fn ($session) => $session['semester_name'] === 'Semester , 2025/2026'));
     }
 
-    public function test_get_lecturer_sessions_returns_empty_collection_when_lecturer_not_found(): void
+    public function test_get_lecturer_sessions_returns_empty_collection_when_no_local_record_exists(): void
     {
-        Http::fake([
-            'https://timetable.test/api/v1/lecturers' => Http::response(['data' => []]),
-        ]);
-
         $sessions = (new TimetableApiClient)->getLecturerSessions('nobody');
 
         $this->assertTrue($sessions->isEmpty());
+    }
+
+    public function test_get_lecturer_sessions_caches_and_does_not_refetch_unless_fresh(): void
+    {
+        TimetableLecturer::create([
+            'username' => 'enkhoma',
+            'modules' => [
+                ['module_code' => 'CS101', 'class_code' => 'BSE1', 'semester_id' => 3],
+            ],
+        ]);
+
+        // A sequence, not two separate fake() calls: exercises the cache
+        // deterministically rather than relying on fake() override semantics.
+        // Item 1 is consumed by the first (cache-miss) fetch; item 2 must
+        // only be consumed once $fresh = true forces a real re-fetch.
+        Http::fake([
+            'https://timetable.test/api/v1/class-timetable/BSE1/3' => Http::sequence()
+                ->push([
+                    'data' => [
+                        ['lecturer' => 'enkhoma', 'day' => 'Monday', 'time' => '07:30 - 09:20', 'module_code' => 'CS101', 'name' => 'Intro to SE', 'room' => 'NT-4'],
+                    ],
+                ])
+                ->push('down', 500),
+        ]);
+
+        $client = new TimetableApiClient;
+        $first = $client->getLecturerSessions('enkhoma');
+        $this->assertCount(1, $first);
+
+        // Second call without $fresh must not hit the wire again — if it did,
+        // it would consume the queued 500 and this would throw.
+        $second = $client->getLecturerSessions('enkhoma');
+        $this->assertCount(1, $second);
+
+        // $fresh = true must bypass the cache and hit the wire, consuming the queued failure.
+        $this->expectException(TimetableRefreshFailedException::class);
+        $client->getLecturerSessions('enkhoma', fresh: true);
+    }
+
+    public function test_get_lecturer_sessions_throws_when_every_class_timetable_request_fails(): void
+    {
+        TimetableLecturer::create([
+            'username' => 'enkhoma',
+            'modules' => [
+                ['module_code' => 'CS101', 'class_code' => 'BSE1', 'semester_id' => 3],
+            ],
+        ]);
+
+        Http::fake([
+            'https://timetable.test/api/v1/class-timetable/BSE1/3' => Http::response('down', 500),
+        ]);
+
+        $this->expectException(TimetableRefreshFailedException::class);
+
+        (new TimetableApiClient)->getLecturerSessions('enkhoma');
     }
 
     public function test_reference_endpoints_return_empty_collection_on_failure_instead_of_throwing(): void
@@ -125,19 +176,15 @@ class TimetableApiClientTest extends TestCase
 
     public function test_untrimmed_class_code_from_the_api_does_not_break_the_pooled_request(): void
     {
+        TimetableLecturer::create([
+            'username' => 'enkhoma',
+            // A trailing space here must not change the URL the client requests.
+            'modules' => [
+                ['module_code' => 'CS101', 'class_code' => ' BSE1 ', 'semester_id' => 3],
+            ],
+        ]);
+
         Http::fake([
-            'https://timetable.test/api/v1/lecturers' => Http::response([
-                'data' => [
-                    [
-                        'username' => 'enkhoma',
-                        // A trailing space here must not change the URL the client requests.
-                        'modules' => [
-                            ['module_code' => 'CS101', 'class_code' => ' BSE1 ', 'semester_id' => 3],
-                        ],
-                    ],
-                ],
-            ]),
-            'https://timetable.test/api/v1/semesters' => Http::response([]),
             'https://timetable.test/api/v1/class-timetable/BSE1/3' => Http::response([
                 'data' => [
                     ['lecturer' => 'enkhoma', 'day' => 'Monday', 'time' => '07:30 - 09:20', 'module_code' => 'CS101', 'name' => 'Intro to SE', 'room' => 'NT-4'],
@@ -155,19 +202,15 @@ class TimetableApiClientTest extends TestCase
     {
         // Same module, same day/time/room, but two genuinely different semesters —
         // this must stay two sessions, not collapse into one.
+        TimetableLecturer::create([
+            'username' => 'enkhoma',
+            'modules' => [
+                ['module_code' => 'CIS-ISE-111', 'class_code' => 'BSE1', 'semester_id' => 1],
+                ['module_code' => 'CIS-ISE-111', 'class_code' => 'BSE1', 'semester_id' => 3],
+            ],
+        ]);
+
         Http::fake([
-            'https://timetable.test/api/v1/lecturers' => Http::response([
-                'data' => [
-                    [
-                        'username' => 'enkhoma',
-                        'modules' => [
-                            ['module_code' => 'CIS-ISE-111', 'class_code' => 'BSE1', 'semester_id' => 1],
-                            ['module_code' => 'CIS-ISE-111', 'class_code' => 'BSE1', 'semester_id' => 3],
-                        ],
-                    ],
-                ],
-            ]),
-            'https://timetable.test/api/v1/semesters' => Http::response([]),
             'https://timetable.test/api/v1/class-timetable/BSE1/1' => Http::response([
                 'data' => [
                     ['lecturer' => 'enkhoma', 'day' => 'Monday', 'time' => '07:30 - 09:20', 'module_code' => 'CIS-ISE-111', 'name' => 'Intro to SE', 'room' => 'NT-4'],

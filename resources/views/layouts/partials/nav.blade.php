@@ -1,6 +1,6 @@
 @php
-    $activeClass = 'flex items-center gap-3 bg-white/10 px-3.5 py-2.5 rounded-md text-sm font-medium';
-    $idleClass = 'flex items-center gap-3 px-3.5 py-2.5 rounded-md text-sm text-blue-100 hover:bg-white/10 transition';
+    $activeClass = 'flex items-center gap-3 min-h-11 px-3.5 py-2.5 bg-white/10 rounded-md text-sm font-medium';
+    $idleClass = 'flex items-center gap-3 min-h-11 px-3.5 py-2.5 rounded-md text-sm text-blue-100 hover:bg-white/10 transition';
 @endphp
 
 @if ($user->isLecturer())
