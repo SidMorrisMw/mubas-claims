@@ -1,0 +1,125 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Services\TimetableApiClient;
+use Illuminate\Support\Facades\Http;
+use PHPUnit\Framework\Attributes\DataProvider;
+use Tests\TestCase;
+
+class TimetableApiClientTest extends TestCase
+{
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        config(['services.timetable.base_url' => 'https://timetable.test/api/v1']);
+    }
+
+    public static function durationCases(): array
+    {
+        return [
+            '1h50m rounds up to 2.0' => ['07:30 - 09:20', 2.0],
+            '50m rounds up to 1.0' => ['10:00 - 10:50', 1.0],
+            'exact 2h with no surrounding spaces' => ['09:00-11:00', 2.0],
+            'exact 1h' => ['08:00 - 09:00', 1.0],
+            'null input defaults to 1.0' => [null, 1.0],
+            'empty string defaults to 1.0' => ['', 1.0],
+            'missing dash defaults to 1.0' => ['07:30', 1.0],
+            'garbage defaults to 1.0' => ['TBA', 1.0],
+            'end before start defaults to 1.0' => ['10:00 - 09:00', 1.0],
+        ];
+    }
+
+    #[DataProvider('durationCases')]
+    public function test_parse_duration(?string $input, float $expected): void
+    {
+        $client = new TimetableApiClient;
+
+        $this->assertSame($expected, $client->parseDuration($input));
+    }
+
+    public function test_get_lecturer_sessions_dedupes_combined_classes_but_keeps_semesters_distinct(): void
+    {
+        Http::fake([
+            'https://timetable.test/api/v1/lecturers' => Http::response([
+                'data' => [
+                    [
+                        'teacher_name' => 'Enock Nkhoma',
+                        'part_timer' => true,
+                        'email' => null,
+                        'username' => 'enkhoma',
+                        'department_code' => 'CSIS',
+                        'department_code_2' => null,
+                        'modules' => [
+                            ['module_code' => 'CS101', 'class_code' => 'BCS2', 'semester_id' => 10],
+                            ['module_code' => 'CS101', 'class_code' => 'BCS2B', 'semester_id' => 10],
+                            ['module_code' => 'IS201', 'class_code' => 'BIS4', 'semester_id' => 20],
+                        ],
+                        'module_groups' => [],
+                    ],
+                ],
+            ]),
+            // Bare array, no {data:} wrapper — the client must handle both shapes.
+            'https://timetable.test/api/v1/semesters' => Http::response([
+                ['id' => 10, 'name' => 'Semester , 2025/2026', 'start_date' => '2025-09-01', 'end_date' => '2026-01-15', 'academic_year_id' => 1],
+                ['id' => 20, 'name' => 'Semester , 2025/2026', 'start_date' => '2025-09-01', 'end_date' => '2026-01-15', 'academic_year_id' => 1],
+            ]),
+            'https://timetable.test/api/v1/class-timetable/BCS2/10' => Http::response([
+                'data' => [
+                    ['lecturer' => 'enkhoma', 'day' => 'Monday', 'time' => '07:30 - 09:20', 'module_code' => 'CS101', 'name' => 'Operating Systems', 'room' => 'LR1'],
+                    ['lecturer' => 'enkhoma', 'day' => 'Wednesday', 'time' => '07:30 - 09:20', 'module_code' => 'CS101', 'name' => 'Operating Systems', 'room' => 'LR1'],
+                    ['lecturer' => 'someone-else', 'day' => 'Monday', 'time' => '07:30 - 09:20', 'module_code' => 'CS101', 'name' => 'Operating Systems', 'room' => 'LR1'],
+                ],
+            ]),
+            // Bare array again — same combined class (BCS2B), shares room/day/time with BCS2's Monday slot.
+            'https://timetable.test/api/v1/class-timetable/BCS2B/10' => Http::response([
+                ['lecturer' => 'enkhoma', 'day' => 'Monday', 'time' => '07:30 - 09:20', 'module_code' => 'CS101', 'name' => 'Operating Systems', 'room' => 'LR1'],
+            ]),
+            'https://timetable.test/api/v1/class-timetable/BIS4/20' => Http::response([
+                'data' => [
+                    ['lecturer' => 'enkhoma', 'day' => 'Tuesday', 'time' => '14:00 - 15:50', 'module_code' => 'IS201', 'name' => 'Information Systems', 'room' => 'LR2'],
+                    ['lecturer' => 'enkhoma', 'day' => 'Thursday', 'time' => '14:00 - 15:50', 'module_code' => 'IS201', 'name' => 'Information Systems', 'room' => 'LR2'],
+                ],
+            ]),
+        ]);
+
+        $sessions = (new TimetableApiClient)->getLecturerSessions('enkhoma');
+
+        $this->assertCount(4, $sessions);
+        $this->assertSame(8.0, $sessions->sum('hours'));
+        $this->assertSame(2, $sessions->pluck('semester_id')->unique()->count());
+        $this->assertTrue($sessions->every(fn ($session) => $session['hours'] === 2.0));
+
+        // The BCS2/BCS2B Monday collision (combined class) must collapse to one session.
+        $mondaysInSemesterTen = $sessions->filter(
+            fn ($session) => $session['day'] === 'Monday' && $session['semester_id'] === 10
+        );
+        $this->assertCount(1, $mondaysInSemesterTen);
+
+        // No slot for "someone-else" should have leaked through.
+        $this->assertTrue($sessions->pluck('module_code')->every(fn ($code) => in_array($code, ['CS101', 'IS201'], true)));
+    }
+
+    public function test_get_lecturer_sessions_returns_empty_collection_when_lecturer_not_found(): void
+    {
+        Http::fake([
+            'https://timetable.test/api/v1/lecturers' => Http::response(['data' => []]),
+        ]);
+
+        $sessions = (new TimetableApiClient)->getLecturerSessions('nobody');
+
+        $this->assertTrue($sessions->isEmpty());
+    }
+
+    public function test_reference_endpoints_return_empty_collection_on_failure_instead_of_throwing(): void
+    {
+        Http::fake([
+            'https://timetable.test/api/v1/schools' => Http::response('Service Unavailable', 503),
+        ]);
+
+        $schools = (new TimetableApiClient)->schools();
+
+        $this->assertTrue($schools->isEmpty());
+    }
+}

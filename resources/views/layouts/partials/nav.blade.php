@@ -1,0 +1,32 @@
+@php
+    $activeClass = 'flex items-center gap-3 bg-white/10 px-3.5 py-2.5 rounded-md text-sm font-medium';
+    $idleClass = 'flex items-center gap-3 px-3.5 py-2.5 rounded-md text-sm text-blue-100 hover:bg-white/10 transition';
+@endphp
+
+@if ($user->isLecturer())
+    <a href="{{ route('lecturer.dashboard') }}" class="{{ request()->routeIs('lecturer.dashboard') ? $activeClass : $idleClass }}">
+        <span class="material-symbols-outlined text-lg">dashboard</span> Dashboard
+    </a>
+    <a href="{{ route('lecturer.claims.create') }}" class="{{ request()->routeIs('lecturer.claims.create') ? $activeClass : $idleClass }}">
+        <span class="material-symbols-outlined text-lg">note_add</span> New claim
+    </a>
+    <a href="{{ route('lecturer.claims.track') }}" class="{{ request()->routeIs('lecturer.claims.track') ? $activeClass : $idleClass }}">
+        <span class="material-symbols-outlined text-lg">timeline</span> Track claim
+    </a>
+@elseif ($user->isHod())
+    <a href="{{ route('hod.approvals') }}" class="{{ request()->routeIs('hod.approvals') ? $activeClass : $idleClass }}">
+        <span class="material-symbols-outlined text-lg">rate_review</span> Pending approvals
+    </a>
+@elseif ($user->isDean())
+    <a href="{{ route('dean.approvals') }}" class="{{ request()->routeIs('dean.approvals') ? $activeClass : $idleClass }}">
+        <span class="material-symbols-outlined text-lg">fact_check</span> Approvals
+    </a>
+@elseif ($user->isFinance())
+    <a href="{{ route('finance.claims') }}" class="{{ request()->routeIs('finance.claims') ? $activeClass : $idleClass }}">
+        <span class="material-symbols-outlined text-lg">payments</span> Claims
+    </a>
+@elseif ($user->isAdmin())
+    <a href="{{ route('admin.dashboard') }}" class="{{ request()->routeIs('admin.dashboard') ? $activeClass : $idleClass }}">
+        <span class="material-symbols-outlined text-lg">admin_panel_settings</span> Dashboard
+    </a>
+@endif
