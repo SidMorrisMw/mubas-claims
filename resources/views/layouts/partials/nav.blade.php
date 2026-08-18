@@ -29,4 +29,7 @@
     <a href="{{ route('admin.dashboard') }}" class="{{ request()->routeIs('admin.dashboard') ? $activeClass : $idleClass }}">
         <span class="material-symbols-outlined text-lg">admin_panel_settings</span> Dashboard
     </a>
+    <a href="{{ route('admin.rates.index') }}" class="{{ request()->routeIs('admin.rates.*') ? $activeClass : $idleClass }}">
+        <span class="material-symbols-outlined text-lg">payments</span> Hourly rates
+    </a>
 @endif

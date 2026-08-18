@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Enums\Qualification;
 use App\Exceptions\TimetableRefreshFailedException;
 use App\Models\Department;
 use App\Models\Module;
@@ -125,15 +126,8 @@ class LecturerDashboardService
         ]);
     }
 
-    protected function qualificationLabel(?string $qualification): ?string
+    protected function qualificationLabel(?Qualification $qualification): ?string
     {
-        return match ($qualification) {
-            'PhD' => 'PhD',
-            'Masters' => "Master's degree",
-            'Bachelors' => "Bachelor's degree",
-            'Diploma' => 'Diploma',
-            'Other' => 'Other',
-            default => null,
-        };
+        return $qualification?->label();
     }
 }
