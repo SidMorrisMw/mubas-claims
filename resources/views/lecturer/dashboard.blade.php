@@ -68,16 +68,91 @@
 
             <div class="lg:col-span-2 space-y-5">
 
-                <section class="bg-white rounded-xl border border-gray-100">
+                <section class="bg-white rounded-xl border border-gray-100 overflow-hidden">
                     <div class="px-5 sm:px-6 py-4 border-b border-gray-100">
                         <h2 class="text-sm font-semibold text-gray-900">Your claims</h2>
                     </div>
-                    <div class="p-6 sm:p-8 flex flex-col items-center text-center gap-3">
-                        <span class="material-symbols-outlined text-4xl text-[#1c1669]">receipt_long</span>
-                        <p class="text-sm text-gray-600 max-w-sm">You haven't submitted any claims yet. Once you start one, it will show up here so you can follow it through approval.</p>
-                        <a href="{{ route('lecturer.claims.create') }}" class="min-h-11 inline-flex items-center justify-center bg-[#1c1669] hover:bg-[#15114f] text-white text-sm font-semibold px-5 rounded-md transition">Start a new claim</a>
-                    </div>
-                    {{-- Once claims exist, list them here using the same sm:table / below-sm:stacked-card pattern as "Your weekly timetable" below. --}}
+
+                    @if ($data->claims->isEmpty())
+                        <div class="p-6 sm:p-8 flex flex-col items-center text-center gap-3">
+                            <span class="material-symbols-outlined text-4xl text-[#1c1669]">receipt_long</span>
+                            <p class="text-sm text-gray-600 max-w-sm">You haven't started any claims yet. Once you start one, it will show up here so you can follow it through approval.</p>
+                            <a href="{{ route('lecturer.claims.create') }}" class="min-h-11 inline-flex items-center justify-center bg-[#1c1669] hover:bg-[#15114f] text-white text-sm font-semibold px-5 rounded-md transition">Start a new claim</a>
+                        </div>
+                    @else
+                        {{-- Below sm: stacked cards --}}
+                        <div class="sm:hidden divide-y divide-gray-100">
+                            @foreach ($data->claims as $claim)
+                                <div class="p-4 space-y-2">
+                                    <div class="flex items-start justify-between gap-3">
+                                        <div class="min-w-0">
+                                            <p class="text-sm font-semibold text-gray-900 break-words">{{ $claim->period_label ?? $claim->period_start->format('d M Y') }}</p>
+                                            <p class="text-xs text-gray-500 mt-0.5">Updated {{ $claim->updated_at->diffForHumans() }}</p>
+                                        </div>
+                                        @if ($claim->status->value === 'draft')
+                                            <span class="inline-block bg-amber-50 text-amber-700 text-xs font-semibold px-2.5 py-1 rounded-full shrink-0">Draft</span>
+                                        @else
+                                            <span class="inline-block bg-blue-50 text-blue-700 text-xs font-semibold px-2.5 py-1 rounded-full shrink-0">{{ $claim->status->label() }}</span>
+                                        @endif
+                                    </div>
+                                    <p class="text-sm text-gray-700">MWK {{ number_format((float) $claim->total_amount, 2) }}</p>
+                                    @if ($claim->status->value === 'draft')
+                                        <div class="flex items-center gap-4 pt-1">
+                                            <a href="{{ route('lecturer.claims.sessions', ['period' => $claim->periodKey()]) }}" class="min-h-11 inline-flex items-center px-4 bg-[#1c1669] hover:bg-[#15114f] text-white text-sm font-semibold rounded-md transition">Continue</a>
+                                            <form method="POST" action="{{ route('lecturer.claims.destroy', $claim) }}" data-delete-draft-form data-period-label="{{ $claim->period_label ?? 'this draft' }}">
+                                                @csrf
+                                                @method('DELETE')
+                                                <button type="submit" class="min-h-11 inline-flex items-center px-1 text-red-600 hover:text-red-700 text-sm font-semibold transition cursor-pointer">Delete</button>
+                                            </form>
+                                        </div>
+                                    @endif
+                                </div>
+                            @endforeach
+                        </div>
+
+                        {{-- sm and up: table --}}
+                        <div class="hidden sm:block overflow-x-auto">
+                            <table class="w-full text-left text-sm">
+                                <thead class="text-gray-500 text-xs">
+                                    <tr>
+                                        <th class="px-5 sm:px-6 py-2 font-medium">Period</th>
+                                        <th class="px-4 py-2 font-medium">Status</th>
+                                        <th class="px-4 py-2 font-medium text-right">Total</th>
+                                        <th class="px-4 py-2 font-medium">Last worked on</th>
+                                        <th class="px-5 sm:px-6 py-2 font-medium text-right">Action</th>
+                                    </tr>
+                                </thead>
+                                <tbody class="divide-y divide-gray-100">
+                                    @foreach ($data->claims as $claim)
+                                        <tr>
+                                            <td class="px-5 sm:px-6 py-3 font-medium text-gray-900 whitespace-nowrap">{{ $claim->period_label ?? $claim->period_start->format('d M Y') }}</td>
+                                            <td class="px-4 py-3">
+                                                @if ($claim->status->value === 'draft')
+                                                    <span class="inline-block bg-amber-50 text-amber-700 text-xs font-semibold px-2.5 py-1 rounded-full">Draft</span>
+                                                @else
+                                                    <span class="inline-block bg-blue-50 text-blue-700 text-xs font-semibold px-2.5 py-1 rounded-full whitespace-nowrap">{{ $claim->status->label() }}</span>
+                                                @endif
+                                            </td>
+                                            <td class="px-4 py-3 text-right text-gray-700 whitespace-nowrap">MWK {{ number_format((float) $claim->total_amount, 2) }}</td>
+                                            <td class="px-4 py-3 text-gray-500 whitespace-nowrap">{{ $claim->updated_at->diffForHumans() }}</td>
+                                            <td class="px-5 sm:px-6 py-3 text-right whitespace-nowrap">
+                                                @if ($claim->status->value === 'draft')
+                                                    <div class="inline-flex items-center gap-3">
+                                                        <a href="{{ route('lecturer.claims.sessions', ['period' => $claim->periodKey()]) }}" class="min-h-11 inline-flex items-center px-4 bg-[#1c1669] hover:bg-[#15114f] text-white text-sm font-semibold rounded-md transition">Continue</a>
+                                                        <form method="POST" action="{{ route('lecturer.claims.destroy', $claim) }}" data-delete-draft-form data-period-label="{{ $claim->period_label ?? 'this draft' }}">
+                                                            @csrf
+                                                            @method('DELETE')
+                                                            <button type="submit" class="min-h-11 inline-flex items-center px-2 text-red-600 hover:text-red-700 text-sm font-semibold transition cursor-pointer">Delete</button>
+                                                        </form>
+                                                    </div>
+                                                @endif
+                                            </td>
+                                        </tr>
+                                    @endforeach
+                                </tbody>
+                            </table>
+                        </div>
+                    @endif
                 </section>
 
                 <section class="bg-white rounded-xl border border-gray-100 overflow-hidden">
@@ -217,6 +292,17 @@
                 btn.classList.add('opacity-60', 'cursor-not-allowed');
                 document.getElementById('refresh-icon').classList.add('animate-spin');
                 document.getElementById('refresh-label').textContent = 'Refreshing…';
+            });
+
+            document.querySelectorAll('[data-delete-draft-form]').forEach(function (form) {
+                form.addEventListener('submit', function (e) {
+                    var label = form.dataset.periodLabel;
+                    var confirmed = confirm(
+                        'Delete your draft for ' + label + '? ' +
+                        'All confirmed sessions, student counts, duties and evidence you\'ve entered will be permanently lost.'
+                    );
+                    if (!confirmed) e.preventDefault();
+                });
             });
         </script>
     @endif

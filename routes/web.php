@@ -4,6 +4,7 @@ use App\Http\Controllers\Admin\RatesController as AdminRatesController;
 use App\Http\Controllers\Admin\SemestersController as AdminSemestersController;
 use App\Http\Controllers\Hod\ApprovalsController as HodApprovalsController;
 use App\Http\Controllers\Lecturer\ClaimBuilderController;
+use App\Http\Controllers\Lecturer\ClaimDraftController;
 use App\Http\Controllers\Lecturer\DashboardController as LecturerDashboardController;
 use App\Http\Controllers\ProfileController;
 use Illuminate\Support\Facades\Route;
@@ -18,6 +19,13 @@ Route::middleware(['auth', 'role:lecturer'])->prefix('lecturer')->name('lecturer
 
     Route::get('/claims/create', [ClaimBuilderController::class, 'selectPeriod'])->name('claims.create');
     Route::get('/claims/create/sessions', [ClaimBuilderController::class, 'confirmSessions'])->name('claims.sessions');
+    Route::post('/claims/create/sessions/roster-import', [ClaimBuilderController::class, 'importRoster'])->name('claims.rosterImport');
+    Route::post('/claims/create/sessions/evidence', [ClaimBuilderController::class, 'uploadEvidence'])->name('claims.uploadEvidence');
+
+    Route::post('/claims/{claim}/autosave', [ClaimDraftController::class, 'autosave'])->name('claims.autosave');
+    Route::post('/claims/{claim}/refresh-sessions', [ClaimDraftController::class, 'refreshSessions'])->name('claims.refreshSessions');
+    Route::delete('/claims/{claim}/sessions/{session}', [ClaimDraftController::class, 'destroySession'])->name('claims.destroySession');
+    Route::delete('/claims/{claim}', [ClaimDraftController::class, 'destroy'])->name('claims.destroy');
 
     Route::view('/claims/track', 'placeholder', [
         'title' => 'Track claim',

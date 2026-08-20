@@ -1,0 +1,117 @@
+<?php
+
+namespace App\Http\Controllers\Lecturer;
+
+use App\Enums\ClaimStatus;
+use App\Http\Controllers\Controller;
+use App\Models\Claim;
+use App\Models\ClaimSession;
+use App\Services\ClaimAutosaveService;
+use App\Services\ClaimDraftService;
+use App\Services\ClaimSessionExpander;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+
+/**
+ * Everything a lecturer does to a draft outside the initial page render:
+ * autosaving edits, refreshing against a changed timetable, dropping a
+ * stale session, and deleting the draft outright. ClaimBuilderController
+ * keeps the GET page-render flow; this controller is the write side.
+ */
+class ClaimDraftController extends Controller
+{
+    public function __construct(
+        protected ClaimAutosaveService $autosave,
+        protected ClaimDraftService $draftService,
+        protected ClaimSessionExpander $expander,
+    ) {}
+
+    public function autosave(Request $request, Claim $claim): JsonResponse
+    {
+        $this->authorizeDraft($request, $claim);
+
+        $validated = $request->validate([
+            'sessions' => ['array'],
+            'sessions.*.id' => ['required', 'integer'],
+            'sessions.*.confirmed' => ['required', 'boolean'],
+            'sessions.*.note' => ['nullable', 'string', 'max:1000'],
+            'student_counts' => ['array'],
+            'student_counts.*' => ['nullable', 'integer', 'min:0'],
+            'duties' => ['array'],
+            'duties.*.client_id' => ['nullable', 'string'],
+            'duties.*.id' => ['nullable', 'integer'],
+            'duties.*.type' => ['nullable', 'in:marking,invigilation,consultation,other'],
+            'duties.*.hours' => ['nullable', 'numeric', 'min:0'],
+            'duties.*.description' => ['nullable', 'string', 'max:1000'],
+            'duties.*.date' => ['nullable', 'date'],
+            'duties.*.script_count' => ['nullable', 'integer', 'min:0'],
+            'duties.*.evidence_path' => ['nullable', 'string'],
+            'duties.*.evidence_filename' => ['nullable', 'string'],
+            'lecturer_note' => ['nullable', 'string', 'max:2000'],
+        ]);
+
+        $dutyAssignments = $this->autosave->save($claim, $validated);
+
+        $claim->refresh();
+
+        return response()->json([
+            'saved_at' => now()->toIso8601String(),
+            'total_hours' => (float) $claim->total_hours,
+            'total_amount' => (float) $claim->total_amount,
+            'duties' => $dutyAssignments,
+        ]);
+    }
+
+    /**
+     * Explicit, lecturer-triggered reconciliation against the live
+     * timetable — the only place reconcileSessions() runs. A plain
+     * redirect back into the confirm page is simplest and most robust
+     * here: this isn't a frequent action, and re-rendering from the
+     * now-reconciled draft is far less error-prone than patching the DOM.
+     */
+    public function refreshSessions(Request $request, Claim $claim): RedirectResponse
+    {
+        $this->authorizeDraft($request, $claim);
+
+        $user = $request->user();
+        $sessions = $this->expander->expand($user->timetable_username, $claim->period_start, $claim->period_end);
+        $this->draftService->reconcileSessions($claim, $sessions);
+        $claim->recalculateTotals();
+
+        return redirect()->route('lecturer.claims.sessions', ['period' => $claim->periodKey()])
+            ->with('timetable_notice', 'Your sessions have been refreshed against your current timetable.');
+    }
+
+    /**
+     * Drops a single stale (no-longer-on-the-timetable) session. Restricted
+     * to stale rows — a currently-valid session is removed from the claim
+     * by unticking it, not deleting it.
+     */
+    public function destroySession(Request $request, Claim $claim, ClaimSession $session): JsonResponse
+    {
+        $this->authorizeDraft($request, $claim);
+        abort_unless($session->claim_id === $claim->id, 404);
+        abort_unless($session->stale, 403);
+
+        $session->delete();
+        $claim->recalculateTotals();
+
+        return response()->json(['deleted' => true]);
+    }
+
+    public function destroy(Request $request, Claim $claim): RedirectResponse
+    {
+        $this->authorizeDraft($request, $claim);
+
+        $claim->delete();
+
+        return redirect()->route('lecturer.dashboard')->with('timetable_success', 'Draft claim deleted.');
+    }
+
+    protected function authorizeDraft(Request $request, Claim $claim): void
+    {
+        abort_unless($claim->lecturer_id === $request->user()->id, 403);
+        abort_unless($claim->status === ClaimStatus::Draft, 403);
+    }
+}

@@ -20,6 +20,7 @@ final readonly class LecturerDashboardData
         public Collection $sessions,
         public Collection $sessionsByDay,
         public float $weeklyHours,
+        public Collection $claims,
         public ?string $departmentName,
         public ?string $schoolName,
         public ?string $qualificationLabel,

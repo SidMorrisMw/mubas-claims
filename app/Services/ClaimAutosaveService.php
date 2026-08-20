@@ -1,0 +1,140 @@
+<?php
+
+namespace App\Services;
+
+use App\Enums\SessionSource;
+use App\Models\Claim;
+
+/**
+ * Persists one autosave tick from the claim confirmation page. Sessions
+ * (60+ per semester draft) are always updated by primary key, never
+ * deleted/recreated; only the handful of duty rows are diffed for
+ * deletion, since duties are the only rows a lecturer can actually remove
+ * from this page. Duty fields are accepted even when incomplete (a
+ * half-typed new row) — completeness is a submission-time (D2c) concern,
+ * not an autosave one, so a partial row must never fail the whole save.
+ */
+class ClaimAutosaveService
+{
+    /**
+     * @param  array{
+     *     sessions?: array<int, array{id: int, confirmed: bool, note: ?string}>,
+     *     student_counts?: array<string, int|string|null>,
+     *     duties?: array<int, array{client_id: ?string, id: ?int, type: ?string, hours: mixed, description: ?string, date: ?string, script_count: ?int, evidence_path: ?string, evidence_filename: ?string}>,
+     *     lecturer_note?: ?string,
+     * }  $payload
+     * @return array<int, array{client_id: ?string, id: int}> duty id assignments, so the client can attach real ids to newly-created rows
+     */
+    public function save(Claim $claim, array $payload): array
+    {
+        $this->saveSessions($claim, $payload['sessions'] ?? []);
+        $this->saveStudentCounts($claim, $payload['student_counts'] ?? []);
+        $dutyAssignments = $this->saveDuties($claim, $payload['duties'] ?? []);
+
+        $claim->lecturer_note = $payload['lecturer_note'] ?? null;
+        $claim->save();
+
+        $claim->recalculateTotals();
+
+        return $dutyAssignments;
+    }
+
+    /**
+     * @param  array<int, array{id: int, confirmed: bool, note: ?string}>  $sessions
+     */
+    protected function saveSessions(Claim $claim, array $sessions): void
+    {
+        if (empty($sessions)) {
+            return;
+        }
+
+        $rows = $claim->sessions()
+            ->where('source', SessionSource::Timetable)
+            ->whereIn('id', collect($sessions)->pluck('id'))
+            ->get()
+            ->keyBy('id');
+
+        foreach ($sessions as $entry) {
+            $row = $rows->get($entry['id']);
+
+            if (! $row) {
+                continue;
+            }
+
+            $row->update([
+                'confirmed' => (bool) $entry['confirmed'],
+                'lecturer_note' => filled($entry['note'] ?? null) ? $entry['note'] : null,
+            ]);
+        }
+    }
+
+    /**
+     * @param  array<string, int|string|null>  $counts  keyed "{class_code}|{module_code}"
+     */
+    protected function saveStudentCounts(Claim $claim, array $counts): void
+    {
+        foreach ($counts as $classKey => $count) {
+            [$classCode, $moduleCode] = array_pad(explode('|', (string) $classKey, 2), 2, null);
+            $value = ($count === '' || $count === null) ? null : (int) $count;
+
+            $claim->sessions()
+                ->where('source', SessionSource::Timetable)
+                ->where('class_code', $classCode)
+                ->where('module_code', $moduleCode)
+                ->update(['student_count' => $value]);
+        }
+    }
+
+    /**
+     * @param  array<int, array{client_id: ?string, id: ?int, type: ?string, hours: mixed, description: ?string, date: ?string, script_count: ?int, evidence_path: ?string, evidence_filename: ?string}>  $duties
+     * @return array<int, array{client_id: ?string, id: int}>
+     */
+    protected function saveDuties(Claim $claim, array $duties): array
+    {
+        $keptIds = collect($duties)->pluck('id')->filter()->values();
+
+        $dutyQuery = $claim->sessions()->where('source', SessionSource::Manual);
+
+        if ($keptIds->isNotEmpty()) {
+            $dutyQuery->whereNotIn('id', $keptIds);
+        }
+
+        $dutyQuery->delete();
+
+        $existing = $claim->sessions()
+            ->where('source', SessionSource::Manual)
+            ->whereIn('id', $keptIds)
+            ->get()
+            ->keyBy('id');
+
+        $assignments = [];
+
+        foreach ($duties as $duty) {
+            $attributes = [
+                'activity_type' => $duty['type'] ?: 'other',
+                'hours' => ($duty['hours'] ?? null) !== null && $duty['hours'] !== '' ? $duty['hours'] : 0,
+                'description' => $duty['description'] ?? null,
+                'session_date' => $duty['date'] ?: null,
+                'script_count' => $duty['script_count'] ?: null,
+                'evidence_path' => $duty['evidence_path'] ?: null,
+                'evidence_filename' => $duty['evidence_filename'] ?: null,
+            ];
+
+            $id = ! empty($duty['id']) ? $duty['id'] : null;
+
+            if ($id && $existing->has($id)) {
+                $existing->get($id)->update($attributes);
+            } else {
+                $session = $claim->sessions()->create($attributes + [
+                    'source' => SessionSource::Manual,
+                    'confirmed' => true,
+                ]);
+                $id = $session->id;
+            }
+
+            $assignments[] = ['client_id' => $duty['client_id'] ?? null, 'id' => $id];
+        }
+
+        return $assignments;
+    }
+}

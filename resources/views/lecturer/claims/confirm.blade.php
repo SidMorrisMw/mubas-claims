@@ -9,19 +9,45 @@
         <a href="{{ route('lecturer.claims.create') }}" class="min-h-11 inline-flex items-center justify-center bg-white border border-gray-200 hover:bg-gray-50 text-gray-700 text-sm font-medium px-4 rounded-md transition shrink-0">Change period</a>
     </div>
 
+    @if (session('timetable_notice'))
+        <div class="bg-amber-50 border border-amber-100 text-amber-800 text-sm rounded-xl px-4 py-3">
+            {{ session('timetable_notice') }}
+        </div>
+    @endif
+
+    @if (session('timetable_success'))
+        <div class="bg-green-50 border border-green-100 text-green-800 text-sm rounded-xl px-4 py-3">
+            {{ session('timetable_success') }}
+        </div>
+    @endif
+
     @if ($rateError)
         <div class="bg-white rounded-xl border border-gray-100 p-8 sm:p-10 flex flex-col items-center text-center gap-3 max-w-lg mx-auto">
             <span class="material-symbols-outlined text-4xl text-amber-500">error</span>
             <h2 class="text-lg font-bold text-gray-900">We can't work out a total yet</h2>
             <p class="text-sm text-gray-600">{{ $rateError }}</p>
         </div>
-    @elseif ($sessions->isEmpty())
+    @elseif ($sessionsByWeek->isEmpty())
         <div class="bg-white rounded-xl border border-gray-100 p-8 sm:p-10 flex flex-col items-center text-center gap-3 max-w-lg mx-auto">
             <span class="material-symbols-outlined text-4xl text-[#1c1669]">event_busy</span>
             <h2 class="text-lg font-bold text-gray-900">No sessions found for this period</h2>
             <p class="text-sm text-gray-600">You have no scheduled sessions in this date range. Try a different period, or contact your Head of Department if this looks wrong.</p>
         </div>
     @else
+
+        @if ($driftNotice)
+            <div class="bg-amber-50 border border-amber-100 rounded-xl px-4 sm:px-5 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div class="flex items-start gap-2.5">
+                    <span class="material-symbols-outlined text-amber-600 text-xl shrink-0">sync_problem</span>
+                    <p class="text-sm text-amber-800">Your timetable has changed since you started this claim. Refresh to see new or removed sessions &mdash; your confirmed sessions and notes are kept exactly as you left them.</p>
+                </div>
+                <form method="POST" action="{{ route('lecturer.claims.refreshSessions', $claim) }}" class="shrink-0">
+                    @csrf
+                    <button type="submit" class="min-h-11 inline-flex items-center px-4 bg-white border border-amber-200 hover:bg-amber-100 text-amber-800 text-sm font-semibold rounded-md transition cursor-pointer">Refresh sessions</button>
+                </form>
+            </div>
+        @endif
+
         @php
             // A full-semester claim can easily be 8-10+ weeks. Past ~6 weeks,
             // collapse by default so the page is scannable on a phone instead
@@ -34,7 +60,7 @@
 
             <div class="min-w-0 lg:col-span-2 space-y-4">
                 @foreach ($sessionsByWeek as $week)
-                    @php $weekIndex = $loop->index; $weekHours = collect($week['sessions'])->sum('hours'); $weekSessionCount = count($week['sessions']); @endphp
+                    @php $weekIndex = $loop->index; $weekHours = collect($week['sessions'])->filter(fn ($s) => $s['confirmed'])->sum('hours'); $weekSessionCount = count($week['sessions']); @endphp
                     <section class="bg-white rounded-xl border border-gray-100 overflow-hidden" data-week-block>
                         <button type="button" class="w-full flex items-center justify-between gap-3 px-5 sm:px-6 py-4 border-b border-gray-100 text-left cursor-pointer min-h-11" data-week-toggle>
                             <div>
@@ -53,6 +79,7 @@
                             <div class="divide-y divide-gray-100">
                                 @foreach ($week['sessions'] as $i => $session)
                                     @php
+                                        $sessionId = $session['id'];
                                         $sessionKey = "w{$weekIndex}-s{$i}";
                                         $mobileId = "session-{$sessionKey}";
                                         $tableId = "session-{$sessionKey}-table";
@@ -62,11 +89,11 @@
                                         $semesterShortLabel = $session['semester_short'] ?? $semesterFullLabel;
                                     @endphp
 
-                                    {{-- Below lg: stacked card. Date/time as heading, everything else labelled. Unchanged. --}}
-                                    <div class="lg:hidden p-4 space-y-2">
+                                    {{-- Below lg: stacked card. Date/time as heading, everything else labelled. --}}
+                                    <div class="lg:hidden p-4 space-y-2" data-session-row="{{ $sessionId }}">
                                         <div class="flex items-start justify-between gap-3">
                                             <label for="{{ $mobileId }}" class="flex items-start gap-3 cursor-pointer">
-                                                <input type="checkbox" id="{{ $mobileId }}" class="session-checkbox mt-0.5 w-5 h-5 accent-[#1c1669] rounded shrink-0" data-session-key="{{ $sessionKey }}" data-hours="{{ $session['hours'] }}" checked>
+                                                <input type="checkbox" id="{{ $mobileId }}" class="session-checkbox mt-0.5 w-5 h-5 accent-[#1c1669] rounded shrink-0" data-session-id="{{ $sessionId }}" data-hours="{{ $session['hours'] }}" data-class-key="{{ $session['class_code'] }}|{{ $session['module_code'] }}" data-session-date="{{ $session['session_date']->toDateString() }}" {{ $session['confirmed'] ? 'checked' : '' }}>
                                                 <span>
                                                     <span class="block text-sm font-semibold text-gray-900">{{ $session['session_date']->format('D, d M') }}</span>
                                                     <span class="block text-sm text-gray-500">{{ $session['time'] ?? 'Time not set' }}</span>
@@ -78,9 +105,15 @@
                                         <p class="text-sm text-gray-600"><span class="text-gray-400">Class:</span> {{ $session['class_code'] ?? '—' }}</p>
                                         <p class="text-sm text-gray-600"><span class="text-gray-400">Room:</span> {{ $session['room'] ?? '—' }}</p>
                                         <p class="text-sm text-gray-600"><span class="text-gray-400">Hours:</span> <span class="font-semibold text-gray-900">{{ $session['hours'] }}</span></p>
-                                        <div class="session-note hidden" data-note-for="{{ $sessionKey }}">
-                                            <input type="text" placeholder="Why didn't this run? e.g. public holiday" class="w-full min-h-11 bg-[#eef1f8] border border-transparent rounded-md px-3 py-2 text-sm placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-[#1c1669]/25 transition">
+                                        <div class="session-note {{ $session['confirmed'] ? 'hidden' : '' }}" data-note-for="{{ $sessionId }}">
+                                            <input type="text" value="{{ $session['lecturer_note'] }}" placeholder="Why didn't this run? e.g. public holiday" class="w-full min-h-11 bg-[#eef1f8] border border-transparent rounded-md px-3 py-2 text-sm placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-[#1c1669]/25 transition">
                                         </div>
+                                        @if ($session['stale'])
+                                            <div class="stale-notice bg-amber-50 border border-amber-100 rounded-md px-3 py-2 mt-1.5 flex items-center justify-between gap-2" data-stale-for="{{ $sessionId }}">
+                                                <p class="text-xs text-amber-800">No longer on your timetable</p>
+                                                <button type="button" class="stale-remove text-xs font-semibold text-amber-800 hover:text-amber-900 underline cursor-pointer min-h-11 px-1" data-session-id="{{ $sessionId }}">Remove</button>
+                                            </div>
+                                        @endif
                                     </div>
 
                                     {{--
@@ -95,9 +128,9 @@
                                         the column has room for — line-clamp-2 + title is the
                                         fallback for a name too long even for that.
                                     --}}
-                                    <div class="hidden lg:block min-w-0">
+                                    <div class="hidden lg:block min-w-0" data-session-row="{{ $sessionId }}">
                                         <div class="grid grid-cols-[20px_auto_auto_minmax(0,1fr)_auto_auto_auto_44px] items-center gap-x-3 gap-y-1 px-5 lg:px-6 py-3 text-sm min-w-0">
-                                            <input type="checkbox" id="{{ $tableId }}" class="session-checkbox w-5 h-5 accent-[#1c1669] rounded" data-session-key="{{ $sessionKey }}" data-hours="{{ $session['hours'] }}" checked>
+                                            <input type="checkbox" id="{{ $tableId }}" class="session-checkbox w-5 h-5 accent-[#1c1669] rounded" data-session-id="{{ $sessionId }}" data-hours="{{ $session['hours'] }}" data-class-key="{{ $session['class_code'] }}|{{ $session['module_code'] }}" data-session-date="{{ $session['session_date']->toDateString() }}" {{ $session['confirmed'] ? 'checked' : '' }}>
                                             <label for="{{ $tableId }}" class="font-medium text-gray-900 cursor-pointer whitespace-nowrap">{{ $session['session_date']->format('D, d M') }}</label>
                                             <span class="text-gray-600 whitespace-nowrap">{{ $session['time'] ?? 'Not set' }}</span>
                                             <span class="text-gray-700 line-clamp-2 min-w-0" title="{{ $session['module_name'] ?? $session['module_code'] ?? 'Not set' }}">{{ $session['module_name'] ?? $session['module_code'] ?? 'Not set' }}</span>
@@ -106,15 +139,204 @@
                                             <span class="min-w-0"><span class="inline-block bg-blue-50 text-blue-700 text-xs font-semibold px-2.5 py-1 rounded-full" title="{{ $semesterFullLabel }}">{{ $semesterShortLabel }}</span></span>
                                             <span class="text-right font-medium text-gray-900">{{ $session['hours'] }}</span>
                                         </div>
-                                        <div class="session-note hidden px-5 lg:px-6 pb-3" data-note-for="{{ $sessionKey }}">
-                                            <input type="text" placeholder="Why didn't this run? e.g. public holiday" class="w-full max-w-md min-h-11 bg-[#eef1f8] border border-transparent rounded-md px-3 py-2 text-sm placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-[#1c1669]/25 transition">
+                                        <div class="session-note {{ $session['confirmed'] ? 'hidden' : '' }} px-5 lg:px-6 pb-3" data-note-for="{{ $sessionId }}">
+                                            <input type="text" value="{{ $session['lecturer_note'] }}" placeholder="Why didn't this run? e.g. public holiday" class="w-full max-w-md min-h-11 bg-[#eef1f8] border border-transparent rounded-md px-3 py-2 text-sm placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-[#1c1669]/25 transition">
                                         </div>
+                                        @if ($session['stale'])
+                                            <div class="stale-notice bg-amber-50 border border-amber-100 rounded-md mx-5 lg:mx-6 mb-3 px-3 py-2 flex items-center justify-between gap-2" data-stale-for="{{ $sessionId }}">
+                                                <p class="text-xs text-amber-800">No longer on your timetable</p>
+                                                <button type="button" class="stale-remove text-xs font-semibold text-amber-800 hover:text-amber-900 underline cursor-pointer min-h-11 px-1" data-session-id="{{ $sessionId }}">Remove</button>
+                                            </div>
+                                        @endif
                                     </div>
                                 @endforeach
                             </div>
                         </div>
                     </section>
                 @endforeach
+
+                {{-- Section 2: Your classes. Student counts are for the HOD's
+                     verification only — never part of the payment calculation. --}}
+                <section class="bg-white rounded-xl border border-gray-100">
+                    <div class="px-5 sm:px-6 py-4 border-b border-gray-100">
+                        <h2 class="text-sm font-semibold text-gray-900">Your classes</h2>
+                        <p class="text-sm text-gray-500 mt-0.5">How many students are in each class? This is for your Head of Department to verify &mdash; it doesn't change your total.</p>
+                    </div>
+
+                    <div class="p-5 sm:p-6 space-y-5">
+                        <div class="border border-dashed border-gray-200 rounded-lg p-4">
+                            <div class="flex items-center justify-between gap-3 flex-wrap">
+                                <div>
+                                    <p class="text-sm font-medium text-gray-900">Import from a spreadsheet</p>
+                                    <p class="text-sm text-gray-500 mt-0.5">Upload a class roster (CSV) exported from the school system.</p>
+                                </div>
+                                <label class="min-h-11 inline-flex items-center px-4 bg-white border border-gray-200 hover:bg-gray-50 text-gray-700 text-sm font-medium rounded-md cursor-pointer transition shrink-0">
+                                    <span id="roster-upload-label">Choose file</span>
+                                    <input type="file" id="roster-file-input" accept=".csv,text/csv" class="hidden">
+                                </label>
+                            </div>
+                            <div id="roster-preview" class="hidden mt-4"></div>
+                        </div>
+
+                        <div id="class-rows" class="space-y-4">
+                            @foreach ($classes as $class)
+                                @php $classKey = $class['class_code'].'|'.$class['module_code']; @endphp
+                                <div class="flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-4" data-class-row data-class-key="{{ $classKey }}" data-class-code="{{ $class['class_code'] }}">
+                                    <div class="flex-1 min-w-0">
+                                        <p class="text-sm font-medium text-gray-900 break-words">{{ $class['module_name'] ?? $class['module_code'] }}</p>
+                                        <p class="text-sm text-gray-500">{{ $class['class_code'] }} &middot; {{ $class['module_code'] }}</p>
+                                    </div>
+                                    <div class="sm:w-44 shrink-0">
+                                        <label for="student-count-{{ $loop->index }}" class="sr-only">Number of students in {{ $class['class_code'] }}</label>
+                                        <input type="number" min="0" step="1" inputmode="numeric" id="student-count-{{ $loop->index }}" value="{{ $studentCounts[$classKey] ?? '' }}" class="class-student-count w-full min-h-11 bg-[#eef1f8] border border-transparent rounded-md px-3.5 py-2.5 text-sm placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-[#1c1669]/25 transition" data-class-key="{{ $classKey }}" placeholder="Number of students">
+                                        <p class="class-count-error hidden text-sm text-red-600 mt-1">Enter a student count</p>
+                                    </div>
+                                </div>
+                            @endforeach
+                        </div>
+                    </div>
+                </section>
+
+                {{-- Section 3: Extra duties. Paid at the same rate as teaching. --}}
+                <section class="bg-white rounded-xl border border-gray-100">
+                    <div class="px-5 sm:px-6 py-4 border-b border-gray-100 flex items-center justify-between gap-3">
+                        <div>
+                            <h2 class="text-sm font-semibold text-gray-900">Extra duties</h2>
+                            <p class="text-sm text-gray-500 mt-0.5">Marking, invigilation, consultation or other paid duties for this claim.</p>
+                        </div>
+                        <button type="button" id="add-duty-btn" class="min-h-11 inline-flex items-center gap-1.5 bg-[#1c1669] hover:bg-[#15114f] text-white text-sm font-semibold px-4 rounded-md transition shrink-0 cursor-pointer">
+                            <span class="material-symbols-outlined text-base">add</span> Add duty
+                        </button>
+                    </div>
+
+                    <div id="duty-rows" class="divide-y divide-gray-100">
+                        <div id="duty-empty-state" class="p-6 sm:p-8 text-center {{ $duties->isNotEmpty() ? 'hidden' : '' }}">
+                            <p class="text-sm text-gray-500">No extra duties added yet.</p>
+                        </div>
+
+                        @foreach ($duties as $duty)
+                            <div class="duty-row p-4 sm:p-5 space-y-3" data-duty-row data-duty-id="{{ $duty->id }}" data-client-id="server-{{ $duty->id }}" data-evidence-path="{{ $duty->evidence_path }}" data-evidence-filename="{{ $duty->evidence_filename }}">
+                                <div class="flex items-start justify-between gap-3">
+                                    <span class="text-sm font-semibold text-gray-900">Duty <span class="duty-number"></span></span>
+                                    <button type="button" class="duty-remove min-h-11 min-w-11 flex items-center justify-center text-gray-400 hover:text-red-600 transition cursor-pointer" aria-label="Remove duty">
+                                        <span class="material-symbols-outlined text-xl">delete</span>
+                                    </button>
+                                </div>
+
+                                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                    <div class="space-y-1.5">
+                                        <label class="text-sm text-gray-700 block">Type</label>
+                                        <select class="duty-type w-full min-h-11 bg-[#eef1f8] border border-transparent rounded-md px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-[#1c1669]/25 transition">
+                                            <option value="marking" {{ $duty->activity_type->value === 'marking' ? 'selected' : '' }}>Marking</option>
+                                            <option value="invigilation" {{ $duty->activity_type->value === 'invigilation' ? 'selected' : '' }}>Invigilation</option>
+                                            <option value="consultation" {{ $duty->activity_type->value === 'consultation' ? 'selected' : '' }}>Consultation</option>
+                                            <option value="other" {{ $duty->activity_type->value === 'other' ? 'selected' : '' }}>Other</option>
+                                        </select>
+                                    </div>
+
+                                    <div class="space-y-1.5">
+                                        <label class="text-sm text-gray-700 block">Hours</label>
+                                        <input type="number" min="0.5" step="0.5" inputmode="decimal" value="{{ rtrim(rtrim((string) $duty->hours, '0'), '.') ?: '0' }}" class="duty-hours w-full min-h-11 bg-[#eef1f8] border border-transparent rounded-md px-3.5 py-2.5 text-sm placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-[#1c1669]/25 transition" placeholder="e.g. 4">
+                                        <p class="duty-hours-error hidden text-sm text-red-600 mt-1">Enter the hours worked</p>
+                                    </div>
+                                </div>
+
+                                <div class="space-y-1.5">
+                                    <label class="text-sm text-gray-700 block">Description</label>
+                                    <input type="text" value="{{ $duty->description }}" class="duty-description w-full min-h-11 bg-[#eef1f8] border border-transparent rounded-md px-3.5 py-2.5 text-sm placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-[#1c1669]/25 transition" placeholder="e.g. End of semester exam marking, CIS-CCS-121">
+                                    <p class="duty-description-error hidden text-sm text-red-600 mt-1">Add a short description</p>
+                                </div>
+
+                                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                    <div class="space-y-1.5">
+                                        <label class="text-sm text-gray-700 block">Date <span class="text-gray-400 font-normal">(optional &mdash; helps your HOD verify)</span></label>
+                                        <input type="date" value="{{ optional($duty->session_date)->toDateString() }}" class="duty-date w-full min-h-11 bg-[#eef1f8] border border-transparent rounded-md px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-[#1c1669]/25 transition">
+                                        <p class="duty-overlap-warning hidden text-sm text-amber-700 bg-amber-50 rounded-md px-3 py-2 mt-1.5">You have a class scheduled at this time.</p>
+                                    </div>
+
+                                    <div class="duty-scripts-field space-y-1.5 {{ $duty->activity_type->value !== 'marking' ? 'hidden' : '' }}">
+                                        <label class="text-sm text-gray-700 block">Number of scripts <span class="text-gray-400 font-normal">(optional)</span></label>
+                                        <input type="number" min="0" step="1" inputmode="numeric" value="{{ $duty->script_count }}" class="duty-scripts w-full min-h-11 bg-[#eef1f8] border border-transparent rounded-md px-3.5 py-2.5 text-sm placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-[#1c1669]/25 transition" placeholder="e.g. 65">
+                                    </div>
+                                </div>
+
+                                <div class="space-y-1.5">
+                                    <label class="text-sm text-gray-700 block">Evidence <span class="text-gray-400 font-normal">(optional &mdash; PDF, JPG or PNG, max 5MB)</span></label>
+                                    <input type="file" accept=".pdf,.jpg,.jpeg,.png" class="duty-evidence w-full text-sm text-gray-600 file:min-h-11 file:mr-3 file:px-4 file:rounded-md file:border-0 file:bg-[#eef1f8] file:text-gray-700 file:text-sm file:font-medium file:cursor-pointer">
+                                    <p class="duty-evidence-status text-sm text-gray-500 {{ $duty->evidence_path ? '' : 'hidden' }}">{{ $duty->evidence_path ? 'Uploaded: '.($duty->evidence_filename ?? 'evidence file') : '' }}</p>
+                                    <p class="duty-evidence-error hidden text-sm text-red-600"></p>
+                                </div>
+                            </div>
+                        @endforeach
+                    </div>
+                </section>
+
+                {{-- Section 4: overall note for the HOD reviewing this claim. --}}
+                <section class="bg-white rounded-xl border border-gray-100">
+                    <div class="px-5 sm:px-6 py-4 border-b border-gray-100">
+                        <h2 class="text-sm font-semibold text-gray-900">Note for your Head of Department</h2>
+                        <p class="text-sm text-gray-500 mt-0.5">Optional &mdash; anything you want them to know before they review this claim.</p>
+                    </div>
+                    <div class="p-5 sm:p-6">
+                        <label for="lecturer-note" class="sr-only">Note for your Head of Department</label>
+                        <textarea id="lecturer-note" rows="3" class="w-full bg-[#eef1f8] border border-transparent rounded-md px-3.5 py-2.5 text-sm placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-[#1c1669]/25 transition" placeholder="e.g. I was on approved leave for two of these sessions.">{{ $claim->lecturer_note }}</textarea>
+                    </div>
+                </section>
+
+                <template id="duty-row-template">
+                    <div class="duty-row p-4 sm:p-5 space-y-3" data-duty-row>
+                        <div class="flex items-start justify-between gap-3">
+                            <span class="text-sm font-semibold text-gray-900">Duty <span class="duty-number"></span></span>
+                            <button type="button" class="duty-remove min-h-11 min-w-11 flex items-center justify-center text-gray-400 hover:text-red-600 transition cursor-pointer" aria-label="Remove duty">
+                                <span class="material-symbols-outlined text-xl">delete</span>
+                            </button>
+                        </div>
+
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                            <div class="space-y-1.5">
+                                <label class="text-sm text-gray-700 block">Type</label>
+                                <select class="duty-type w-full min-h-11 bg-[#eef1f8] border border-transparent rounded-md px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-[#1c1669]/25 transition">
+                                    <option value="marking">Marking</option>
+                                    <option value="invigilation">Invigilation</option>
+                                    <option value="consultation">Consultation</option>
+                                    <option value="other">Other</option>
+                                </select>
+                            </div>
+
+                            <div class="space-y-1.5">
+                                <label class="text-sm text-gray-700 block">Hours</label>
+                                <input type="number" min="0.5" step="0.5" inputmode="decimal" class="duty-hours w-full min-h-11 bg-[#eef1f8] border border-transparent rounded-md px-3.5 py-2.5 text-sm placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-[#1c1669]/25 transition" placeholder="e.g. 4">
+                                <p class="duty-hours-error hidden text-sm text-red-600 mt-1">Enter the hours worked</p>
+                            </div>
+                        </div>
+
+                        <div class="space-y-1.5">
+                            <label class="text-sm text-gray-700 block">Description</label>
+                            <input type="text" class="duty-description w-full min-h-11 bg-[#eef1f8] border border-transparent rounded-md px-3.5 py-2.5 text-sm placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-[#1c1669]/25 transition" placeholder="e.g. End of semester exam marking, CIS-CCS-121">
+                            <p class="duty-description-error hidden text-sm text-red-600 mt-1">Add a short description</p>
+                        </div>
+
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                            <div class="space-y-1.5">
+                                <label class="text-sm text-gray-700 block">Date <span class="text-gray-400 font-normal">(optional &mdash; helps your HOD verify)</span></label>
+                                <input type="date" class="duty-date w-full min-h-11 bg-[#eef1f8] border border-transparent rounded-md px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-[#1c1669]/25 transition">
+                                <p class="duty-overlap-warning hidden text-sm text-amber-700 bg-amber-50 rounded-md px-3 py-2 mt-1.5">You have a class scheduled at this time.</p>
+                            </div>
+
+                            <div class="duty-scripts-field space-y-1.5">
+                                <label class="text-sm text-gray-700 block">Number of scripts <span class="text-gray-400 font-normal">(optional)</span></label>
+                                <input type="number" min="0" step="1" inputmode="numeric" class="duty-scripts w-full min-h-11 bg-[#eef1f8] border border-transparent rounded-md px-3.5 py-2.5 text-sm placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-[#1c1669]/25 transition" placeholder="e.g. 65">
+                            </div>
+                        </div>
+
+                        <div class="space-y-1.5">
+                            <label class="text-sm text-gray-700 block">Evidence <span class="text-gray-400 font-normal">(optional &mdash; PDF, JPG or PNG, max 5MB)</span></label>
+                            <input type="file" accept=".pdf,.jpg,.jpeg,.png" class="duty-evidence w-full text-sm text-gray-600 file:min-h-11 file:mr-3 file:px-4 file:rounded-md file:border-0 file:bg-[#eef1f8] file:text-gray-700 file:text-sm file:font-medium file:cursor-pointer">
+                            <p class="duty-evidence-status hidden text-sm text-gray-500"></p>
+                            <p class="duty-evidence-error hidden text-sm text-red-600"></p>
+                        </div>
+                    </div>
+                </template>
             </div>
 
             {{--
@@ -129,23 +351,27 @@
                 {{-- Mobile: fixed bottom bar. Total is the hero here too, not squeezed beside the hours. --}}
                 <div class="lg:hidden flex items-center justify-between gap-3 p-3 sm:p-4">
                     <div class="min-w-0">
-                        <p id="summary-total-mobile" class="text-xl font-bold text-[#1c1669] whitespace-nowrap">MWK 0</p>
-                        <p class="text-xs text-gray-500 whitespace-nowrap"><span id="summary-hours-mobile">0</span> hrs &middot; MWK {{ number_format((float) $ratePerHour, 2) }}/hr</p>
+                        <p id="summary-total-mobile" class="text-xl font-bold text-[#1c1669] whitespace-nowrap">MWK {{ number_format($totals['total_amount'], 0) }}</p>
+                        <p class="text-xs text-gray-500 whitespace-nowrap"><span id="summary-total-hours-mobile">{{ rtrim(rtrim(number_format($totals['total_hours'], 1), '0'), '.') ?: '0' }}</span> hrs &middot; MWK {{ number_format((float) $ratePerHour, 2) }}/hr</p>
+                        <p data-save-status class="text-xs text-gray-500 whitespace-nowrap min-h-[1rem]">Saved {{ $claim->updated_at->format('g:i A') }}</p>
                     </div>
-                    <button type="button" disabled class="min-h-11 px-5 bg-gray-200 text-gray-500 text-sm font-semibold rounded-md cursor-not-allowed shrink-0">Continue</button>
+                    <button type="button" disabled class="continue-btn min-h-11 px-5 bg-gray-200 text-gray-500 text-sm font-semibold rounded-md cursor-not-allowed shrink-0 transition">Continue</button>
                 </div>
 
                 {{-- Desktop: sticky card, total as the hero number --}}
                 <div class="hidden lg:block p-6 space-y-5">
                     <div>
                         <p class="text-sm text-gray-500">Total claim amount</p>
-                        <p id="summary-total" class="text-3xl font-bold text-[#1c1669] whitespace-nowrap mt-1">MWK 0</p>
+                        <p id="summary-total" class="text-3xl font-bold text-[#1c1669] whitespace-nowrap mt-1">MWK {{ number_format($totals['total_amount'], 2) }}</p>
+                        <p data-save-status class="text-xs text-gray-500 mt-1 min-h-[1rem]">Saved {{ $claim->updated_at->format('g:i A') }}</p>
                     </div>
                     <div class="space-y-1.5 text-sm text-gray-500 border-t border-gray-100 pt-4">
-                        <div class="flex justify-between"><span>Confirmed hours</span><span id="summary-hours" class="font-medium text-gray-700">0</span></div>
+                        <div class="flex justify-between"><span>Teaching hours</span><span id="summary-teaching-hours" class="font-medium text-gray-700">{{ rtrim(rtrim(number_format($totals['teaching_hours'], 1), '0'), '.') ?: '0' }}</span></div>
+                        <div class="flex justify-between"><span>Extra duty hours</span><span id="summary-duty-hours" class="font-medium text-gray-700">{{ rtrim(rtrim(number_format($totals['duty_hours'], 1), '0'), '.') ?: '0' }}</span></div>
+                        <div class="flex justify-between"><span>Total hours</span><span id="summary-total-hours" class="font-medium text-gray-700">{{ rtrim(rtrim(number_format($totals['total_hours'], 1), '0'), '.') ?: '0' }}</span></div>
                         <div class="flex justify-between"><span>Rate per hour</span><span class="font-medium text-gray-700">MWK {{ number_format((float) $ratePerHour, 2) }}</span></div>
                     </div>
-                    <button type="button" disabled class="w-full min-h-11 bg-gray-200 text-gray-500 text-sm font-semibold rounded-md cursor-not-allowed">Continue</button>
+                    <button type="button" disabled class="continue-btn w-full min-h-11 bg-gray-200 text-gray-500 text-sm font-semibold rounded-md cursor-not-allowed transition">Continue</button>
                     <p class="text-xs text-gray-500 text-center">Submitting claims is coming soon.</p>
                 </div>
             </aside>
@@ -154,6 +380,21 @@
         <script>
         (function () {
             var ratePerHour = {{ (float) $ratePerHour }};
+            var csrfToken = document.querySelector('meta[name="csrf-token"]').content;
+            var rosterImportUrl = @json(route('lecturer.claims.rosterImport'));
+            var evidenceUploadUrl = @json(route('lecturer.claims.uploadEvidence'));
+            var autosaveUrl = @json(route('lecturer.claims.autosave', $claim));
+            var removeSessionUrlTemplate = @json(route('lecturer.claims.destroySession', [$claim->id, '__SESSION__']));
+            var dutyCount = 0;
+            var dutyClientCounter = 0;
+
+            // ---- autosave state -------------------------------------------------
+            var saveTimer = null;
+            var retryTimer = null;
+            var isSaving = false;
+            var pendingResave = false;
+            var dirty = false;
+            var consecutiveFailures = 0;
 
             function formatNumber(n, decimals) {
                 return n.toLocaleString('en-US', { minimumFractionDigits: decimals, maximumFractionDigits: decimals });
@@ -172,7 +413,7 @@
                 var seen = {};
                 container.querySelectorAll('.session-checkbox').forEach(function (cb) {
                     if (!isVisible(cb)) return;
-                    var key = cb.dataset.sessionKey;
+                    var key = cb.dataset.sessionId;
                     if (seen[key]) return;
                     seen[key] = true;
                     if (cb.checked) total += parseFloat(cb.dataset.hours || '0');
@@ -180,26 +421,60 @@
                 return total;
             }
 
+            function sumDutyHours() {
+                var total = 0;
+                document.querySelectorAll('.duty-hours').forEach(function (input) {
+                    var v = parseFloat(input.value);
+                    if (!isNaN(v) && v > 0) total += v;
+                });
+                return total;
+            }
+
             function toggleNote(checkbox) {
-                var key = checkbox.dataset.sessionKey;
+                var key = checkbox.dataset.sessionId;
                 document.querySelectorAll('[data-note-for="' + key + '"]').forEach(function (note) {
                     note.classList.toggle('hidden', checkbox.checked);
                 });
             }
 
             function syncSiblings(checkbox) {
-                var key = checkbox.dataset.sessionKey;
-                document.querySelectorAll('.session-checkbox[data-session-key="' + key + '"]').forEach(function (sibling) {
+                var key = checkbox.dataset.sessionId;
+                document.querySelectorAll('.session-checkbox[data-session-id="' + key + '"]').forEach(function (sibling) {
                     if (sibling !== checkbox) sibling.checked = checkbox.checked;
                 });
             }
 
+            function syncNoteSiblings(input) {
+                var key = input.closest('[data-note-for]').dataset.noteFor;
+                document.querySelectorAll('[data-note-for="' + key + '"] input').forEach(function (sibling) {
+                    if (sibling !== input) sibling.value = input.value;
+                });
+            }
+
+            // A class row stays visible as long as at least one of its
+            // sessions is still confirmed; untick every session for a class
+            // and it drops out of "Your classes" entirely.
+            function refreshClassRows() {
+                document.querySelectorAll('[data-class-row]').forEach(function (row) {
+                    var key = row.dataset.classKey;
+                    var anyChecked = false;
+                    document.querySelectorAll('.session-checkbox[data-class-key="' + key + '"]').forEach(function (cb) {
+                        if (cb.checked) anyChecked = true;
+                    });
+                    row.classList.toggle('hidden', !anyChecked);
+                });
+            }
+
             function recalc() {
-                var totalHours = sumConfirmedHours(document);
+                var teachingHours = sumConfirmedHours(document);
+                var dutyHours = sumDutyHours();
+                var totalHours = teachingHours + dutyHours;
                 var totalAmount = totalHours * ratePerHour;
 
-                document.getElementById('summary-hours').textContent = formatNumber(totalHours, 1);
-                document.getElementById('summary-hours-mobile').textContent = formatNumber(totalHours, 1);
+                document.getElementById('summary-teaching-hours').textContent = formatNumber(teachingHours, 1);
+                document.getElementById('summary-duty-hours').textContent = formatNumber(dutyHours, 1);
+                document.getElementById('summary-total-hours').textContent = formatNumber(totalHours, 1);
+                document.getElementById('summary-total-hours-mobile').textContent = formatNumber(totalHours, 1);
                 document.getElementById('summary-total').textContent = 'MWK ' + formatNumber(totalAmount, 2);
                 document.getElementById('summary-total-mobile').textContent = 'MWK ' + formatNumber(totalAmount, 0);
 
@@ -210,11 +485,205 @@
                 });
             }
 
+            // Mirrors ClaimReadinessChecker::missingRequirements() so the
+            // Continue button and the inline messages agree with the
+            // server-side rule that D2c will re-check at submission.
+            function validateForm() {
+                var seen = {};
+                var anyConfirmedSession = false;
+                document.querySelectorAll('.session-checkbox').forEach(function (cb) {
+                    var key = cb.dataset.sessionId;
+                    if (seen[key]) return;
+                    seen[key] = true;
+                    if (cb.checked) anyConfirmedSession = true;
+                });
+
+                var dutyRows = document.querySelectorAll('[data-duty-row]');
+                var anyDuty = dutyRows.length > 0;
+
+                var missingClassCount = false;
+                document.querySelectorAll('[data-class-row]:not(.hidden)').forEach(function (row) {
+                    var input = row.querySelector('.class-student-count');
+                    var errorEl = row.querySelector('.class-count-error');
+                    var invalid = input.value.trim() === '';
+                    errorEl.classList.toggle('hidden', !invalid);
+                    if (invalid) missingClassCount = true;
+                });
+
+                var dutyInvalid = false;
+                dutyRows.forEach(function (row) {
+                    var hoursInput = row.querySelector('.duty-hours');
+                    var descInput = row.querySelector('.duty-description');
+                    var hoursError = row.querySelector('.duty-hours-error');
+                    var descError = row.querySelector('.duty-description-error');
+
+                    var hoursInvalid = !(parseFloat(hoursInput.value) > 0);
+                    var descInvalid = descInput.value.trim() === '';
+
+                    hoursError.classList.toggle('hidden', !hoursInvalid);
+                    descError.classList.toggle('hidden', !descInvalid);
+
+                    if (hoursInvalid || descInvalid) dutyInvalid = true;
+                });
+
+                var canContinue = (anyConfirmedSession || anyDuty) && !missingClassCount && !dutyInvalid;
+
+                document.querySelectorAll('.continue-btn').forEach(function (btn) {
+                    btn.disabled = !canContinue;
+                    btn.classList.toggle('cursor-not-allowed', !canContinue);
+                    btn.classList.toggle('bg-gray-200', !canContinue);
+                    btn.classList.toggle('text-gray-500', !canContinue);
+                    btn.classList.toggle('bg-[#1c1669]', canContinue);
+                    btn.classList.toggle('hover:bg-[#15114f]', canContinue);
+                    btn.classList.toggle('text-white', canContinue);
+                    btn.classList.toggle('cursor-pointer', canContinue);
+                });
+
+                return canContinue;
+            }
+
+            function renumberDuties() {
+                document.querySelectorAll('[data-duty-row]').forEach(function (row, index) {
+                    row.querySelector('.duty-number').textContent = index + 1;
+                });
+            }
+
+            function toggleDutyEmptyState() {
+                var any = document.querySelectorAll('[data-duty-row]').length > 0;
+                document.getElementById('duty-empty-state').classList.toggle('hidden', any);
+            }
+
+            function checkDutyOverlap(row, dateValue) {
+                var warning = row.querySelector('.duty-overlap-warning');
+                if (!dateValue) {
+                    warning.classList.add('hidden');
+                    return;
+                }
+                var sessionDates = {};
+                document.querySelectorAll('.session-checkbox:checked').forEach(function (cb) {
+                    if (cb.dataset.sessionDate) sessionDates[cb.dataset.sessionDate] = true;
+                });
+                warning.classList.toggle('hidden', !sessionDates[dateValue]);
+            }
+
+            function uploadEvidence(row, file) {
+                if (!file) return;
+                var statusEl = row.querySelector('.duty-evidence-status');
+                var errorEl = row.querySelector('.duty-evidence-error');
+                errorEl.classList.add('hidden');
+                errorEl.textContent = '';
+                statusEl.classList.remove('hidden');
+                statusEl.textContent = 'Uploading…';
+
+                var formData = new FormData();
+                formData.append('evidence', file);
+
+                fetch(evidenceUploadUrl, {
+                    method: 'POST',
+                    headers: { 'X-CSRF-TOKEN': csrfToken, 'Accept': 'application/json' },
+                    body: formData,
+                })
+                .then(function (res) {
+                    return res.json().then(function (data) { return { ok: res.ok, data: data }; });
+                })
+                .then(function (result) {
+                    if (!result.ok) {
+                        statusEl.classList.add('hidden');
+                        errorEl.textContent = (result.data && result.data.message) || 'Could not upload this file.';
+                        errorEl.classList.remove('hidden');
+                        return;
+                    }
+                    row.dataset.evidencePath = result.data.path;
+                    row.dataset.evidenceFilename = result.data.filename;
+                    statusEl.textContent = 'Uploaded: ' + result.data.filename;
+                    // The file is already on disk — attach it to the draft
+                    // straight away rather than waiting on further typing.
+                    markDirty();
+                })
+                .catch(function () {
+                    statusEl.classList.add('hidden');
+                    errorEl.textContent = 'Could not upload this file. Check your connection and try again.';
+                    errorEl.classList.remove('hidden');
+                });
+            }
+
+            function wireDutyRow(row) {
+                var typeSelect = row.querySelector('.duty-type');
+                var scriptsField = row.querySelector('.duty-scripts-field');
+                function syncScriptsVisibility() {
+                    scriptsField.classList.toggle('hidden', typeSelect.value !== 'marking');
+                }
+                typeSelect.addEventListener('change', function () {
+                    syncScriptsVisibility();
+                    markDirty();
+                });
+
+                row.querySelector('.duty-hours').addEventListener('input', function () {
+                    recalc();
+                    validateForm();
+                    markDirty();
+                });
+                row.querySelector('.duty-description').addEventListener('input', function () {
+                    validateForm();
+                    markDirty();
+                });
+                row.querySelector('.duty-date').addEventListener('change', function (e) {
+                    checkDutyOverlap(row, e.target.value);
+                    markDirty();
+                });
+                row.querySelector('.duty-scripts').addEventListener('input', markDirty);
+                row.querySelector('.duty-evidence').addEventListener('change', function (e) {
+                    uploadEvidence(row, e.target.files[0]);
+                });
+                row.querySelector('.duty-remove').addEventListener('click', function () {
+                    row.remove();
+                    renumberDuties();
+                    toggleDutyEmptyState();
+                    recalc();
+                    validateForm();
+                    markDirty();
+                });
+
+                checkDutyOverlap(row, row.querySelector('.duty-date').value);
+            }
+
+            function addDutyRow() {
+                dutyCount++;
+                dutyClientCounter++;
+                var template = document.getElementById('duty-row-template');
+                var fragment = template.content.cloneNode(true);
+                var row = fragment.querySelector('[data-duty-row]');
+                row.querySelector('.duty-number').textContent = dutyCount;
+                row.dataset.clientId = 'c' + dutyClientCounter;
+
+                wireDutyRow(row);
+
+                document.getElementById('duty-rows').appendChild(fragment);
+                toggleDutyEmptyState();
+                recalc();
+                validateForm();
+            }
+
+            document.getElementById('add-duty-btn').addEventListener('click', addDutyRow);
+
+            document.querySelectorAll('[data-duty-row]').forEach(wireDutyRow);
+            renumberDuties();
+
             document.querySelectorAll('.session-checkbox').forEach(function (cb) {
                 cb.addEventListener('change', function () {
                     syncSiblings(cb);
                     toggleNote(cb);
+                    refreshClassRows();
                     recalc();
+                    validateForm();
+                    markDirty();
+                });
+            });
+
+            document.querySelectorAll('[data-note-for] input').forEach(function (input) {
+                input.addEventListener('input', function () {
+                    syncNoteSiblings(input);
+                    markDirty();
                 });
             });
 
@@ -225,7 +694,10 @@
                         cb.checked = true;
                         toggleNote(cb);
                     });
+                    refreshClassRows();
                     recalc();
+                    validateForm();
+                    markDirty();
                 });
             });
 
@@ -236,7 +708,10 @@
                         cb.checked = false;
                         toggleNote(cb);
                     });
+                    refreshClassRows();
                     recalc();
+                    validateForm();
+                    markDirty();
                 });
             });
 
@@ -250,7 +725,287 @@
                 });
             });
 
+            document.querySelectorAll('.class-student-count').forEach(function (input) {
+                input.addEventListener('input', function () {
+                    validateForm();
+                    markDirty();
+                });
+            });
+
+            document.querySelectorAll('.stale-remove').forEach(function (btn) {
+                btn.addEventListener('click', function () {
+                    if (!confirm("Remove this session? It no longer appears on your timetable.")) return;
+                    var id = btn.dataset.sessionId;
+                    fetch(removeSessionUrlTemplate.replace('__SESSION__', id), {
+                        method: 'DELETE',
+                        headers: { 'X-CSRF-TOKEN': csrfToken, 'Accept': 'application/json' },
+                    }).then(function (res) {
+                        if (!res.ok) return;
+                        document.querySelectorAll('[data-session-row="' + id + '"]').forEach(function (el) { el.remove(); });
+                        refreshClassRows();
+                        recalc();
+                        validateForm();
+                    });
+                });
+            });
+
+            var lecturerNoteInput = document.getElementById('lecturer-note');
+            if (lecturerNoteInput) {
+                lecturerNoteInput.addEventListener('input', markDirty);
+            }
+
+            // CSV import: parse + preview only. Nothing is applied to the
+            // number inputs until the lecturer explicitly accepts it.
+            var rosterFileInput = document.getElementById('roster-file-input');
+            var rosterUploadLabel = document.getElementById('roster-upload-label');
+            var rosterPreview = document.getElementById('roster-preview');
+
+            function resetRosterInput() {
+                rosterFileInput.value = '';
+                rosterUploadLabel.textContent = 'Choose file';
+                rosterPreview.classList.add('hidden');
+                rosterPreview.innerHTML = '';
+            }
+
+            function applyRosterCounts(matched) {
+                matched.forEach(function (m) {
+                    document.querySelectorAll('.class-student-count[data-class-key^="' + m.class_code + '|"]').forEach(function (input) {
+                        input.value = m.student_count;
+                    });
+                });
+                resetRosterInput();
+                validateForm();
+                markDirty();
+            }
+
+            function renderRosterPreview(result) {
+                rosterPreview.classList.remove('hidden');
+                rosterPreview.innerHTML = '';
+
+                if (!result.matched || !result.matched.length) {
+                    var none = document.createElement('p');
+                    none.className = 'text-sm text-gray-600';
+                    none.textContent = 'No matching classes were found in that file. You can still enter counts manually.';
+                    rosterPreview.appendChild(none);
+                    return;
+                }
+
+                var list = document.createElement('div');
+                list.className = 'space-y-1';
+                result.matched.forEach(function (m) {
+                    var line = document.createElement('p');
+                    line.className = 'text-sm text-gray-700';
+                    line.textContent = m.class_code + ': ' + m.student_count + ' students';
+                    list.appendChild(line);
+                });
+                rosterPreview.appendChild(list);
+
+                if (result.unmatched && result.unmatched.length) {
+                    var note = document.createElement('p');
+                    note.className = 'text-sm text-gray-500 mt-2';
+                    note.textContent = 'Not part of this claim, so ignored: ' + result.unmatched.join(', ');
+                    rosterPreview.appendChild(note);
+                }
+
+                var actions = document.createElement('div');
+                actions.className = 'flex items-center gap-3 mt-3';
+
+                var applyBtn = document.createElement('button');
+                applyBtn.type = 'button';
+                applyBtn.className = 'min-h-11 px-4 bg-[#1c1669] hover:bg-[#15114f] text-white text-sm font-semibold rounded-md transition cursor-pointer';
+                applyBtn.textContent = 'Use these counts';
+                applyBtn.addEventListener('click', function () { applyRosterCounts(result.matched); });
+
+                var discardBtn = document.createElement('button');
+                discardBtn.type = 'button';
+                discardBtn.className = 'min-h-11 px-4 bg-white border border-gray-200 hover:bg-gray-50 text-gray-700 text-sm font-medium rounded-md transition cursor-pointer';
+                discardBtn.textContent = 'Discard';
+                discardBtn.addEventListener('click', resetRosterInput);
+
+                actions.appendChild(applyBtn);
+                actions.appendChild(discardBtn);
+                rosterPreview.appendChild(actions);
+            }
+
+            rosterFileInput.addEventListener('change', function (e) {
+                var file = e.target.files[0];
+                if (!file) return;
+                rosterUploadLabel.textContent = file.name;
+
+                var classCodes = Array.from(new Set(Array.from(document.querySelectorAll('[data-class-row]')).map(function (r) {
+                    return r.dataset.classCode;
+                })));
+
+                var formData = new FormData();
+                formData.append('file', file);
+                formData.append('classes', JSON.stringify(classCodes));
+
+                fetch(rosterImportUrl, {
+                    method: 'POST',
+                    headers: { 'X-CSRF-TOKEN': csrfToken, 'Accept': 'application/json' },
+                    body: formData,
+                })
+                .then(function (res) { return res.json(); })
+                .then(renderRosterPreview)
+                .catch(function () {
+                    rosterPreview.classList.remove('hidden');
+                    rosterPreview.innerHTML = '<p class="text-sm text-red-600">Could not read that file. Try exporting it again, or enter counts manually.</p>';
+                });
+            });
+
+            // ---- autosave ---------------------------------------------------
+
+            function collectPayload() {
+                var sessions = [];
+                var seenSessions = {};
+                document.querySelectorAll('.session-checkbox').forEach(function (cb) {
+                    var id = cb.dataset.sessionId;
+                    if (seenSessions[id]) return;
+                    seenSessions[id] = true;
+                    var noteInput = document.querySelector('[data-note-for="' + id + '"] input');
+                    sessions.push({
+                        id: parseInt(id, 10),
+                        confirmed: cb.checked,
+                        note: noteInput ? noteInput.value : '',
+                    });
+                });
+
+                var studentCounts = {};
+                document.querySelectorAll('.class-student-count').forEach(function (input) {
+                    studentCounts[input.dataset.classKey] = input.value === '' ? null : input.value;
+                });
+
+                var duties = [];
+                document.querySelectorAll('[data-duty-row]').forEach(function (row) {
+                    duties.push({
+                        client_id: row.dataset.clientId || null,
+                        id: row.dataset.dutyId ? parseInt(row.dataset.dutyId, 10) : null,
+                        type: row.querySelector('.duty-type').value || null,
+                        hours: row.querySelector('.duty-hours').value || null,
+                        description: row.querySelector('.duty-description').value,
+                        date: row.querySelector('.duty-date').value || null,
+                        script_count: row.querySelector('.duty-scripts').value || null,
+                        evidence_path: row.dataset.evidencePath || null,
+                        evidence_filename: row.dataset.evidenceFilename || null,
+                    });
+                });
+
+                return {
+                    sessions: sessions,
+                    student_counts: studentCounts,
+                    duties: duties,
+                    lecturer_note: lecturerNoteInput ? lecturerNoteInput.value : null,
+                };
+            }
+
+            function applyDutyAssignments(assignments) {
+                if (!assignments) return;
+                assignments.forEach(function (a) {
+                    if (!a.client_id) return;
+                    var row = document.querySelector('[data-duty-row][data-client-id="' + a.client_id + '"]');
+                    if (row) row.dataset.dutyId = a.id;
+                });
+            }
+
+            function formatSavedTime(date) {
+                return date.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+            }
+
+            function setSaveStatus(state, when) {
+                document.querySelectorAll('[data-save-status]').forEach(function (el) {
+                    if (state === 'saving') {
+                        el.textContent = 'Saving…';
+                        el.classList.remove('text-red-600');
+                        el.classList.add('text-gray-500');
+                    } else if (state === 'saved') {
+                        el.textContent = 'Saved ' + when;
+                        el.classList.remove('text-red-600');
+                        el.classList.add('text-gray-500');
+                    } else {
+                        el.textContent = consecutiveFailures >= 3
+                            ? "Couldn't save for a while — check your connection. We'll keep trying."
+                            : "Couldn't save just now — retrying…";
+                        el.classList.remove('text-gray-500');
+                        el.classList.add('text-red-600');
+                    }
+                });
+            }
+
+            function markDirty() {
+                dirty = true;
+                clearTimeout(saveTimer);
+                saveTimer = setTimeout(performSave, 1500);
+            }
+
+            function performSave() {
+                if (isSaving) {
+                    pendingResave = true;
+                    return;
+                }
+
+                clearTimeout(retryTimer);
+                isSaving = true;
+                setSaveStatus('saving');
+
+                fetch(autosaveUrl, {
+                    method: 'POST',
+                    headers: { 'X-CSRF-TOKEN': csrfToken, 'Accept': 'application/json', 'Content-Type': 'application/json' },
+                    body: JSON.stringify(collectPayload()),
+                })
+                .then(function (res) {
+                    if (!res.ok) throw new Error('Save failed');
+                    return res.json();
+                })
+                .then(function (data) {
+                    isSaving = false;
+                    dirty = false;
+                    consecutiveFailures = 0;
+                    applyDutyAssignments(data.duties);
+                    setSaveStatus('saved', formatSavedTime(new Date()));
+                    if (pendingResave) {
+                        pendingResave = false;
+                        scheduleSave();
+                    }
+                })
+                .catch(function () {
+                    isSaving = false;
+                    consecutiveFailures++;
+                    setSaveStatus('failing');
+                    // Never give up silently — back off, but keep retrying.
+                    var delay = Math.min(5000 * consecutiveFailures, 30000);
+                    retryTimer = setTimeout(performSave, delay);
+                });
+            }
+
+            function scheduleSave() {
+                clearTimeout(saveTimer);
+                saveTimer = setTimeout(performSave, 1500);
+            }
+
+            window.addEventListener('beforeunload', function (e) {
+                if (!dirty) return;
+                e.preventDefault();
+                e.returnValue = '';
+            });
+
+            // Keep the fixed mobile bar pinned above an open on-screen
+            // keyboard rather than potentially sitting underneath it.
+            if (window.visualViewport) {
+                var summaryBar = document.getElementById('claim-summary');
+                var adjustForKeyboard = function () {
+                    if (window.innerWidth >= 1024) {
+                        summaryBar.style.bottom = '';
+                        return;
+                    }
+                    var offset = window.innerHeight - window.visualViewport.height - window.visualViewport.offsetTop;
+                    summaryBar.style.bottom = Math.max(0, offset) + 'px';
+                };
+                window.visualViewport.addEventListener('resize', adjustForKeyboard);
+                window.visualViewport.addEventListener('scroll', adjustForKeyboard);
+            }
+
             recalc();
+            validateForm();
         })();
         </script>
     @endif

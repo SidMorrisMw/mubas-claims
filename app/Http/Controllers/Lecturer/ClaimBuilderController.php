@@ -2,10 +2,18 @@
 
 namespace App\Http\Controllers\Lecturer;
 
+use App\Enums\SessionSource;
+use App\Exceptions\ClaimOverlapException;
 use App\Exceptions\NoApplicableRateException;
 use App\Http\Controllers\Controller;
+use App\Models\ClaimSession;
 use App\Models\HourlyRate;
+use App\Models\Semester;
+use App\Services\ClaimDraftService;
 use App\Services\ClaimSessionExpander;
+use App\Services\ClaimTotalCalculator;
+use App\Services\RosterImporter;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\View\View;
@@ -13,7 +21,12 @@ use Throwable;
 
 class ClaimBuilderController extends Controller
 {
-    public function __construct(protected ClaimSessionExpander $expander) {}
+    public function __construct(
+        protected ClaimSessionExpander $expander,
+        protected ClaimTotalCalculator $calculator,
+        protected RosterImporter $rosterImporter,
+        protected ClaimDraftService $draftService,
+    ) {}
 
     public function selectPeriod(Request $request): View
     {
@@ -60,25 +73,157 @@ class ClaimBuilderController extends Controller
             try {
                 $ratePerHour = HourlyRate::resolveRatePerHourOrFail($user->qualification, $rateResolutionDate);
             } catch (NoApplicableRateException) {
-                $rateError = "No hourly rate is set for your qualification yet. Contact an administrator before starting a claim.";
+                $rateError = 'No hourly rate is set for your qualification yet. Contact an administrator before starting a claim.';
             }
         }
 
-        $sessions = collect();
-        $sessionsByWeek = collect();
-
-        if (! $rateError) {
-            $sessions = $this->expander->expand($user->timetable_username, $periodStart, $periodEnd);
-            $sessionsByWeek = $this->expander->groupByWeek($sessions);
+        if ($rateError) {
+            return view('lecturer.claims.confirm', [
+                'periodLabel' => $periodLabel,
+                'rateError' => $rateError,
+                'ratePerHour' => null,
+                'claim' => null,
+                'sessionsByWeek' => collect(),
+                'classes' => collect(),
+                'studentCounts' => [],
+                'duties' => collect(),
+                'totals' => null,
+                'driftNotice' => false,
+            ]);
         }
 
+        try {
+            $claim = $this->draftService->startOrResume($user, $periodType, $periodStart, $periodEnd, $periodLabel);
+        } catch (ClaimOverlapException) {
+            return view('lecturer.claims.confirm', [
+                'periodLabel' => $periodLabel,
+                'rateError' => 'You already have a claim that overlaps this period. Check your dashboard, or choose a different period.',
+                'ratePerHour' => null,
+                'claim' => null,
+                'sessionsByWeek' => collect(),
+                'classes' => collect(),
+                'studentCounts' => [],
+                'duties' => collect(),
+                'totals' => null,
+                'driftNotice' => false,
+            ]);
+        }
+
+        $freshSessions = $this->expander->expand($user->timetable_username, $periodStart, $periodEnd);
+        $alreadySeeded = $claim->sessions()->where('source', SessionSource::Timetable)->exists();
+        $driftNotice = false;
+
+        if (! $alreadySeeded) {
+            $this->draftService->reconcileSessions($claim, $freshSessions);
+        } else {
+            $driftNotice = $this->draftService->hasDrift($claim, $freshSessions);
+        }
+
+        $claim->recalculateTotals();
+        $claim->load('sessions');
+
+        // Persisted rows only carry semester_name (frozen at seed time) —
+        // the short badge label is resolved fresh here so it still reflects
+        // an admin numbering the semester after the draft was started.
+        $semesterIds = $claim->sessions->where('source', SessionSource::Timetable)->pluck('semester_id')->filter()->unique();
+        $semesters = Semester::whereIn('external_id', $semesterIds)->get()->keyBy(fn ($sem) => (string) $sem->external_id);
+
+        $timetableSessions = $claim->sessions
+            ->where('source', SessionSource::Timetable)
+            ->sortBy('session_date')
+            ->map(fn (ClaimSession $s) => [
+                'id' => $s->id,
+                'session_date' => $s->session_date,
+                'day' => $s->day,
+                'time' => $s->time,
+                'module_code' => $s->module_code,
+                'module_name' => $s->module_name,
+                'class_code' => $s->class_code,
+                'room' => $s->room,
+                'semester_id' => $s->semester_id,
+                'semester_name' => $s->semester_name,
+                'semester_short' => $semesters->get((string) $s->semester_id)?->shortLabel(),
+                'hours' => (float) $s->hours,
+                'confirmed' => $s->confirmed,
+                'lecturer_note' => $s->lecturer_note,
+                'stale' => $s->stale,
+                'student_count' => $s->student_count,
+            ])
+            ->values();
+
+        $duties = $claim->sessions->where('source', SessionSource::Manual)->sortBy('id')->values();
+
+        $sessionsByWeek = $this->expander->groupByWeek($timetableSessions);
+        $classes = $this->expander->distinctClasses($timetableSessions);
+
+        // Prefill each class's student count from any one of its persisted
+        // sessions — the count is fanned out to every session of a class,
+        // never a per-session value in its own right.
+        $studentCounts = [];
+        foreach ($classes as $class) {
+            $key = $class['class_code'].'|'.$class['module_code'];
+            $match = $timetableSessions->first(fn ($s) => $s['class_code'] === $class['class_code']
+                && $s['module_code'] === $class['module_code']
+                && $s['student_count'] !== null);
+            $studentCounts[$key] = $match['student_count'] ?? null;
+        }
+
+        $confirmedSessions = $timetableSessions->filter(fn ($s) => $s['confirmed']);
+        $totals = $this->calculator->calculate($confirmedSessions, $duties->map(fn ($d) => ['hours' => (float) $d->hours]), (float) $ratePerHour);
+
         return view('lecturer.claims.confirm', [
-            'periodType' => $periodType,
             'periodLabel' => $periodLabel,
-            'rateError' => $rateError,
+            'rateError' => null,
             'ratePerHour' => $ratePerHour,
-            'sessions' => $sessions,
+            'claim' => $claim,
             'sessionsByWeek' => $sessionsByWeek,
+            'classes' => $classes,
+            'studentCounts' => $studentCounts,
+            'duties' => $duties,
+            'totals' => $totals,
+            'driftNotice' => $driftNotice,
+        ]);
+    }
+
+    /**
+     * Parses an uploaded class roster CSV and returns a preview of what
+     * matched — never applied directly, the lecturer accepts or discards
+     * client-side before any input value changes.
+     */
+    public function importRoster(Request $request): JsonResponse
+    {
+        $request->validate([
+            'file' => ['required', 'file', 'mimes:csv,txt', 'max:2048'],
+            'classes' => ['required', 'string'],
+        ]);
+
+        $classCodes = json_decode($request->string('classes')->toString(), true);
+
+        $result = $this->rosterImporter->parse($request->file('file'), is_array($classCodes) ? $classCodes : []);
+
+        return response()->json([
+            'matched' => $result->matched,
+            'unmatched' => $result->unmatched,
+            'warnings' => $result->warnings,
+        ]);
+    }
+
+    /**
+     * Stores a duty's evidence file ahead of submission (D2a has no claim
+     * to attach it to yet) and returns the storage path for the lecturer's
+     * in-progress duty row to carry until D2c submits it.
+     */
+    public function uploadEvidence(Request $request): JsonResponse
+    {
+        $request->validate([
+            'evidence' => ['required', 'file', 'mimes:pdf,jpg,jpeg,png', 'max:5120'],
+        ]);
+
+        $path = $request->file('evidence')->store('claim-evidence', 'local');
+
+        return response()->json([
+            'path' => $path,
+            'filename' => $request->file('evidence')->getClientOriginalName(),
         ]);
     }
 

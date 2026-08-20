@@ -40,6 +40,8 @@ class LecturerDashboardService
             return $this->emptyData($user, noLocalRecord: true);
         }
 
+        $claims = $user->claims()->orderByDesc('updated_at')->get();
+
         $refreshFailed = false;
 
         try {
@@ -65,6 +67,7 @@ class LecturerDashboardService
             sessions: $sessions,
             sessionsByDay: $this->groupByDay($sessions),
             weeklyHours: (float) $sessions->sum('hours'),
+            claims: $claims,
             departmentName: $department?->name,
             schoolName: $school?->name,
             qualificationLabel: $this->qualificationLabel($user->qualification),
@@ -84,6 +87,7 @@ class LecturerDashboardService
             sessions: collect(),
             sessionsByDay: collect(),
             weeklyHours: 0.0,
+            claims: $user->claims()->orderByDesc('updated_at')->get(),
             departmentName: null,
             schoolName: null,
             qualificationLabel: $this->qualificationLabel($user->qualification),

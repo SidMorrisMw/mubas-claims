@@ -252,4 +252,103 @@ class ClaimBuilderTest extends TestCase
         // Full detail still available (as a hover tooltip), not just the short form.
         $response->assertSee('Semester 1 (2026/2027)', false);
     }
+
+    public function test_confirmation_ui_renders_your_classes_and_extra_duties_sections(): void
+    {
+        $user = User::factory()->create([
+            'role' => UserRole::Lecturer,
+            'timetable_username' => 'enkhoma',
+            'qualification' => 'Bachelors',
+        ]);
+
+        $admin = User::factory()->admin()->create();
+        HourlyRate::create([
+            'qualification' => 'Bachelors',
+            'rate_per_hour' => 8000,
+            'effective_from' => '2025-01-01',
+            'created_by' => $admin->id,
+        ]);
+
+        TimetableLecturer::create([
+            'username' => 'enkhoma',
+            'modules' => [
+                ['module_code' => 'CIS-ISE-111', 'class_code' => 'BSE1', 'semester_id' => 3],
+                ['module_code' => 'CIS-CCS-121', 'class_code' => 'BSE1', 'semester_id' => 3],
+            ],
+        ]);
+
+        Semester::create(['external_id' => 3, 'name' => 'Semester 1', 'start_date' => '2025-08-01', 'end_date' => '2025-12-15', 'status' => 'active']);
+
+        Http::fake([
+            'https://timetable.test/api/v1/class-timetable/BSE1/3' => Http::response([
+                'data' => [
+                    ['lecturer' => 'enkhoma', 'day' => 'Monday', 'time' => '07:30 - 09:20', 'module_code' => 'CIS-ISE-111', 'name' => 'Intro to SE', 'room' => 'NT-4'],
+                    ['lecturer' => 'enkhoma', 'day' => 'Tuesday', 'time' => '10:30 - 12:20', 'module_code' => 'CIS-CCS-121', 'name' => 'Computer Security', 'room' => 'NT-5'],
+                ],
+            ]),
+        ]);
+
+        $period = 'monthly|2025-09-01|2025-09-30|September 2025';
+
+        $response = $this->actingAs($user)->get(route('lecturer.claims.sessions', ['period' => $period]));
+
+        $response->assertOk();
+        $response->assertSee('Your classes');
+        $response->assertSee('Extra duties');
+        $response->assertSee('Add duty', false);
+        // Two distinct class+module rows for the same class code, one per module.
+        $response->assertSee('data-class-key="BSE1|CIS-ISE-111"', false);
+        $response->assertSee('data-class-key="BSE1|CIS-CCS-121"', false);
+        $response->assertSee('Extra duty hours');
+        $response->assertSee('Total hours');
+    }
+
+    public function test_roster_import_matches_a_summary_csv_against_the_lecturers_classes(): void
+    {
+        $user = User::factory()->create(['role' => UserRole::Lecturer, 'timetable_username' => 'enkhoma']);
+
+        $csv = "class_code,students\nBSE1,45\nBCS3,60\n";
+        $file = \Illuminate\Http\UploadedFile::fake()->createWithContent('roster.csv', $csv);
+
+        $response = $this->actingAs($user)->postJson(route('lecturer.claims.rosterImport'), [
+            'file' => $file,
+            'classes' => json_encode(['BSE1']),
+        ]);
+
+        $response->assertOk();
+        $response->assertJson([
+            'matched' => [['class_code' => 'BSE1', 'student_count' => 45]],
+            'unmatched' => ['BCS3'],
+        ]);
+    }
+
+    public function test_evidence_upload_stores_the_file_and_returns_its_path(): void
+    {
+        \Illuminate\Support\Facades\Storage::fake('local');
+
+        $user = User::factory()->create(['role' => UserRole::Lecturer, 'timetable_username' => 'enkhoma']);
+
+        $file = \Illuminate\Http\UploadedFile::fake()->create('evidence.pdf', 100, 'application/pdf');
+
+        $response = $this->actingAs($user)->postJson(route('lecturer.claims.uploadEvidence'), [
+            'evidence' => $file,
+        ]);
+
+        $response->assertOk();
+        $response->assertJsonStructure(['path', 'filename']);
+        \Illuminate\Support\Facades\Storage::disk('local')->assertExists($response->json('path'));
+    }
+
+    public function test_evidence_upload_rejects_a_disallowed_file_type(): void
+    {
+        $user = User::factory()->create(['role' => UserRole::Lecturer, 'timetable_username' => 'enkhoma']);
+
+        $file = \Illuminate\Http\UploadedFile::fake()->create('evidence.docx', 100, 'application/msword');
+
+        $response = $this->actingAs($user)->postJson(route('lecturer.claims.uploadEvidence'), [
+            'evidence' => $file,
+        ]);
+
+        $response->assertStatus(422);
+    }
 }
