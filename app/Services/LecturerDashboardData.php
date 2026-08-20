@@ -23,6 +23,7 @@ final readonly class LecturerDashboardData
         public ?string $departmentName,
         public ?string $schoolName,
         public ?string $qualificationLabel,
+        public ?string $ratePerHour,
         public Collection $modulesAssigned,
         public ?Carbon $lastFetchedAt,
     ) {}

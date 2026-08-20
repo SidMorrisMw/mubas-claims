@@ -186,7 +186,7 @@
                     </div>
                     <div>
                         <p class="text-xs text-gray-500">Lecturing rate</p>
-                        <p class="font-medium text-gray-900">Not set yet</p>
+                        <p class="font-medium text-gray-900">{{ $data->ratePerHour ? 'MWK '.number_format((float) $data->ratePerHour, 2).' per hour' : 'Not set yet' }}</p>
                     </div>
                     <div class="pt-4 border-t border-gray-100">
                         <p class="text-xs text-gray-500 mb-2">Modules assigned</p>

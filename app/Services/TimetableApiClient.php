@@ -275,28 +275,41 @@ class TimetableApiClient
     }
 
     /**
-     * Dedup key is deliberately semester_id + day + time + room: combined
-     * classes (same room/day/time within one semester) collapse to one
-     * session, but a lecturer teaching in two concurrent semesters keeps
-     * one session per semester even if day/time/room happen to match.
+     * Dedup key is day + time + room + class_code + module_code —
+     * deliberately WITHOUT semester_id. MUBAS runs double intake: two
+     * semesters run concurrently with identical date ranges, and the API
+     * also carries the odd stale semester record, so the same physical
+     * class gets tagged under two or three semester_ids. Keying on
+     * semester_id (the old behaviour) let those survive as separate rows
+     * and inflated hours. Whichever semester_id is encountered first wins
+     * for display — the physical session is the same either way.
      *
-     * Semester names are resolved from the local semesters table (Tier 1) —
+     * class_code stays in the key: two classes combined into one physical
+     * session (e.g. BIT1 + BIS1 sharing a room/hour) are still claimable
+     * separately, per Form R.2704 — do not collapse those.
+     *
+     * Semester labels are resolved from the local semesters table (Tier 1) —
      * not the API — keeping this fully off the request-time wire.
+     * semester_name carries the fuller label ("Semester 2 (2025/2026)", or
+     * the cleaned academic-year name until an admin sets the number) for
+     * hover/detail use; semester_short carries the space-constrained badge
+     * text ("Sem 2").
      */
     protected function dedupeAndEnrich(Collection $slots): Collection
     {
         $semesterIds = $slots->pluck('semester_id')->unique()->values();
-        $semesterNames = Semester::whereIn('external_id', $semesterIds)->get()->keyBy(fn ($s) => (string) $s->external_id);
+        $semesters = Semester::whereIn('external_id', $semesterIds)->get()->keyBy(fn ($s) => (string) $s->external_id);
 
         return $slots
             ->unique(fn ($slot) => implode('|', [
-                $slot['semester_id'],
                 $slot['day'] ?? '',
                 $slot['time'] ?? '',
                 $slot['room'] ?? '',
+                $slot['class_code'] ?? '',
+                $slot['module_code'] ?? '',
             ]))
-            ->map(function ($slot) use ($semesterNames) {
-                $semester = $semesterNames->get((string) $slot['semester_id']);
+            ->map(function ($slot) use ($semesters) {
+                $semester = $semesters->get((string) $slot['semester_id']);
 
                 return [
                     'day' => $slot['day'] ?? null,
@@ -307,7 +320,8 @@ class TimetableApiClient
                     'class_code' => $slot['class_code'],
                     'room' => $slot['room'] ?? null,
                     'semester_id' => $slot['semester_id'],
-                    'semester_name' => $semester?->name,
+                    'semester_name' => $semester?->fullLabel(),
+                    'semester_short' => $semester?->shortLabel(),
                 ];
             })
             ->values();

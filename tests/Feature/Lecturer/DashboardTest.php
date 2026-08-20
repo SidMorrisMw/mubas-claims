@@ -47,7 +47,8 @@ class DashboardTest extends TestCase
         $response->assertOk();
         $response->assertSee('Intro to Software Engineering');
         $response->assertSee('07:30 - 09:20');
-        $response->assertSee('Semester 1, 2025/2026');
+        // Semester labels are cleaned of stray commas for display.
+        $response->assertSee('Semester 1 2025/2026');
         $response->assertDontSee('timetable_username', false);
         $response->assertDontSee('semester_id', false);
     }

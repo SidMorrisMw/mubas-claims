@@ -1,7 +1,9 @@
 <?php
 
 use App\Http\Controllers\Admin\RatesController as AdminRatesController;
+use App\Http\Controllers\Admin\SemestersController as AdminSemestersController;
 use App\Http\Controllers\Hod\ApprovalsController as HodApprovalsController;
+use App\Http\Controllers\Lecturer\ClaimBuilderController;
 use App\Http\Controllers\Lecturer\DashboardController as LecturerDashboardController;
 use App\Http\Controllers\ProfileController;
 use Illuminate\Support\Facades\Route;
@@ -14,10 +16,8 @@ Route::middleware(['auth', 'role:lecturer'])->prefix('lecturer')->name('lecturer
     Route::get('/dashboard', [LecturerDashboardController::class, 'index'])->name('dashboard');
     Route::post('/timetable/refresh', [LecturerDashboardController::class, 'refresh'])->name('timetable.refresh');
 
-    Route::view('/claims/create', 'placeholder', [
-        'title' => 'New claim',
-        'description' => 'Submitting a claim from your timetable hours is coming soon.',
-    ])->name('claims.create');
+    Route::get('/claims/create', [ClaimBuilderController::class, 'selectPeriod'])->name('claims.create');
+    Route::get('/claims/create/sessions', [ClaimBuilderController::class, 'confirmSessions'])->name('claims.sessions');
 
     Route::view('/claims/track', 'placeholder', [
         'title' => 'Track claim',
@@ -51,6 +51,9 @@ Route::middleware(['auth', 'role:admin'])->prefix('admin')->name('admin.')->grou
 
     Route::get('/rates', [AdminRatesController::class, 'index'])->name('rates.index');
     Route::post('/rates', [AdminRatesController::class, 'store'])->name('rates.store');
+
+    Route::get('/semesters', [AdminSemestersController::class, 'index'])->name('semesters.index');
+    Route::patch('/semesters/{semester}', [AdminSemestersController::class, 'update'])->name('semesters.update');
 });
 
 Route::middleware('auth')->group(function () {

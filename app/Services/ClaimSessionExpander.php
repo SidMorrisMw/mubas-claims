@@ -1,0 +1,270 @@
+<?php
+
+namespace App\Services;
+
+use App\Models\Semester;
+use App\Models\TimetableLecturer;
+use Carbon\CarbonInterface;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Log;
+use Throwable;
+
+/**
+ * Turns recurring weekly timetable slots into actual dated occurrences for
+ * a claim period — "Monday 07:30-09:20" becomes Sept 1, 8, 15, 22, 29.
+ */
+class ClaimSessionExpander
+{
+    protected const WEEKDAYS = [
+        'monday' => 1, 'tuesday' => 2, 'wednesday' => 3, 'thursday' => 4,
+        'friday' => 5, 'saturday' => 6, 'sunday' => 7,
+    ];
+
+    public function __construct(protected TimetableApiClient $client) {}
+
+    /**
+     * Clip a requested period end to today — teaching that hasn't happened
+     * yet can't be claimed. Public so callers that need to reason about the
+     * period independently of expand() (e.g. resolving a rate against the
+     * actual last worked date) use the same rule, not a re-derived one.
+     */
+    public function effectivePeriodEnd(CarbonInterface $periodEnd): CarbonInterface
+    {
+        $todayEnd = Carbon::today()->endOfDay();
+
+        return $periodEnd->gt($todayEnd) ? $todayEnd->copy() : $periodEnd->copy();
+    }
+
+    /**
+     * Every weekly session expanded into dated occurrences within
+     * [$periodStart, $periodEnd], each clipped to its OWN semester's
+     * start/end window — a lecturer in two concurrent semesters has each
+     * session bounded by its own semester, not one global range.
+     *
+     * Always fetches live timetable data — claims must never be costed
+     * from a stale cache.
+     *
+     * Never returns a date after today, regardless of what $periodEnd asks
+     * for — teaching that hasn't happened yet can't be claimed. This is
+     * enforced here, not just in the period picker, since the picker can
+     * be bypassed.
+     *
+     * @return Collection<int, array{
+     *     session_date: Carbon, day: ?string, time: ?string, hours: float,
+     *     module_code: ?string, module_name: ?string, class_code: ?string,
+     *     room: ?string, semester_id: mixed, semester_name: ?string, semester_short: ?string,
+     * }>
+     */
+    public function expand(string $username, CarbonInterface $periodStart, CarbonInterface $periodEnd): Collection
+    {
+        $periodEnd = $this->effectivePeriodEnd($periodEnd);
+
+        if ($periodStart->gt($periodEnd)) {
+            return collect();
+        }
+
+        $sessions = $this->client->getLecturerSessions($username, fresh: true);
+
+        if ($sessions->isEmpty()) {
+            return collect();
+        }
+
+        $semesterIds = $sessions->pluck('semester_id')->unique()->values();
+        $semesters = Semester::whereIn('external_id', $semesterIds)->get()->keyBy(fn ($s) => (string) $s->external_id);
+
+        $occurrences = collect();
+
+        foreach ($sessions as $session) {
+            $semester = $semesters->get((string) $session['semester_id']);
+            $semesterStart = $semester ? $this->parseDate($semester->start_date) : null;
+            $semesterEnd = $semester ? $this->parseDate($semester->end_date) : null;
+
+            if (! $semesterStart || ! $semesterEnd) {
+                Log::warning('Claim builder: skipping session with no resolvable semester window', [
+                    'username' => $username,
+                    'semester_id' => $session['semester_id'],
+                ]);
+
+                continue;
+            }
+
+            $windowStart = $periodStart->gt($semesterStart) ? $periodStart->copy() : $semesterStart->copy();
+            $windowEnd = $periodEnd->lt($semesterEnd) ? $periodEnd->copy() : $semesterEnd->copy();
+
+            if ($windowStart->gt($windowEnd)) {
+                continue;
+            }
+
+            $weekday = self::WEEKDAYS[strtolower(trim((string) $session['day']))] ?? null;
+
+            if ($weekday === null) {
+                Log::warning('Claim builder: unrecognized weekday name on session', [
+                    'username' => $username,
+                    'day' => $session['day'],
+                ]);
+
+                continue;
+            }
+
+            $cursor = $windowStart->copy();
+            $cursor->addDays((($weekday - $cursor->dayOfWeekIso) + 7) % 7);
+
+            while ($cursor->lte($windowEnd)) {
+                $occurrences->push([
+                    'session_date' => $cursor->copy(),
+                    'day' => $session['day'],
+                    'time' => $session['time'],
+                    'hours' => $session['hours'],
+                    'module_code' => $session['module_code'],
+                    'module_name' => $session['module_name'],
+                    'class_code' => $session['class_code'],
+                    'room' => $session['room'],
+                    'semester_id' => $session['semester_id'],
+                    'semester_name' => $session['semester_name'],
+                    'semester_short' => $session['semester_short'],
+                ]);
+
+                $cursor->addDays(7);
+            }
+        }
+
+        return $occurrences->sortBy('session_date')->values();
+    }
+
+    /**
+     * Selectable claim periods for a lecturer: one "specific month" option
+     * per calendar month overlapping any semester they teach in, plus one
+     * "full semester" option per distinct semester. Sourced entirely from
+     * local reference data (Tier 1/2) — no API call, this only populates a picker.
+     *
+     * @return Collection<int, array{type: string, label: string, key: string}>
+     */
+    public function availablePeriods(string $username): Collection
+    {
+        $lecturer = TimetableLecturer::where('username', trim($username))->first();
+
+        if (! $lecturer) {
+            return collect();
+        }
+
+        $semesterIds = collect($lecturer->modules ?? [])
+            ->pluck('semester_id')
+            ->filter()
+            ->unique()
+            ->values();
+
+        if ($semesterIds->isEmpty()) {
+            return collect();
+        }
+
+        $semesters = Semester::whereIn('external_id', $semesterIds)->orderBy('start_date')->get();
+        $today = Carbon::today();
+
+        $monthOptions = collect();
+        $semesterOptions = collect();
+
+        foreach ($semesters as $semester) {
+            $start = $this->parseDate($semester->start_date);
+            $end = $this->parseDate($semester->end_date);
+
+            if (! $start || ! $end || $start->gt($end)) {
+                continue;
+            }
+
+            // Full semester is only ever offered once it has actually ended —
+            // that's how MUBAS works (a semester claim is made after the
+            // semester finishes), and a partial "to date" claim risks a
+            // lecturer claiming half a semester and then being blocked by the
+            // overlap guard from ever claiming the rest. An ongoing or
+            // not-yet-started semester gets no semester option at all; only
+            // the month picker covers it.
+            if ($end->lt($today)) {
+                // Dedup key uses the raw cleaned name, deliberately not
+                // pickerLabel(): "is this the same semester" is about its
+                // underlying identity (name + dates), not whatever number an
+                // admin has since assigned it. The API carries the odd stale
+                // semester record with the same name and dates as a real one,
+                // and that must not surface as two identical-looking options.
+                $cleanName = $semester->cleanName();
+                $dedupeKey = "{$cleanName}|{$start->toDateString()}|{$end->toDateString()}";
+
+                $sameYear = $start->year === $end->year;
+                $dateRange = $sameYear
+                    ? "{$start->format('d M')} – {$end->format('d M Y')}"
+                    : "{$start->format('d M Y')} – {$end->format('d M Y')}";
+
+                $semesterOptions->put($dedupeKey, [
+                    'type' => 'semester',
+                    'label' => "{$semester->pickerLabel()} ({$dateRange})",
+                    'key' => "semester|{$start->toDateString()}|{$end->toDateString()}|{$semester->fullLabel()}",
+                ]);
+            }
+
+            $cursor = $start->copy()->startOfMonth();
+            $lastMonth = $end->copy()->startOfMonth();
+
+            while ($cursor->lte($lastMonth)) {
+                $monthEnd = $cursor->copy()->endOfMonth();
+
+                // Only offer a month once it's actually over, or if it's the
+                // current month (teaching that hasn't happened can't be claimed).
+                if ($monthEnd->lt($today) || $cursor->isSameMonth($today)) {
+                    $monthKey = $cursor->format('Y-m');
+
+                    if (! $monthOptions->has($monthKey)) {
+                        $monthStart = $cursor->copy()->startOfMonth();
+
+                        $monthOptions->put($monthKey, [
+                            'type' => 'monthly',
+                            'label' => $cursor->format('F Y'),
+                            'key' => "monthly|{$monthStart->toDateString()}|{$monthEnd->toDateString()}|{$cursor->format('F Y')}",
+                        ]);
+                    }
+                }
+
+                $cursor->addMonthNoOverflow();
+            }
+        }
+
+        return collect()
+            ->concat($monthOptions->sortKeys()->values())
+            ->concat($semesterOptions->values());
+    }
+
+    /**
+     * Dated occurrences grouped by calendar week (Monday–Sunday), earliest
+     * first — mirroring Form R.2704's weekly grid.
+     *
+     * @param  Collection<int, array<string, mixed>>  $sessions
+     * @return Collection<string, array{start: Carbon, end: Carbon, sessions: Collection}>
+     */
+    public function groupByWeek(Collection $sessions): Collection
+    {
+        return $sessions
+            ->groupBy(fn ($session) => $session['session_date']->copy()->startOfWeek(Carbon::MONDAY)->toDateString())
+            ->sortKeys()
+            ->map(function (Collection $weekSessions, string $weekStartKey) {
+                $weekStart = Carbon::parse($weekStartKey);
+
+                return [
+                    'start' => $weekStart,
+                    'end' => $weekStart->copy()->addDays(6),
+                    'sessions' => $weekSessions->values(),
+                ];
+            });
+    }
+
+    protected function parseDate(?string $value): ?Carbon
+    {
+        if (! $value) {
+            return null;
+        }
+
+        try {
+            return Carbon::parse($value)->startOfDay();
+        } catch (Throwable) {
+            return null;
+        }
+    }
+}
