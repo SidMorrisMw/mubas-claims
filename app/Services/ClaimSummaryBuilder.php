@@ -1,0 +1,131 @@
+<?php
+
+namespace App\Services;
+
+use App\Enums\ClaimStatus;
+use App\Enums\SessionSource;
+use App\Exceptions\NoApplicableRateException;
+use App\Models\Claim;
+use App\Models\ClaimSession;
+use App\Models\HourlyRate;
+use App\Models\User;
+use Illuminate\Support\Collection;
+
+/**
+ * Builds the read-only view model shared by the pre-submit summary page
+ * and the post-submit detail page — the same shape either way, so the
+ * summary a lecturer approves is demonstrably the same thing rendered
+ * back to them afterwards, not a separately-maintained view.
+ */
+class ClaimSummaryBuilder
+{
+    public function __construct(protected ClaimSessionExpander $expander) {}
+
+    public function build(Claim $claim): ClaimSummaryData
+    {
+        $claim->loadMissing(['sessions', 'lecturer']);
+        $lecturer = $claim->lecturer;
+
+        $confirmedSessions = $claim->sessions
+            ->where('source', SessionSource::Timetable)
+            ->where('confirmed', true)
+            ->sortBy('session_date')
+            ->values();
+
+        $duties = $claim->sessions
+            ->where('source', SessionSource::Manual)
+            ->sortBy('id')
+            ->values();
+
+        $moduleSummaries = $confirmedSessions
+            ->groupBy(fn (ClaimSession $s) => ($s->module_code ?? '').'|'.($s->module_name ?? ''))
+            ->map(function (Collection $group) {
+                $first = $group->first();
+
+                return [
+                    'module_code' => $first->module_code,
+                    'module_name' => $first->module_name,
+                    'session_count' => $group->count(),
+                    'hours' => (float) $group->sum('hours'),
+                ];
+            })
+            ->values()
+            ->sortBy('module_code')
+            ->values();
+
+        $classSummaries = $confirmedSessions
+            ->filter(fn (ClaimSession $s) => filled($s->class_code) && filled($s->module_code))
+            ->unique(fn (ClaimSession $s) => $s->class_code.'|'.$s->module_code)
+            ->map(fn (ClaimSession $s) => [
+                'class_code' => $s->class_code,
+                'module_code' => $s->module_code,
+                'module_name' => $s->module_name,
+                'student_count' => $s->student_count,
+            ])
+            ->sortBy('module_code')
+            ->values();
+
+        $teachingHours = (float) $confirmedSessions->sum('hours');
+        $dutyHours = (float) $duties->sum('hours');
+        $totalHours = $teachingHours + $dutyHours;
+
+        if ($claim->status === ClaimStatus::Draft) {
+            [$rateError, $ratePerHour, $qualificationLabel] = $this->resolveLiveRate($claim, $lecturer);
+            $totalAmount = $ratePerHour ? round($totalHours * (float) $ratePerHour, 2) : null;
+
+            $bankName = $lecturer->bank_name;
+            $bankBranch = $lecturer->bank_branch;
+            $accountNumber = $lecturer->account_number;
+            $accountHolderName = $lecturer->account_holder_name;
+        } else {
+            // Frozen at submission — a later rate or bank-detail change must
+            // never alter what this claim shows from here on.
+            $rateError = null;
+            $ratePerHour = $claim->rate_snapshot;
+            $qualificationLabel = $claim->qualification_snapshot?->label();
+            $totalHours = (float) $claim->total_hours;
+            $totalAmount = (float) $claim->total_amount;
+
+            $bankName = $claim->bank_name_snapshot;
+            $bankBranch = $claim->bank_branch_snapshot;
+            $accountNumber = $claim->account_number_snapshot;
+            $accountHolderName = $claim->account_holder_name_snapshot;
+        }
+
+        return new ClaimSummaryData(
+            claim: $claim,
+            moduleSummaries: $moduleSummaries,
+            classSummaries: $classSummaries,
+            confirmedSessions: $confirmedSessions,
+            duties: $duties,
+            ratePerHour: $ratePerHour,
+            qualificationLabel: $qualificationLabel,
+            rateError: $rateError,
+            totalHours: $totalHours,
+            totalAmount: $totalAmount,
+            bankName: $bankName,
+            bankBranch: $bankBranch,
+            accountNumber: $accountNumber,
+            accountHolderName: $accountHolderName,
+        );
+    }
+
+    /**
+     * @return array{0: ?string, 1: ?string, 2: ?string} [rateError, ratePerHour, qualificationLabel]
+     */
+    protected function resolveLiveRate(Claim $claim, User $lecturer): array
+    {
+        if (! $lecturer->qualification) {
+            return ["Your qualification isn't set yet, so we can't work out a rate. Contact your Head of Department.", null, null];
+        }
+
+        try {
+            $rateResolutionDate = $this->expander->effectivePeriodEnd($claim->period_end);
+            $ratePerHour = HourlyRate::resolveRatePerHourOrFail($lecturer->qualification, $rateResolutionDate);
+
+            return [null, $ratePerHour, $lecturer->qualification->label()];
+        } catch (NoApplicableRateException) {
+            return ['No hourly rate is set for your qualification yet. Contact an administrator before submitting this claim.', null, null];
+        }
+    }
+}

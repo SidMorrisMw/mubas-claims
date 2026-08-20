@@ -1,6 +1,19 @@
 @php
     $firstName = explode(' ', trim($data->user->name))[0] ?? $data->user->name;
     $weeklyHoursDisplay = rtrim(rtrim(number_format($data->weeklyHours, 1), '0'), '.') ?: '0';
+    $submittedClaim = session('claim_submitted') ? $data->claims->firstWhere('id', session('claim_submitted')) : null;
+
+    $claimStatusBadge = function ($claim) {
+        return match ($claim->status->value) {
+            'draft' => ['label' => 'Draft', 'class' => 'bg-amber-50 text-amber-700'],
+            'submitted' => ['label' => 'Submitted — awaiting HOD review', 'class' => 'bg-blue-50 text-blue-700'],
+            'hod_approved' => ['label' => 'Approved by HOD — awaiting Dean review', 'class' => 'bg-blue-50 text-blue-700'],
+            'dean_approved' => ['label' => 'Approved by Dean — awaiting payment', 'class' => 'bg-blue-50 text-blue-700'],
+            'paid' => ['label' => 'Paid', 'class' => 'bg-green-50 text-green-700'],
+            'rejected' => ['label' => 'Returned for changes', 'class' => 'bg-amber-50 text-amber-700'],
+            default => ['label' => $claim->status->label(), 'class' => 'bg-gray-100 text-gray-700'],
+        };
+    };
 @endphp
 
 <x-app-layout title="Payment Claims">
@@ -34,6 +47,24 @@
         @if ($data->refreshFailed && ! session('timetable_notice'))
             <div class="bg-amber-50 border border-amber-100 text-amber-800 text-sm rounded-xl px-4 py-3">
                 We couldn't reach the timetable system just now. You're seeing the last known version.
+            </div>
+        @endif
+
+        @if ($submittedClaim)
+            <div class="bg-white rounded-xl border border-gray-100 p-5 sm:p-6">
+                <div class="flex items-start gap-3">
+                    <span class="material-symbols-outlined text-2xl text-green-600 shrink-0">check_circle</span>
+                    <div class="min-w-0">
+                        <h2 class="text-base font-bold text-gray-900">Claim submitted</h2>
+                        <p class="text-sm text-gray-600 mt-1 break-words">
+                            {{ $submittedClaim->reference }} &middot;
+                            {{ $submittedClaim->period_label ?? $submittedClaim->period_start->format('d M Y') }} &middot;
+                            MWK {{ number_format((float) $submittedClaim->total_amount, 2) }}
+                        </p>
+                        <p class="text-sm text-gray-600 mt-2">Your Head of Department has been notified and will review this claim.</p>
+                        <a href="{{ route('lecturer.claims.show', $submittedClaim) }}" class="inline-flex items-center min-h-11 text-sm font-semibold text-[#1c1669] mt-1">View claim</a>
+                    </div>
+                </div>
             </div>
         @endif
 
@@ -83,17 +114,17 @@
                         {{-- Below sm: stacked cards --}}
                         <div class="sm:hidden divide-y divide-gray-100">
                             @foreach ($data->claims as $claim)
+                                @php $badge = $claimStatusBadge($claim); @endphp
                                 <div class="p-4 space-y-2">
                                     <div class="flex items-start justify-between gap-3">
                                         <div class="min-w-0">
                                             <p class="text-sm font-semibold text-gray-900 break-words">{{ $claim->period_label ?? $claim->period_start->format('d M Y') }}</p>
+                                            @if ($claim->reference)
+                                                <p class="text-xs text-gray-500 mt-0.5">{{ $claim->reference }}</p>
+                                            @endif
                                             <p class="text-xs text-gray-500 mt-0.5">Updated {{ $claim->updated_at->diffForHumans() }}</p>
                                         </div>
-                                        @if ($claim->status->value === 'draft')
-                                            <span class="inline-block bg-amber-50 text-amber-700 text-xs font-semibold px-2.5 py-1 rounded-full shrink-0">Draft</span>
-                                        @else
-                                            <span class="inline-block bg-blue-50 text-blue-700 text-xs font-semibold px-2.5 py-1 rounded-full shrink-0">{{ $claim->status->label() }}</span>
-                                        @endif
+                                        <span class="inline-block {{ $badge['class'] }} text-xs font-semibold px-2.5 py-1 rounded-full shrink-0 text-right break-words max-w-[9rem]">{{ $badge['label'] }}</span>
                                     </div>
                                     <p class="text-sm text-gray-700">MWK {{ number_format((float) $claim->total_amount, 2) }}</p>
                                     @if ($claim->status->value === 'draft')
@@ -104,6 +135,10 @@
                                                 @method('DELETE')
                                                 <button type="submit" class="min-h-11 inline-flex items-center px-1 text-red-600 hover:text-red-700 text-sm font-semibold transition cursor-pointer">Delete</button>
                                             </form>
+                                        </div>
+                                    @else
+                                        <div class="pt-1">
+                                            <a href="{{ route('lecturer.claims.show', $claim) }}" class="min-h-11 inline-flex items-center px-0 text-[#148bc2] text-sm font-semibold">View claim</a>
                                         </div>
                                     @endif
                                 </div>
@@ -124,14 +159,16 @@
                                 </thead>
                                 <tbody class="divide-y divide-gray-100">
                                     @foreach ($data->claims as $claim)
+                                        @php $badge = $claimStatusBadge($claim); @endphp
                                         <tr>
-                                            <td class="px-5 sm:px-6 py-3 font-medium text-gray-900 whitespace-nowrap">{{ $claim->period_label ?? $claim->period_start->format('d M Y') }}</td>
-                                            <td class="px-4 py-3">
-                                                @if ($claim->status->value === 'draft')
-                                                    <span class="inline-block bg-amber-50 text-amber-700 text-xs font-semibold px-2.5 py-1 rounded-full">Draft</span>
-                                                @else
-                                                    <span class="inline-block bg-blue-50 text-blue-700 text-xs font-semibold px-2.5 py-1 rounded-full whitespace-nowrap">{{ $claim->status->label() }}</span>
+                                            <td class="px-5 sm:px-6 py-3 whitespace-nowrap">
+                                                <p class="font-medium text-gray-900">{{ $claim->period_label ?? $claim->period_start->format('d M Y') }}</p>
+                                                @if ($claim->reference)
+                                                    <p class="text-xs text-gray-500 mt-0.5">{{ $claim->reference }}</p>
                                                 @endif
+                                            </td>
+                                            <td class="px-4 py-3">
+                                                <span class="inline-block {{ $badge['class'] }} text-xs font-semibold px-2.5 py-1 rounded-full">{{ $badge['label'] }}</span>
                                             </td>
                                             <td class="px-4 py-3 text-right text-gray-700 whitespace-nowrap">MWK {{ number_format((float) $claim->total_amount, 2) }}</td>
                                             <td class="px-4 py-3 text-gray-500 whitespace-nowrap">{{ $claim->updated_at->diffForHumans() }}</td>
@@ -145,6 +182,8 @@
                                                             <button type="submit" class="min-h-11 inline-flex items-center px-2 text-red-600 hover:text-red-700 text-sm font-semibold transition cursor-pointer">Delete</button>
                                                         </form>
                                                     </div>
+                                                @else
+                                                    <a href="{{ route('lecturer.claims.show', $claim) }}" class="min-h-11 inline-flex items-center px-2 text-[#148bc2] text-sm font-semibold">View claim</a>
                                                 @endif
                                             </td>
                                         </tr>

@@ -3,8 +3,12 @@
 use App\Http\Controllers\Admin\RatesController as AdminRatesController;
 use App\Http\Controllers\Admin\SemestersController as AdminSemestersController;
 use App\Http\Controllers\Hod\ApprovalsController as HodApprovalsController;
+use App\Http\Controllers\BankDetailsController;
 use App\Http\Controllers\Lecturer\ClaimBuilderController;
+use App\Http\Controllers\Lecturer\ClaimController;
 use App\Http\Controllers\Lecturer\ClaimDraftController;
+use App\Http\Controllers\Lecturer\ClaimSubmissionController;
+use App\Http\Controllers\Lecturer\ClaimSummaryController;
 use App\Http\Controllers\Lecturer\DashboardController as LecturerDashboardController;
 use App\Http\Controllers\ProfileController;
 use Illuminate\Support\Facades\Route;
@@ -27,10 +31,18 @@ Route::middleware(['auth', 'role:lecturer'])->prefix('lecturer')->name('lecturer
     Route::delete('/claims/{claim}/sessions/{session}', [ClaimDraftController::class, 'destroySession'])->name('claims.destroySession');
     Route::delete('/claims/{claim}', [ClaimDraftController::class, 'destroy'])->name('claims.destroy');
 
+    Route::get('/claims/{claim}/summary', [ClaimSummaryController::class, 'show'])->name('claims.summary');
+    Route::post('/claims/{claim}/submit', [ClaimSubmissionController::class, 'store'])->name('claims.submit');
+
     Route::view('/claims/track', 'placeholder', [
         'title' => 'Track claim',
         'description' => 'Following a claim through approval is coming soon.',
     ])->name('claims.track');
+
+    // Single-segment and must stay last in this group — anything above
+    // with a literal second path segment (create, track, {claim}/summary,
+    // ...) would otherwise be swallowed by {claim} if this came first.
+    Route::get('/claims/{claim}', [ClaimController::class, 'show'])->name('claims.show');
 });
 
 Route::middleware(['auth', 'role:hod'])->prefix('hod')->name('hod.')->group(function () {
@@ -68,6 +80,7 @@ Route::middleware('auth')->group(function () {
     Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');
     Route::patch('/profile', [ProfileController::class, 'update'])->name('profile.update');
     Route::delete('/profile', [ProfileController::class, 'destroy'])->name('profile.destroy');
+    Route::patch('/profile/bank-details', [BankDetailsController::class, 'update'])->name('profile.bankDetails.update');
 });
 
 require __DIR__.'/auth.php';

@@ -16,7 +16,8 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 #[ObservedBy(ClaimObserver::class)]
 #[Fillable([
     'lecturer_id', 'period_type', 'period_start', 'period_end', 'period_label', 'status',
-    'qualification_snapshot', 'rate_snapshot', 'bank_name_snapshot', 'account_number_snapshot',
+    'qualification_snapshot', 'rate_snapshot', 'bank_name_snapshot', 'bank_branch_snapshot',
+    'account_number_snapshot', 'account_holder_name_snapshot',
     'total_hours', 'total_amount', 'lecturer_note', 'reference', 'submitted_at',
 ])]
 class Claim extends Model

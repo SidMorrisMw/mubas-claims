@@ -355,7 +355,7 @@
                         <p class="text-xs text-gray-500 whitespace-nowrap"><span id="summary-total-hours-mobile">{{ rtrim(rtrim(number_format($totals['total_hours'], 1), '0'), '.') ?: '0' }}</span> hrs &middot; MWK {{ number_format((float) $ratePerHour, 2) }}/hr</p>
                         <p data-save-status class="text-xs text-gray-500 whitespace-nowrap min-h-[1rem]">Saved {{ $claim->updated_at->format('g:i A') }}</p>
                     </div>
-                    <button type="button" disabled class="continue-btn min-h-11 px-5 bg-gray-200 text-gray-500 text-sm font-semibold rounded-md cursor-not-allowed shrink-0 transition">Continue</button>
+                    <button type="button" class="continue-btn min-h-11 px-5 bg-gray-200 text-gray-500 text-sm font-semibold rounded-md cursor-not-allowed shrink-0 transition">Continue</button>
                 </div>
 
                 {{-- Desktop: sticky card, total as the hero number --}}
@@ -371,8 +371,8 @@
                         <div class="flex justify-between"><span>Total hours</span><span id="summary-total-hours" class="font-medium text-gray-700">{{ rtrim(rtrim(number_format($totals['total_hours'], 1), '0'), '.') ?: '0' }}</span></div>
                         <div class="flex justify-between"><span>Rate per hour</span><span class="font-medium text-gray-700">MWK {{ number_format((float) $ratePerHour, 2) }}</span></div>
                     </div>
-                    <button type="button" disabled class="continue-btn w-full min-h-11 bg-gray-200 text-gray-500 text-sm font-semibold rounded-md cursor-not-allowed transition">Continue</button>
-                    <p class="text-xs text-gray-500 text-center">Submitting claims is coming soon.</p>
+                    <button type="button" class="continue-btn w-full min-h-11 bg-gray-200 text-gray-500 text-sm font-semibold rounded-md cursor-not-allowed transition">Continue</button>
+                    <p class="text-xs text-gray-500 text-center">You'll review everything on the next screen before submitting.</p>
                 </div>
             </aside>
         </div>
@@ -385,6 +385,7 @@
             var evidenceUploadUrl = @json(route('lecturer.claims.uploadEvidence'));
             var autosaveUrl = @json(route('lecturer.claims.autosave', $claim));
             var removeSessionUrlTemplate = @json(route('lecturer.claims.destroySession', [$claim->id, '__SESSION__']));
+            var summaryUrl = @json(route('lecturer.claims.summary', $claim));
             var dutyCount = 0;
             var dutyClientCounter = 0;
 
@@ -986,6 +987,45 @@
                 if (!dirty) return;
                 e.preventDefault();
                 e.returnValue = '';
+            });
+
+            // Continue flushes any pending edit before leaving the page, so
+            // the summary a lecturer reviews next is never a beat behind
+            // what they just typed. If saving is stuck (offline, server
+            // error), give up waiting after 10s rather than trapping them
+            // on a page that looks frozen.
+            function goToSummary() {
+                var buttons = document.querySelectorAll('.continue-btn');
+                buttons.forEach(function (b) { b.disabled = true; b.textContent = 'Continuing…'; });
+
+                if (!dirty) {
+                    window.location.href = summaryUrl;
+                    return;
+                }
+
+                clearTimeout(saveTimer);
+                performSave();
+
+                var waited = 0;
+                var check = setInterval(function () {
+                    waited += 150;
+                    if (!dirty && !isSaving) {
+                        clearInterval(check);
+                        window.location.href = summaryUrl;
+                        return;
+                    }
+                    if (waited >= 10000) {
+                        clearInterval(check);
+                        buttons.forEach(function (b) { b.disabled = false; b.textContent = 'Continue'; });
+                    }
+                }, 150);
+            }
+
+            document.querySelectorAll('.continue-btn').forEach(function (btn) {
+                btn.addEventListener('click', function () {
+                    if (btn.disabled) return;
+                    goToSummary();
+                });
             });
 
             // Keep the fixed mobile bar pinned above an open on-screen

@@ -21,7 +21,9 @@ class ClaimObserver
         'qualification_snapshot',
         'rate_snapshot',
         'bank_name_snapshot',
+        'bank_branch_snapshot',
         'account_number_snapshot',
+        'account_holder_name_snapshot',
         'total_hours',
         'total_amount',
     ];
