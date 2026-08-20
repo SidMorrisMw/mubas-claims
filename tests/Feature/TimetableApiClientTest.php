@@ -45,8 +45,11 @@ class TimetableApiClientTest extends TestCase
         $this->assertSame($expected, $client->parseDuration($input));
     }
 
-    public function test_get_lecturer_sessions_dedupes_combined_classes_but_keeps_semesters_distinct(): void
+    public function test_get_lecturer_sessions_keeps_combined_classes_separate_but_dedupes_exact_duplicates(): void
     {
+        // BCS2 and BCS2B are two DIFFERENT classes combined into the same physical
+        // session (same day/time/room/module) — each is claimable separately per
+        // Form R.2704, so class_code must NOT be dropped from the dedup key.
         TimetableLecturer::create([
             'username' => 'enkhoma',
             'teacher_name' => 'Enock Nkhoma',
@@ -68,8 +71,8 @@ class TimetableApiClientTest extends TestCase
                     ['lecturer' => 'someone-else', 'day' => 'Monday', 'time' => '07:30 - 09:20', 'module_code' => 'CS101', 'name' => 'Operating Systems', 'room' => 'LR1'],
                 ],
             ]),
-            // Bare array — the client must handle both shapes. Same combined class (BCS2B),
-            // shares room/day/time with BCS2's Monday slot.
+            // Bare array — the client must handle both shapes. Combined class (BCS2B),
+            // shares day/time/room/module with BCS2's Monday slot but a different class_code.
             'https://timetable.test/api/v1/class-timetable/BCS2B/10' => Http::response([
                 ['lecturer' => 'enkhoma', 'day' => 'Monday', 'time' => '07:30 - 09:20', 'module_code' => 'CS101', 'name' => 'Operating Systems', 'room' => 'LR1'],
             ]),
@@ -83,22 +86,27 @@ class TimetableApiClientTest extends TestCase
 
         $sessions = (new TimetableApiClient)->getLecturerSessions('enkhoma');
 
-        $this->assertCount(4, $sessions);
-        $this->assertSame(8.0, $sessions->sum('hours'));
-        $this->assertSame(2, $sessions->pluck('semester_id')->unique()->count());
+        // BCS2/Monday + BCS2B/Monday (separate, different class_code) + BCS2/Wednesday
+        // + BIS4/Tuesday + BIS4/Thursday = 5, not 4.
+        $this->assertCount(5, $sessions);
+        $this->assertSame(10.0, $sessions->sum('hours'));
         $this->assertTrue($sessions->every(fn ($session) => $session['hours'] === 2.0));
 
-        // The BCS2/BCS2B Monday collision (combined class) must collapse to one session.
-        $mondaysInSemesterTen = $sessions->filter(
-            fn ($session) => $session['day'] === 'Monday' && $session['semester_id'] === 10
-        );
-        $this->assertCount(1, $mondaysInSemesterTen);
+        // Both combined classes on Monday survive as distinct, separately-claimable rows.
+        $mondayClassCodes = $sessions
+            ->filter(fn ($session) => $session['day'] === 'Monday')
+            ->pluck('class_code')
+            ->sort()
+            ->values()
+            ->all();
+        $this->assertSame(['BCS2', 'BCS2B'], $mondayClassCodes);
 
         // No slot for "someone-else" should have leaked through.
         $this->assertTrue($sessions->pluck('module_code')->every(fn ($code) => in_array($code, ['CS101', 'IS201'], true)));
 
-        // Semester names resolved from the local semesters table, not the API.
-        $this->assertTrue($sessions->every(fn ($session) => $session['semester_name'] === 'Semester , 2025/2026'));
+        // Semester labels resolved from the local semesters table, not the API —
+        // and cleaned of the stray comma the API's malformed name carries.
+        $this->assertTrue($sessions->every(fn ($session) => $session['semester_name'] === 'Semester 2025/2026'));
     }
 
     public function test_get_lecturer_sessions_returns_empty_collection_when_no_local_record_exists(): void
@@ -198,10 +206,14 @@ class TimetableApiClientTest extends TestCase
         $this->assertSame('BSE1', $sessions->first()['class_code']);
     }
 
-    public function test_same_module_taught_in_two_concurrent_semesters_never_merges(): void
+    public function test_same_physical_session_tagged_under_multiple_semesters_is_deduplicated(): void
     {
-        // Same module, same day/time/room, but two genuinely different semesters —
-        // this must stay two sessions, not collapse into one.
+        // MUBAS runs double intake: two semesters run concurrently with identical
+        // date ranges, so the timetable API tags the SAME physical class under
+        // both semester_ids (plus, sometimes, a stale third record). Same day/
+        // time/room/class_code/module_code, different semester_id, must collapse
+        // to ONE session — keying on semester_id (the old behaviour) let these
+        // survive as separate rows and inflated hours.
         TimetableLecturer::create([
             'username' => 'enkhoma',
             'modules' => [
@@ -225,7 +237,9 @@ class TimetableApiClientTest extends TestCase
 
         $sessions = (new TimetableApiClient)->getLecturerSessions('enkhoma');
 
-        $this->assertCount(2, $sessions);
-        $this->assertSame([1, 3], $sessions->pluck('semester_id')->sort()->values()->all());
+        $this->assertCount(1, $sessions);
+        $this->assertSame(2.0, $sessions->first()['hours']);
+        // Whichever semester_id was encountered first wins for display — either is valid.
+        $this->assertContains($sessions->first()['semester_id'], [1, 3]);
     }
 }

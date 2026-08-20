@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Enums\Qualification;
 use App\Exceptions\TimetableRefreshFailedException;
 use App\Models\Department;
+use App\Models\HourlyRate;
 use App\Models\Module;
 use App\Models\School;
 use App\Models\TimetableLecturer;
@@ -67,6 +68,7 @@ class LecturerDashboardService
             departmentName: $department?->name,
             schoolName: $school?->name,
             qualificationLabel: $this->qualificationLabel($user->qualification),
+            ratePerHour: $this->currentRatePerHour($user->qualification),
             modulesAssigned: $this->modulesAssigned($lecturerRecord),
             lastFetchedAt: $this->client->lastFetchedAt($lecturerRecord->username),
         );
@@ -85,9 +87,25 @@ class LecturerDashboardService
             departmentName: null,
             schoolName: null,
             qualificationLabel: $this->qualificationLabel($user->qualification),
+            ratePerHour: $this->currentRatePerHour($user->qualification),
             modulesAssigned: collect(),
             lastFetchedAt: null,
         );
+    }
+
+    /**
+     * The rate currently applicable to the lecturer's qualification — same
+     * resolution the claim builder uses (HourlyRate::resolveFor), so the
+     * dashboard and a claim never disagree about what the rate is. Null,
+     * not zero, when nothing resolves — the view falls back to "Not set yet".
+     */
+    protected function currentRatePerHour(?Qualification $qualification): ?string
+    {
+        if (! $qualification) {
+            return null;
+        }
+
+        return HourlyRate::resolveFor($qualification, now())?->rate_per_hour;
     }
 
     /**

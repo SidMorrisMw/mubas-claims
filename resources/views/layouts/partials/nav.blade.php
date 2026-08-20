@@ -32,4 +32,7 @@
     <a href="{{ route('admin.rates.index') }}" class="{{ request()->routeIs('admin.rates.*') ? $activeClass : $idleClass }}">
         <span class="material-symbols-outlined text-lg">payments</span> Hourly rates
     </a>
+    <a href="{{ route('admin.semesters.index') }}" class="{{ request()->routeIs('admin.semesters.*') ? $activeClass : $idleClass }}">
+        <span class="material-symbols-outlined text-lg">calendar_month</span> Semesters
+    </a>
 @endif
