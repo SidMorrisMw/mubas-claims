@@ -24,7 +24,9 @@ use Illuminate\Notifications\Notifiable;
     'school_code',
     'qualification',
     'bank_name',
+    'bank_branch',
     'account_number',
+    'account_holder_name',
     'synced_at',
 ])]
 #[Hidden(['password', 'remember_token'])]
@@ -51,6 +53,20 @@ class User extends Authenticatable
     public function claims(): HasMany
     {
         return $this->hasMany(Claim::class, 'lecturer_id');
+    }
+
+    /**
+     * All four bank fields are required together — either fully set or
+     * fully absent (enforced at the request layer), so checking one is
+     * normally enough, but every field is checked here to stay correct
+     * even if that invariant is ever violated directly in the database.
+     */
+    public function hasBankDetails(): bool
+    {
+        return filled($this->bank_name)
+            && filled($this->bank_branch)
+            && filled($this->account_number)
+            && filled($this->account_holder_name);
     }
 
     /**
