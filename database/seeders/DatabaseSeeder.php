@@ -34,13 +34,21 @@ class DatabaseSeeder extends Seeder
             'password' => 'password',
         ]);
 
-        User::factory()->create([
-            'name' => 'Dr. A. Chirwa',
-            'email' => 'dean@mubas.ac.mw',
-            'role' => UserRole::Dean,
-            'school_code' => 'SST',
-            'password' => 'password',
-        ]);
+        // One Dean per school — school_code matches schools.code exactly,
+        // which is how ClaimDecisionService resolves who a HOD-approved
+        // claim routes to next.
+        foreach ([
+            ['name' => 'Dr. A. Chirwa', 'email' => 'dean-sost@mubas.ac.mw', 'school_code' => 'SOST'],
+            ['name' => 'Dr. B. Mvula', 'email' => 'dean-soe@mubas.ac.mw', 'school_code' => 'SOE'],
+            ['name' => 'Dr. C. Gondwe', 'email' => 'dean-sobes@mubas.ac.mw', 'school_code' => 'SOBES'],
+            ['name' => 'Dr. F. Kaunda', 'email' => 'dean-sobe@mubas.ac.mw', 'school_code' => 'SOBE'],
+            ['name' => 'Dr. G. Mbewe', 'email' => 'dean-soecom@mubas.ac.mw', 'school_code' => 'SOECOM'],
+        ] as $dean) {
+            User::factory()->create(array_merge($dean, [
+                'role' => UserRole::Dean,
+                'password' => 'password',
+            ]));
+        }
 
         User::factory()->create([
             'name' => 'Grace Kamanga',

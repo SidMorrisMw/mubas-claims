@@ -1,0 +1,95 @@
+<?php
+
+namespace App\Services;
+
+use App\Enums\SessionSource;
+use App\Models\Claim;
+use App\Models\ClaimSession;
+use App\Models\Department;
+use Illuminate\Support\Collection;
+
+/**
+ * Builds the read-only view model for a HOD reviewing one claim. Only
+ * ever called for a claim past draft, so rate/qualification always come
+ * from the frozen snapshot — never a live re-resolution that could have
+ * drifted from what the lecturer actually saw when they submitted.
+ */
+class HodClaimReviewBuilder
+{
+    public function __construct(protected ClaimSessionExpander $expander) {}
+
+    public function build(Claim $claim): HodClaimReviewData
+    {
+        $claim->loadMissing(['sessions', 'lecturer']);
+        $lecturer = $claim->lecturer;
+
+        $timetableSessions = $claim->sessions
+            ->where('source', SessionSource::Timetable)
+            ->sortBy('session_date')
+            ->values();
+
+        $confirmedSessions = $timetableSessions->where('confirmed', true)->values();
+
+        $duties = $claim->sessions
+            ->where('source', SessionSource::Manual)
+            ->sortBy('id')
+            ->values();
+
+        $moduleSummaries = $confirmedSessions
+            ->groupBy(fn (ClaimSession $s) => ($s->module_code ?? '').'|'.($s->module_name ?? ''))
+            ->map(function (Collection $group) {
+                $first = $group->first();
+
+                return [
+                    'module_code' => $first->module_code,
+                    'module_name' => $first->module_name,
+                    'session_count' => $group->count(),
+                    'hours' => (float) $group->sum('hours'),
+                ];
+            })
+            ->values()
+            ->sortBy('module_code')
+            ->values();
+
+        $classSummaries = $confirmedSessions
+            ->filter(fn (ClaimSession $s) => filled($s->class_code) && filled($s->module_code))
+            ->unique(fn (ClaimSession $s) => $s->class_code.'|'.$s->module_code)
+            ->map(fn (ClaimSession $s) => [
+                'class_code' => $s->class_code,
+                'module_code' => $s->module_code,
+                'module_name' => $s->module_name,
+                'student_count' => $s->student_count,
+            ])
+            ->sortBy('module_code')
+            ->values();
+
+        $department = $lecturer->department_code
+            ? Department::where('code', $lecturer->department_code)->first()
+            : null;
+
+        $scheduledHours = 0.0;
+
+        if ($lecturer->timetable_username) {
+            $scheduledHours = (float) $this->expander
+                ->expand($lecturer->timetable_username, $claim->period_start, $claim->period_end)
+                ->sum('hours');
+        }
+
+        return new HodClaimReviewData(
+            claim: $claim,
+            lecturer: $lecturer,
+            departmentName: $department?->name ?? $lecturer->department_code ?? 'Not set',
+            moduleSummaries: $moduleSummaries,
+            allTimetableSessions: $timetableSessions,
+            duties: $duties,
+            classSummaries: $classSummaries,
+            ratePerHour: $claim->rate_snapshot,
+            qualificationLabel: $claim->qualification_snapshot?->label(),
+            totalHours: (float) $claim->total_hours,
+            totalAmount: (float) $claim->total_amount,
+            scheduledHours: $scheduledHours,
+            teachingHours: (float) $confirmedSessions->sum('hours'),
+            dutyHours: (float) $duties->sum('hours'),
+        );
+    }
+}

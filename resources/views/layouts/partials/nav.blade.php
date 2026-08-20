@@ -15,7 +15,10 @@
     </a>
 @elseif ($user->isHod())
     <a href="{{ route('hod.approvals') }}" class="{{ request()->routeIs('hod.approvals') ? $activeClass : $idleClass }}">
-        <span class="material-symbols-outlined text-lg">rate_review</span> Pending approvals
+        <span class="material-symbols-outlined text-lg">rate_review</span> Claims to review
+    </a>
+    <a href="{{ route('hod.approvals.history') }}" class="{{ request()->routeIs('hod.approvals.history') ? $activeClass : $idleClass }}">
+        <span class="material-symbols-outlined text-lg">history</span> History
     </a>
 @elseif ($user->isDean())
     <a href="{{ route('dean.approvals') }}" class="{{ request()->routeIs('dean.approvals') ? $activeClass : $idleClass }}">
