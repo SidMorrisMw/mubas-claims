@@ -1,0 +1,215 @@
+<?php
+
+namespace Tests\Feature\Hod;
+
+use App\Enums\ApprovalStage;
+use App\Enums\UserRole;
+use App\Mail\ClaimApprovedByHodMail;
+use App\Mail\ClaimRejectedMail;
+use App\Models\Claim;
+use App\Models\ClaimApproval;
+use App\Models\Department;
+use App\Models\School;
+use App\Models\User;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\Storage;
+use Tests\TestCase;
+
+class ClaimDecisionTest extends TestCase
+{
+    use RefreshDatabase;
+
+    protected function makeHod(string $departmentCode): User
+    {
+        return User::factory()->create([
+            'role' => UserRole::Hod,
+            'department_code' => $departmentCode,
+        ]);
+    }
+
+    protected function makeSubmittedClaim(string $departmentCode): Claim
+    {
+        $lecturer = User::factory()->create([
+            'role' => UserRole::Lecturer,
+            'department_code' => $departmentCode,
+            'qualification' => 'Bachelors',
+        ]);
+
+        $claim = Claim::create([
+            'lecturer_id' => $lecturer->id,
+            'period_type' => 'monthly',
+            'period_start' => '2026-08-01',
+            'period_end' => '2026-08-31',
+            'period_label' => 'August 2026',
+            'status' => 'submitted',
+            'qualification_snapshot' => 'Bachelors',
+            'rate_snapshot' => 8000,
+            'bank_name_snapshot' => 'National Bank of Malawi',
+            'bank_branch_snapshot' => 'Chichiri',
+            'account_number_snapshot' => '1234567890',
+            'account_holder_name_snapshot' => $lecturer->name,
+            'total_hours' => 10,
+            'total_amount' => 80000,
+            'reference' => 'CLM-2026-08-'.random_int(1000, 9999),
+            'submitted_at' => now(),
+        ]);
+
+        ClaimApproval::create([
+            'claim_id' => $claim->id,
+            'approver_id' => null,
+            'stage' => ApprovalStage::Hod,
+            'decision' => null,
+            'comment' => null,
+            'decided_at' => null,
+        ]);
+
+        return $claim;
+    }
+
+    public function test_approving_moves_status_fills_the_hod_row_and_creates_the_dean_pending_row(): void
+    {
+        Mail::fake();
+        $hod = $this->makeHod('CS');
+        $claim = $this->makeSubmittedClaim('CS');
+
+        $response = $this->actingAs($hod)->post(route('hod.approvals.approve', $claim), ['comment' => 'Looks good']);
+
+        $response->assertRedirect(route('hod.approvals'));
+
+        $claim->refresh();
+        $this->assertSame('hod_approved', $claim->status->value);
+
+        $hodApproval = ClaimApproval::where('claim_id', $claim->id)->where('stage', 'hod')->first();
+        $this->assertSame('approved', $hodApproval->decision->value);
+        $this->assertSame($hod->id, $hodApproval->approver_id);
+        $this->assertNotNull($hodApproval->decided_at);
+        $this->assertSame('Looks good', $hodApproval->comment);
+
+        $deanApproval = ClaimApproval::where('claim_id', $claim->id)->where('stage', 'dean')->first();
+        $this->assertNotNull($deanApproval);
+        $this->assertNull($deanApproval->decision);
+        $this->assertNull($deanApproval->approver_id);
+    }
+
+    public function test_approving_emails_a_mapped_dean_user_account_first(): void
+    {
+        Mail::fake();
+        $hod = $this->makeHod('CS');
+        $claim = $this->makeSubmittedClaim('CS');
+
+        Department::create(['id' => 1, 'code' => 'CS', 'name' => 'Computer Science', 'school_code' => 'SOST']);
+        School::create(['id' => 1, 'code' => 'SOST', 'name' => 'School of Science and Technology', 'email' => 'sost-office@mubas.ac.mw']);
+        $dean = User::factory()->create(['role' => UserRole::Dean, 'school_code' => 'SOST']);
+
+        $this->actingAs($hod)->post(route('hod.approvals.approve', $claim));
+
+        Mail::assertSent(ClaimApprovedByHodMail::class, fn ($mail) => $mail->hasTo($dean->email));
+    }
+
+    public function test_approving_falls_back_to_the_schools_contact_email_when_no_dean_account_is_mapped(): void
+    {
+        Mail::fake();
+        $hod = $this->makeHod('CS');
+        $claim = $this->makeSubmittedClaim('CS');
+
+        Department::create(['id' => 1, 'code' => 'CS', 'name' => 'Computer Science', 'school_code' => 'SOST']);
+        School::create(['id' => 1, 'code' => 'SOST', 'name' => 'School of Science and Technology', 'email' => 'sost-office@mubas.ac.mw']);
+
+        $this->actingAs($hod)->post(route('hod.approvals.approve', $claim));
+
+        Mail::assertSent(ClaimApprovedByHodMail::class, fn ($mail) => $mail->hasTo('sost-office@mubas.ac.mw'));
+    }
+
+    public function test_approving_with_no_mapped_dean_still_succeeds_and_logs_a_warning(): void
+    {
+        Mail::fake();
+        Log::spy();
+
+        $hod = $this->makeHod('CS');
+        $claim = $this->makeSubmittedClaim('CS');
+        // No Department row for 'CS' at all — school_code can't resolve.
+
+        $response = $this->actingAs($hod)->post(route('hod.approvals.approve', $claim));
+
+        $response->assertRedirect(route('hod.approvals'));
+        $claim->refresh();
+        $this->assertSame('hod_approved', $claim->status->value);
+
+        Mail::assertNothingSent();
+        Log::shouldHaveReceived('warning')->atLeast()->once();
+    }
+
+    public function test_rejecting_without_a_comment_is_blocked(): void
+    {
+        $hod = $this->makeHod('CS');
+        $claim = $this->makeSubmittedClaim('CS');
+
+        $response = $this->actingAs($hod)->post(route('hod.approvals.reject', $claim), ['comment' => '']);
+
+        $response->assertSessionHasErrors(['comment'], null, 'reject');
+
+        $claim->refresh();
+        $this->assertSame('submitted', $claim->status->value);
+    }
+
+    public function test_rejecting_moves_status_fills_the_row_and_emails_the_lecturer(): void
+    {
+        Mail::fake();
+        $hod = $this->makeHod('CS');
+        $claim = $this->makeSubmittedClaim('CS');
+
+        $response = $this->actingAs($hod)->post(route('hod.approvals.reject', $claim), [
+            'comment' => 'Please double-check the dates in week 2.',
+        ]);
+
+        $response->assertRedirect(route('hod.approvals'));
+
+        $claim->refresh();
+        $this->assertSame('rejected', $claim->status->value);
+
+        $approval = ClaimApproval::where('claim_id', $claim->id)->where('stage', 'hod')->first();
+        $this->assertSame('rejected', $approval->decision->value);
+        $this->assertSame($hod->id, $approval->approver_id);
+        $this->assertSame('Please double-check the dates in week 2.', $approval->comment);
+
+        Mail::assertSent(ClaimRejectedMail::class, fn ($mail) => $mail->hasTo($claim->lecturer->email));
+    }
+
+    public function test_uploading_a_signature_stores_it_and_replacing_it_removes_the_old_file(): void
+    {
+        Storage::fake('local');
+        $hod = $this->makeHod('CS');
+
+        $first = UploadedFile::fake()->image('sig1.png', 200, 80);
+        $this->actingAs($hod)->patch(route('profile.signature.update'), ['signature' => $first])
+            ->assertRedirect(route('profile.edit'));
+
+        $hod->refresh();
+        $firstPath = $hod->signature_path;
+        Storage::disk('local')->assertExists($firstPath);
+
+        $second = UploadedFile::fake()->image('sig2.jpg', 200, 80);
+        $this->actingAs($hod)->patch(route('profile.signature.update'), ['signature' => $second])
+            ->assertRedirect(route('profile.edit'));
+
+        $hod->refresh();
+        Storage::disk('local')->assertExists($hod->signature_path);
+        Storage::disk('local')->assertMissing($firstPath);
+        $this->assertNotSame($firstPath, $hod->signature_path);
+    }
+
+    public function test_the_approve_confirmation_previews_the_signature_block(): void
+    {
+        $hod = $this->makeHod('CS');
+        $claim = $this->makeSubmittedClaim('CS');
+
+        $response = $this->actingAs($hod)->get(route('hod.approvals.show', $claim));
+
+        $response->assertOk();
+        $response->assertSee('Approve this claim?', false);
+        $response->assertSee('Approved by '.$hod->name, false);
+    }
+}

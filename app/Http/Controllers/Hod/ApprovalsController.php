@@ -2,52 +2,88 @@
 
 namespace App\Http\Controllers\Hod;
 
+use App\Enums\ApprovalDecision;
+use App\Enums\ApprovalStage;
+use App\Enums\ClaimStatus;
 use App\Http\Controllers\Controller;
+use App\Models\Claim;
+use App\Models\ClaimApproval;
+use App\Services\HodClaimReviewBuilder;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\View\View;
 
 class ApprovalsController extends Controller
 {
-    public function index(): View
+    public function __construct(protected HodClaimReviewBuilder $reviewBuilder) {}
+
+    public function index(Request $request): View
     {
-        $pending = [
-            [
-                'key' => 'morrice',
-                'id' => 'CLM-2025-09',
-                'lecturer' => 'Morrice Nkhoma',
-                'dept' => 'Computer Science',
-                'tier' => "Master's tier",
-                'hours' => '5 hours',
-                'extras' => '65 scripts, 3 hrs invigilation',
-                'total' => 'MWK 385,000',
-            ],
-            [
-                'key' => 'phiri',
-                'id' => 'CLM-2025-12',
-                'lecturer' => 'Dr. E. Phiri',
-                'dept' => 'Information Systems',
-                'tier' => 'PhD tier',
-                'hours' => '12 hours',
-                'extras' => 'None',
-                'total' => 'MWK 420,000',
-            ],
-            [
-                'key' => 'banda',
-                'id' => 'CLM-2025-14',
-                'lecturer' => 'Mrs. C. Banda',
-                'dept' => 'Computing Infrastructure',
-                'tier' => "Bachelor's tier",
-                'hours' => '8 hours',
-                'extras' => '20 scripts marked',
-                'total' => 'MWK 160,000',
-            ],
-        ];
+        $hod = $request->user();
 
-        $ownClaims = [
-            ['id' => 'CLM-HOD-012', 'period' => 'August 2025', 'module' => 'Advanced Cyber Security (MSc-CS-511)', 'hours' => 6, 'amount' => 'MWK 210,000', 'status' => 'Paid'],
-            ['id' => 'CLM-HOD-009', 'period' => 'July 2025', 'module' => 'Advanced Cyber Security (MSc-CS-511)', 'hours' => 8, 'amount' => 'MWK 280,000', 'status' => 'Paid'],
-            ['id' => 'CLM-HOD-004', 'period' => 'June 2025', 'module' => 'MSc research supervision', 'hours' => 4, 'amount' => 'MWK 140,000', 'status' => 'With Dean'],
-        ];
+        $claims = Claim::awaitingHodDecision($hod)
+            ->with('lecturer')
+            ->orderBy('submitted_at')
+            ->get();
 
-        return view('hod.approvals', compact('pending', 'ownClaims'));
+        return view('hod.approvals.index', ['claims' => $claims]);
+    }
+
+    public function show(Request $request, Claim $claim): View
+    {
+        Gate::authorize('review', $claim);
+
+        $canDecide = $claim->status === ClaimStatus::Submitted;
+
+        $previewApproval = null;
+
+        if ($canDecide) {
+            // Never persisted — purely so the confirmation dialog can
+            // render the same signature-block component the real,
+            // saved decision will produce.
+            $previewApproval = new ClaimApproval([
+                'stage' => ApprovalStage::Hod,
+                'decision' => ApprovalDecision::Approved,
+            ]);
+            $previewApproval->decided_at = now();
+            $previewApproval->setRelation('approver', $request->user());
+            $previewApproval->setRelation('claim', $claim);
+        }
+
+        $decidedHodApproval = $claim->approvals
+            ->where('stage', ApprovalStage::Hod)
+            ->whereNotNull('decision')
+            ->sortByDesc('decided_at')
+            ->first();
+
+        return view('hod.approvals.show', [
+            'data' => $this->reviewBuilder->build($claim),
+            'canDecide' => $canDecide,
+            'previewApproval' => $previewApproval,
+            'decidedHodApproval' => $decidedHodApproval,
+        ]);
+    }
+
+    /**
+     * "Claims I have processed" — this HOD's own decision history, not
+     * their own submissions (a HOD never has claims of their own).
+     */
+    public function history(Request $request): View
+    {
+        $hod = $request->user();
+
+        $claims = Claim::decidedByHod($hod)
+            ->with([
+                'lecturer',
+                'approvals' => fn ($query) => $query
+                    ->where('stage', ApprovalStage::Hod)
+                    ->where('approver_id', $hod->id)
+                    ->whereNotNull('decision')
+                    ->orderByDesc('decided_at'),
+            ])
+            ->orderByDesc('updated_at')
+            ->get();
+
+        return view('hod.approvals.history', ['claims' => $claims]);
     }
 }

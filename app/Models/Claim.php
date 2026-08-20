@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\ApprovalStage;
 use App\Enums\ClaimStatus;
 use App\Enums\Qualification;
 use App\Exceptions\NoApplicableRateException;
@@ -79,6 +80,34 @@ class Claim extends Model
     public function scopeRejected(Builder $query): Builder
     {
         return $query->where('status', ClaimStatus::Rejected);
+    }
+
+    /**
+     * A HOD's queue: submitted claims from their own department, still
+     * carrying a pending (undecided) hod-stage approval row. Scoped here
+     * — not just in the controller — so a HOD can never list, and by the
+     * same shape of query never open, a claim outside their department.
+     */
+    public function scopeAwaitingHodDecision(Builder $query, User $hod): Builder
+    {
+        return $query
+            ->where('status', ClaimStatus::Submitted)
+            ->whereHas('lecturer', fn (Builder $q) => $q->where('department_code', $hod->department_code))
+            ->whereHas('approvals', fn (Builder $q) => $q->where('stage', ApprovalStage::Hod)->whereNull('decision'));
+    }
+
+    /**
+     * Claims this HOD has personally decided (approved or rejected) —
+     * "claims I have processed," their decision history.
+     */
+    public function scopeDecidedByHod(Builder $query, User $hod): Builder
+    {
+        return $query->whereHas(
+            'approvals',
+            fn (Builder $q) => $q->where('stage', ApprovalStage::Hod)
+                ->where('approver_id', $hod->id)
+                ->whereNotNull('decision')
+        );
     }
 
     /**

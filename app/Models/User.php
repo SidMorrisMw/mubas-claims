@@ -27,6 +27,7 @@ use Illuminate\Notifications\Notifiable;
     'bank_branch',
     'account_number',
     'account_holder_name',
+    'signature_path',
     'synced_at',
 ])]
 #[Hidden(['password', 'remember_token'])]
