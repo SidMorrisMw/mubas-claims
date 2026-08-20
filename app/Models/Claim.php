@@ -15,7 +15,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 #[ObservedBy(ClaimObserver::class)]
 #[Fillable([
-    'lecturer_id', 'period_type', 'period_start', 'period_end', 'status',
+    'lecturer_id', 'period_type', 'period_start', 'period_end', 'period_label', 'status',
     'qualification_snapshot', 'rate_snapshot', 'bank_name_snapshot', 'account_number_snapshot',
     'total_hours', 'total_amount', 'lecturer_note', 'reference', 'submitted_at',
 ])]
@@ -90,13 +90,29 @@ class Claim extends Model
     }
 
     /**
+     * The same "type|start|end|label" key the period picker produces —
+     * reconstructed from persisted fields so a dashboard "Continue" link
+     * can send a lecturer straight back into confirmSessions() without
+     * needing the original picker request.
+     */
+    public function periodKey(): string
+    {
+        return implode('|', [
+            $this->period_type,
+            $this->period_start->toDateString(),
+            $this->period_end->toDateString(),
+            $this->period_label ?? '',
+        ]);
+    }
+
+    /**
      * Recompute total_hours/total_amount from confirmed sessions, using the
      * lecturer's current qualification and today's applicable rate as a
      * live preview of what submission would snapshot. Only valid while the
      * claim is still editable — ClaimObserver blocks this once it isn't.
      *
-     * @throws \App\Exceptions\NoApplicableRateException if the lecturer has
-     *         no qualification set, or no rate applies — never silently zero.
+     * @throws NoApplicableRateException if the lecturer has
+     *                                   no qualification set, or no rate applies — never silently zero.
      */
     public function recalculateTotals(): void
     {

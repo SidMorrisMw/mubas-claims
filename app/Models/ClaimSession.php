@@ -14,8 +14,8 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 #[Fillable([
     'claim_id', 'source', 'activity_type', 'session_date', 'day', 'time',
     'module_code', 'module_name', 'class_code', 'room', 'semester_id', 'semester_name',
-    'hours', 'student_count', 'script_count', 'description', 'confirmed',
-    'lecturer_note', 'evidence_path',
+    'hours', 'student_count', 'script_count', 'description', 'confirmed', 'stale',
+    'lecturer_note', 'evidence_path', 'evidence_filename',
 ])]
 class ClaimSession extends Model
 {
@@ -29,6 +29,7 @@ class ClaimSession extends Model
             'student_count' => 'integer',
             'script_count' => 'integer',
             'confirmed' => 'boolean',
+            'stale' => 'boolean',
         ];
     }
 

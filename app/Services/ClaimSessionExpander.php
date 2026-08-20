@@ -255,6 +255,64 @@ class ClaimSessionExpander
             });
     }
 
+    /**
+     * The distinct classes taught across a set of (confirmed) sessions,
+     * keyed on class_code + module_code — the same combined class taught
+     * under two different modules is two rows, matching Form R.2704's
+     * per-course student count line.
+     *
+     * @param  Collection<int, array<string, mixed>>  $sessions
+     * @return Collection<int, array{class_code: string, module_code: string, module_name: ?string}>
+     */
+    public function distinctClasses(Collection $sessions): Collection
+    {
+        return $sessions
+            ->filter(fn ($session) => filled($session['class_code'] ?? null) && filled($session['module_code'] ?? null))
+            ->unique(fn ($session) => $session['class_code'].'|'.$session['module_code'])
+            ->map(fn ($session) => [
+                'class_code' => $session['class_code'],
+                'module_code' => $session['module_code'],
+                'module_name' => $session['module_name'] ?? null,
+            ])
+            ->sortBy(['module_code', 'class_code'])
+            ->values();
+    }
+
+    /**
+     * Fans an entered student count out to every session belonging to that
+     * class_code + module_code — one count per "Your classes" row, applied
+     * to every dated occurrence of that class+module.
+     *
+     * @param  Collection<int, array<string, mixed>>  $sessions
+     * @param  array<string, int|null>  $countsByClassAndModule  keyed "{class_code}|{module_code}"
+     * @return Collection<int, array<string, mixed>>
+     */
+    public function applyStudentCounts(Collection $sessions, array $countsByClassAndModule): Collection
+    {
+        return $sessions->map(function (array $session) use ($countsByClassAndModule) {
+            $key = ($session['class_code'] ?? '').'|'.($session['module_code'] ?? '');
+            $session['student_count'] = $countsByClassAndModule[$key] ?? null;
+
+            return $session;
+        });
+    }
+
+    /**
+     * Whether a duty on the given date coincides with any confirmed
+     * session's date. Informational only — the caller decides how (or
+     * whether) to warn; this never blocks anything.
+     *
+     * @param  Collection<int, array<string, mixed>>  $sessions
+     */
+    public function dutyOverlapsSession(?string $dutyDate, Collection $sessions): bool
+    {
+        if (! $dutyDate) {
+            return false;
+        }
+
+        return $sessions->contains(fn ($session) => $session['session_date']?->toDateString() === $dutyDate);
+    }
+
     protected function parseDate(?string $value): ?Carbon
     {
         if (! $value) {

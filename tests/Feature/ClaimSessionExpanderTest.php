@@ -406,4 +406,53 @@ class ClaimSessionExpanderTest extends TestCase
 
         $this->travelBack();
     }
+
+    public function test_student_counts_apply_to_every_session_of_that_class_and_module(): void
+    {
+        $expander = new ClaimSessionExpander(app(TimetableApiClient::class));
+
+        $sessions = collect([
+            ['session_date' => Carbon::parse('2026-09-01'), 'class_code' => 'BSE1', 'module_code' => 'CIS-ISE-111', 'hours' => 2.0],
+            ['session_date' => Carbon::parse('2026-09-08'), 'class_code' => 'BSE1', 'module_code' => 'CIS-ISE-111', 'hours' => 2.0],
+            ['session_date' => Carbon::parse('2026-09-01'), 'class_code' => 'BSE1', 'module_code' => 'CIS-CCS-121', 'hours' => 2.0],
+        ]);
+
+        $applied = $expander->applyStudentCounts($sessions, ['BSE1|CIS-ISE-111' => 45]);
+
+        $this->assertSame(45, $applied[0]['student_count']);
+        $this->assertSame(45, $applied[1]['student_count']);
+        $this->assertNull($applied[2]['student_count']);
+    }
+
+    public function test_distinct_classes_are_derived_from_sessions_keyed_on_class_and_module(): void
+    {
+        $expander = new ClaimSessionExpander(app(TimetableApiClient::class));
+
+        $sessions = collect([
+            ['class_code' => 'BSE1', 'module_code' => 'CIS-ISE-111', 'module_name' => 'Intro to SE'],
+            ['class_code' => 'BSE1', 'module_code' => 'CIS-ISE-111', 'module_name' => 'Intro to SE'],
+            ['class_code' => 'BSE1', 'module_code' => 'CIS-CCS-121', 'module_name' => 'Comp Sec'],
+        ]);
+
+        $classes = $expander->distinctClasses($sessions);
+
+        $this->assertCount(2, $classes);
+        $this->assertEqualsCanonicalizing(
+            ['CIS-CCS-121', 'CIS-ISE-111'],
+            $classes->pluck('module_code')->all()
+        );
+    }
+
+    public function test_a_dated_duty_overlapping_a_confirmed_session_is_detected_but_never_blocking(): void
+    {
+        $expander = new ClaimSessionExpander(app(TimetableApiClient::class));
+
+        $sessions = collect([
+            ['session_date' => Carbon::parse('2026-09-01')],
+        ]);
+
+        $this->assertTrue($expander->dutyOverlapsSession('2026-09-01', $sessions));
+        $this->assertFalse($expander->dutyOverlapsSession('2026-09-02', $sessions));
+        $this->assertFalse($expander->dutyOverlapsSession(null, $sessions));
+    }
 }
