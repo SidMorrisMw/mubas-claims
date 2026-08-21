@@ -159,8 +159,8 @@
                 <p class="text-sm text-gray-500 mt-1">{{ $hoursFmt($data->totalHours) }} hours total</p>
             </div>
 
-            @if ($decidedHodApproval)
-                <x-approval-signature :approval="$decidedHodApproval" />
+            @if ($myDecidedApproval)
+                <x-approval-signature :approval="$myDecidedApproval" />
             @elseif ($canDecide)
                 @unless (auth()->user()->signature_path)
                     <div class="bg-[#f7f9fd] border border-gray-100 rounded-xl p-4">

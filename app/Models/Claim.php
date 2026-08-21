@@ -19,7 +19,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
     'lecturer_id', 'period_type', 'period_start', 'period_end', 'period_label', 'status',
     'qualification_snapshot', 'rate_snapshot', 'bank_name_snapshot', 'bank_branch_snapshot',
     'account_number_snapshot', 'account_holder_name_snapshot',
-    'total_hours', 'total_amount', 'lecturer_note', 'reference', 'submitted_at',
+    'total_hours', 'total_amount', 'lecturer_note', 'reference', 'submitted_at', 'paid_at',
 ])]
 class Claim extends Model
 {
@@ -34,6 +34,7 @@ class Claim extends Model
             'total_hours' => 'decimal:2',
             'total_amount' => 'decimal:2',
             'submitted_at' => 'datetime',
+            'paid_at' => 'datetime',
         ];
     }
 
@@ -87,25 +88,58 @@ class Claim extends Model
      * carrying a pending (undecided) hod-stage approval row. Scoped here
      * — not just in the controller — so a HOD can never list, and by the
      * same shape of query never open, a claim outside their department.
+     * Dean/Finance have their own visibility rule (school-wide, and
+     * unrestricted respectively) but share the same "pending at this
+     * stage" check via wherePendingAt().
      */
     public function scopeAwaitingHodDecision(Builder $query, User $hod): Builder
     {
         return $query
             ->where('status', ClaimStatus::Submitted)
             ->whereHas('lecturer', fn (Builder $q) => $q->where('department_code', $hod->department_code))
-            ->whereHas('approvals', fn (Builder $q) => $q->where('stage', ApprovalStage::Hod)->whereNull('decision'));
+            ->wherePendingAt(ApprovalStage::Hod);
     }
 
     /**
-     * Claims this HOD has personally decided (approved or rejected) —
-     * "claims I have processed," their decision history.
+     * A Dean's queue: hod_approved claims from lecturers whose department
+     * belongs to their school, still carrying a pending dean-stage
+     * approval row. The join is lecturer.department_code ->
+     * departments.school_code -> the Dean's own school_code — scoped here,
+     * not just in the controller, for the same reason as the HOD's queue:
+     * a Dean must never open another school's claim by guessing a URL.
      */
-    public function scopeDecidedByHod(Builder $query, User $hod): Builder
+    public function scopeAwaitingDeanDecision(Builder $query, User $dean): Builder
+    {
+        return $query
+            ->where('status', ClaimStatus::HodApproved)
+            ->whereHas('lecturer', fn (Builder $q) => $q->whereIn('department_code',
+                Department::where('school_code', $dean->school_code)->pluck('code')
+            ))
+            ->wherePendingAt(ApprovalStage::Dean);
+    }
+
+    /**
+     * True for any claim currently carrying a pending (undecided) approval
+     * row at the given stage — the part of "awaiting decision" that's
+     * identical regardless of who's asking.
+     */
+    public function scopeWherePendingAt(Builder $query, ApprovalStage $stage): Builder
+    {
+        return $query->whereHas('approvals', fn (Builder $q) => $q->where('stage', $stage)->whereNull('decision'));
+    }
+
+    /**
+     * Claims a given approver has personally decided (approved or
+     * rejected) at a given stage — "claims I have processed," their
+     * decision history. Unlike the queue, this needs no role-specific
+     * visibility rule: approver_id already identifies exactly who decided.
+     */
+    public function scopeDecidedByAt(Builder $query, ApprovalStage $stage, User $approver): Builder
     {
         return $query->whereHas(
             'approvals',
-            fn (Builder $q) => $q->where('stage', ApprovalStage::Hod)
-                ->where('approver_id', $hod->id)
+            fn (Builder $q) => $q->where('stage', $stage)
+                ->where('approver_id', $approver->id)
                 ->whereNotNull('decision')
         );
     }

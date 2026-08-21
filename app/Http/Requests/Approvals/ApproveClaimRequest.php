@@ -1,6 +1,6 @@
 <?php
 
-namespace App\Http\Requests\Hod;
+namespace App\Http\Requests\Approvals;
 
 use Illuminate\Foundation\Http\FormRequest;
 

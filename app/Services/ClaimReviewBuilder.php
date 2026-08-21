@@ -9,18 +9,19 @@ use App\Models\Department;
 use Illuminate\Support\Collection;
 
 /**
- * Builds the read-only view model for a HOD reviewing one claim. Only
- * ever called for a claim past draft, so rate/qualification always come
- * from the frozen snapshot — never a live re-resolution that could have
- * drifted from what the lecturer actually saw when they submitted.
+ * Builds the read-only view model for a reviewer looking at one claim —
+ * HOD, Dean, or Finance. Only ever called for a claim past draft, so
+ * rate/qualification always come from the frozen snapshot — never a live
+ * re-resolution that could have drifted from what the lecturer actually
+ * saw when they submitted.
  */
-class HodClaimReviewBuilder
+class ClaimReviewBuilder
 {
     public function __construct(protected ClaimSessionExpander $expander) {}
 
-    public function build(Claim $claim): HodClaimReviewData
+    public function build(Claim $claim): ClaimReviewData
     {
-        $claim->loadMissing(['sessions', 'lecturer']);
+        $claim->loadMissing(['sessions', 'lecturer', 'approvals.approver']);
         $lecturer = $claim->lecturer;
 
         $timetableSessions = $claim->sessions
@@ -75,7 +76,16 @@ class HodClaimReviewBuilder
                 ->sum('hours');
         }
 
-        return new HodClaimReviewData(
+        // Chronological, decided-only — a Dean sees the HOD's decision in
+        // here, Finance sees the HOD's and the Dean's. A pending row (no
+        // decision yet) is deliberately excluded; there's nothing to show
+        // for one.
+        $decidedApprovals = $claim->approvals
+            ->whereNotNull('decision')
+            ->sortBy('decided_at')
+            ->values();
+
+        return new ClaimReviewData(
             claim: $claim,
             lecturer: $lecturer,
             departmentName: $department?->name ?? $lecturer->department_code ?? 'Not set',
@@ -90,6 +100,7 @@ class HodClaimReviewBuilder
             scheduledHours: $scheduledHours,
             teachingHours: (float) $confirmedSessions->sum('hours'),
             dutyHours: (float) $duties->sum('hours'),
+            decidedApprovals: $decidedApprovals,
         );
     }
 }
