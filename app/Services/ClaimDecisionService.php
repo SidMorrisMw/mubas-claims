@@ -7,13 +7,17 @@ use App\Enums\ApprovalStage;
 use App\Enums\ClaimStatus;
 use App\Enums\UserRole;
 use App\Exceptions\ClaimDecisionNotAllowedException;
+use App\Mail\ClaimApprovalOverriddenMail;
+use App\Mail\ClaimApprovedByDeanMail;
 use App\Mail\ClaimApprovedByHodMail;
+use App\Mail\ClaimPaidMail;
 use App\Mail\ClaimRejectedMail;
 use App\Models\Claim;
 use App\Models\ClaimApproval;
 use App\Models\Department;
 use App\Models\School;
 use App\Models\User;
+use Illuminate\Mail\Mailable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Log;
@@ -21,44 +25,53 @@ use Illuminate\Support\Facades\Mail;
 use Throwable;
 
 /**
- * The HOD's two decisions. Both re-verify authorization and claim state
- * from the database inside the transaction — never trust that a page
- * rendered five minutes ago still describes reality — and both write the
- * approval record and the status change together, so neither can happen
- * without the other.
+ * Every decision in the approval chain — HOD, Dean, and Finance's
+ * "mark as paid" (structurally the same act: fill a pending approval row
+ * and advance the claim) — goes through here. Both approve() and reject()
+ * re-verify authorization and claim state from the database inside the
+ * transaction, never trusting that a page rendered five minutes ago still
+ * describes reality, and write the approval record and the status change
+ * together, so neither can happen without the other.
  */
 class ClaimDecisionService
 {
     /**
      * @throws ClaimDecisionNotAllowedException
      */
-    public function approve(Claim $claim, User $hod, ?string $comment): Claim
+    public function approve(Claim $claim, User $approver, ApprovalStage $stage, ?string $comment): Claim
     {
-        return DB::transaction(function () use ($claim, $hod, $comment) {
+        return DB::transaction(function () use ($claim, $approver, $stage, $comment) {
             $freshClaim = Claim::query()->where('id', $claim->id)->lockForUpdate()->firstOrFail();
 
-            Gate::forUser($hod)->authorize('review', $freshClaim);
+            Gate::forUser($approver)->authorize('review', $freshClaim);
 
-            $pending = $this->pendingHodApproval($freshClaim);
+            $pending = $this->pendingApproval($freshClaim, $stage);
 
             $pending->update([
                 'decision' => ApprovalDecision::Approved,
-                'approver_id' => $hod->id,
+                'approver_id' => $approver->id,
                 'decided_at' => now(),
                 'comment' => $comment,
             ]);
 
-            $freshClaim->status = ClaimStatus::HodApproved;
+            $freshClaim->status = $stage->statusAfterApproval();
+
+            if ($stage === ApprovalStage::Finance) {
+                $freshClaim->paid_at = now();
+            }
+
             $freshClaim->save();
 
-            ClaimApproval::create([
-                'claim_id' => $freshClaim->id,
-                'approver_id' => null,
-                'stage' => ApprovalStage::Dean,
-                'decision' => null,
-                'comment' => null,
-                'decided_at' => null,
-            ]);
+            if ($next = $stage->nextStage()) {
+                ClaimApproval::create([
+                    'claim_id' => $freshClaim->id,
+                    'approver_id' => null,
+                    'stage' => $next,
+                    'decision' => null,
+                    'comment' => null,
+                    'decided_at' => null,
+                ]);
+            }
 
             return $freshClaim;
         });
@@ -67,18 +80,18 @@ class ClaimDecisionService
     /**
      * @throws ClaimDecisionNotAllowedException
      */
-    public function reject(Claim $claim, User $hod, string $comment): Claim
+    public function reject(Claim $claim, User $approver, ApprovalStage $stage, string $comment): Claim
     {
-        return DB::transaction(function () use ($claim, $hod, $comment) {
+        return DB::transaction(function () use ($claim, $approver, $stage, $comment) {
             $freshClaim = Claim::query()->where('id', $claim->id)->lockForUpdate()->firstOrFail();
 
-            Gate::forUser($hod)->authorize('review', $freshClaim);
+            Gate::forUser($approver)->authorize('review', $freshClaim);
 
-            $pending = $this->pendingHodApproval($freshClaim);
+            $pending = $this->pendingApproval($freshClaim, $stage);
 
             $pending->update([
                 'decision' => ApprovalDecision::Rejected,
-                'approver_id' => $hod->id,
+                'approver_id' => $approver->id,
                 'decided_at' => now(),
                 'comment' => $comment,
             ]);
@@ -91,13 +104,34 @@ class ClaimDecisionService
     }
 
     /**
-     * Dean resolution, three tiers: an actual Dean user account mapped to
-     * the school (the "school_dean" relationship — role=dean with
-     * school_code set, the same shape a HOD's own department_code takes),
-     * then the school's general contact email, then nothing — logged for
-     * admin attention rather than blocking the HOD's approval.
+     * Best-effort, post-commit notification for an approval — who hears
+     * about it depends entirely on which stage just approved.
      */
-    public function notifyDean(Claim $claim): void
+    public function notifyOnApproval(Claim $claim, ApprovalStage $stage): void
+    {
+        match ($stage) {
+            ApprovalStage::Hod => $this->notifyDean($claim),
+            ApprovalStage::Dean => $this->notifyFinance($claim),
+            ApprovalStage::Finance => $this->notifyLecturerPaid($claim),
+        };
+    }
+
+    /**
+     * Best-effort, post-commit notification for a rejection: the lecturer
+     * always, plus every earlier-stage approver whose judgement this
+     * rejection overrides — they'll see the claim again on resubmission
+     * and deserve to know what happened to it in the meantime.
+     */
+    public function notifyOnRejection(Claim $claim, ClaimApproval $rejection): void
+    {
+        $this->notifyLecturerRejected($claim, $rejection);
+
+        foreach ($this->priorApprovalStages($rejection->stage) as $priorStage) {
+            $this->notifyPriorApprover($claim, $priorStage, $rejection);
+        }
+    }
+
+    protected function notifyDean(Claim $claim): void
     {
         $email = $this->resolveDeanEmail($claim);
 
@@ -105,32 +139,90 @@ class ClaimDecisionService
             return;
         }
 
-        try {
-            Mail::to($email)->send(new ClaimApprovedByHodMail($claim));
-        } catch (Throwable $e) {
-            Log::error('Failed to send Dean notification email for an approved claim.', [
+        $this->send($email, new ClaimApprovedByHodMail($claim), 'Dean notification for a HOD-approved claim');
+    }
+
+    protected function notifyFinance(Claim $claim): void
+    {
+        $emails = User::where('role', UserRole::Finance)->pluck('email');
+
+        if ($emails->isEmpty()) {
+            Log::warning("Claim #{$claim->id} approved by Dean but no Finance user accounts exist to notify. Needs admin attention.", [
                 'claim_id' => $claim->id,
-                'dean_email' => $email,
-                'message' => $e->getMessage(),
             ]);
+
+            return;
+        }
+
+        foreach ($emails as $email) {
+            $this->send($email, new ClaimApprovedByDeanMail($claim), 'Finance notification for a Dean-approved claim');
         }
     }
 
-    public function notifyLecturer(Claim $claim): void
+    protected function notifyLecturerPaid(Claim $claim): void
     {
         $claim->loadMissing('lecturer');
+        $this->send($claim->lecturer->email, new ClaimPaidMail($claim), 'payment notification');
+    }
 
-        try {
-            Mail::to($claim->lecturer->email)->send(new ClaimRejectedMail($claim));
-        } catch (Throwable $e) {
-            Log::error('Failed to send lecturer notification email for a rejected claim.', [
+    protected function notifyLecturerRejected(Claim $claim, ClaimApproval $rejection): void
+    {
+        $claim->loadMissing('lecturer');
+        $this->send($claim->lecturer->email, new ClaimRejectedMail($claim, $rejection), 'lecturer notification for a rejected claim');
+    }
+
+    protected function notifyPriorApprover(Claim $claim, ApprovalStage $stage, ClaimApproval $rejection): void
+    {
+        $approval = $claim->approvals()
+            ->where('stage', $stage)
+            ->where('decision', ApprovalDecision::Approved)
+            ->orderByDesc('decided_at')
+            ->with('approver')
+            ->first();
+
+        if (! $approval || ! $approval->approver) {
+            Log::warning("Could not notify the {$stage->value} approver of a downstream rejection — no prior approval found.", [
                 'claim_id' => $claim->id,
-                'lecturer_email' => $claim->lecturer->email,
+                'stage' => $stage->value,
+            ]);
+
+            return;
+        }
+
+        $this->send($approval->approver->email, new ClaimApprovalOverriddenMail($claim, $rejection), "{$stage->value} override notification");
+    }
+
+    /**
+     * @return array<int, ApprovalStage>
+     */
+    protected function priorApprovalStages(ApprovalStage $rejectedAtStage): array
+    {
+        return match ($rejectedAtStage) {
+            ApprovalStage::Hod => [],
+            ApprovalStage::Dean => [ApprovalStage::Hod],
+            ApprovalStage::Finance => [ApprovalStage::Hod, ApprovalStage::Dean],
+        };
+    }
+
+    protected function send(string $email, Mailable $mailable, string $description): void
+    {
+        try {
+            Mail::to($email)->send($mailable);
+        } catch (Throwable $e) {
+            Log::error("Failed to send {$description}.", [
+                'email' => $email,
                 'message' => $e->getMessage(),
             ]);
         }
     }
 
+    /**
+     * Dean resolution, three tiers: an actual Dean user account mapped to
+     * the school (the "school_dean" relationship — role=dean with
+     * school_code set, the same shape a HOD's own department_code takes),
+     * then the school's general contact email, then nothing — logged for
+     * admin attention rather than blocking the HOD's approval.
+     */
     protected function resolveDeanEmail(Claim $claim): ?string
     {
         $claim->loadMissing('lecturer');
@@ -178,23 +270,23 @@ class ClaimDecisionService
     /**
      * @throws ClaimDecisionNotAllowedException
      */
-    protected function pendingHodApproval(Claim $claim): ClaimApproval
+    protected function pendingApproval(Claim $claim, ApprovalStage $stage): ClaimApproval
     {
-        if ($claim->status !== ClaimStatus::Submitted) {
+        if ($claim->status !== $stage->requiredCurrentStatus()) {
             throw new ClaimDecisionNotAllowedException(
-                "Claim #{$claim->id} is not awaiting a HOD decision (status: {$claim->status->value})."
+                "Claim #{$claim->id} is not awaiting a {$stage->value} decision (status: {$claim->status->value})."
             );
         }
 
         $pending = $claim->approvals()
-            ->where('stage', ApprovalStage::Hod)
+            ->where('stage', $stage)
             ->whereNull('decision')
             ->lockForUpdate()
             ->first();
 
         if (! $pending) {
             throw new ClaimDecisionNotAllowedException(
-                "Claim #{$claim->id} has no pending HOD approval row to decide."
+                "Claim #{$claim->id} has no pending {$stage->value} approval row to decide."
             );
         }
 

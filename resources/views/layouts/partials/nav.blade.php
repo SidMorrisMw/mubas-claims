@@ -22,7 +22,10 @@
     </a>
 @elseif ($user->isDean())
     <a href="{{ route('dean.approvals') }}" class="{{ request()->routeIs('dean.approvals') ? $activeClass : $idleClass }}">
-        <span class="material-symbols-outlined text-lg">fact_check</span> Approvals
+        <span class="material-symbols-outlined text-lg">fact_check</span> Claims to review
+    </a>
+    <a href="{{ route('dean.approvals.history') }}" class="{{ request()->routeIs('dean.approvals.history') ? $activeClass : $idleClass }}">
+        <span class="material-symbols-outlined text-lg">history</span> History
     </a>
 @elseif ($user->isFinance())
     <a href="{{ route('finance.claims') }}" class="{{ request()->routeIs('finance.claims') ? $activeClass : $idleClass }}">

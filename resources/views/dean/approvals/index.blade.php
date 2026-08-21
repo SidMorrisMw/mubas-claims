@@ -1,0 +1,82 @@
+@php
+    $hoursFmt = fn ($h) => rtrim(rtrim(number_format((float) $h, 1), '0'), '.') ?: '0';
+@endphp
+
+<x-app-layout title="Claims to review">
+
+    <div class="bg-white rounded-xl p-5 sm:p-6 border border-gray-100">
+        <p class="text-xs text-gray-500">Dean &middot; {{ auth()->user()->school_code ?? '—' }}</p>
+        <h1 class="text-xl font-bold text-gray-900 mt-0.5">Claims to review</h1>
+        <p class="text-sm text-gray-500 mt-1">Check the HOD's approval and the hours on each Form R.2704 before sending it to Finance.</p>
+    </div>
+
+    <div class="flex gap-2">
+        <a href="{{ route('dean.approvals') }}" class="min-h-11 inline-flex items-center bg-[#1c1669] text-white text-sm font-medium px-4 rounded-md transition">Claims to review</a>
+        <a href="{{ route('dean.approvals.history') }}" class="min-h-11 inline-flex items-center bg-white border border-gray-200 hover:bg-gray-50 text-gray-700 text-sm font-medium px-4 rounded-md transition">History</a>
+    </div>
+
+    <section class="bg-white rounded-xl border border-gray-100 overflow-hidden">
+        <div class="px-5 sm:px-6 py-4 border-b border-gray-100 flex items-center justify-between gap-3">
+            <h2 class="text-sm font-semibold text-gray-900">Waiting for your decision</h2>
+            <span class="text-xs text-gray-500 shrink-0">{{ $claims->count() }} claim{{ $claims->count() === 1 ? '' : 's' }}</span>
+        </div>
+
+        @if ($claims->isEmpty())
+            <div class="p-6 sm:p-8 flex flex-col items-center text-center gap-3">
+                <span class="material-symbols-outlined text-4xl text-[#1c1669]">task_alt</span>
+                <p class="text-sm text-gray-600 max-w-sm">Nothing is waiting on you right now. Claims will appear here once a Head of Department in your school approves one.</p>
+            </div>
+        @else
+            {{-- Below sm: stacked cards --}}
+            <div class="sm:hidden divide-y divide-gray-100">
+                @foreach ($claims as $claim)
+                    <a href="{{ route('dean.approvals.show', $claim) }}" class="block p-4 space-y-1.5 hover:bg-gray-50/70 transition min-h-11">
+                        <div class="flex items-start justify-between gap-3">
+                            <p class="text-sm font-semibold text-gray-900">{{ $claim->reference }}</p>
+                            <p class="text-sm font-semibold text-[#1c1669] shrink-0">MWK {{ number_format((float) $claim->total_amount, 2) }}</p>
+                        </div>
+                        <p class="text-sm text-gray-700">{{ $claim->lecturer->name }}</p>
+                        <p class="text-xs text-gray-500">{{ $claim->qualification_snapshot?->label() }} &middot; {{ $claim->period_label ?? $claim->period_start->format('d M Y') }}</p>
+                        <p class="text-xs text-gray-500">{{ $hoursFmt($claim->total_hours) }} hrs &middot; submitted {{ $claim->submitted_at->diffForHumans() }}</p>
+                    </a>
+                @endforeach
+            </div>
+
+            {{-- sm and up: table --}}
+            <div class="hidden sm:block overflow-x-auto">
+                <table class="w-full text-left text-sm">
+                    <thead class="bg-[#f7f9fd] text-gray-500 text-xs border-b border-gray-100">
+                        <tr>
+                            <th class="px-5 sm:px-6 py-3 font-medium">Claim</th>
+                            <th class="px-4 py-3 font-medium">Lecturer</th>
+                            <th class="px-4 py-3 font-medium">Period</th>
+                            <th class="px-4 py-3 font-medium text-right">Hours</th>
+                            <th class="px-4 py-3 font-medium text-right">Amount</th>
+                            <th class="px-4 py-3 font-medium">Submitted</th>
+                            <th class="px-5 sm:px-6 py-3 font-medium text-right">&nbsp;</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-gray-100">
+                        @foreach ($claims as $claim)
+                            <tr class="hover:bg-gray-50/70 transition">
+                                <td class="px-5 sm:px-6 py-3.5 font-semibold text-gray-900 whitespace-nowrap">{{ $claim->reference }}</td>
+                                <td class="px-4 py-3.5">
+                                    <p class="font-medium text-gray-900 whitespace-nowrap">{{ $claim->lecturer->name }}</p>
+                                    <p class="text-xs text-gray-500 whitespace-nowrap">{{ $claim->qualification_snapshot?->label() }}</p>
+                                </td>
+                                <td class="px-4 py-3.5 text-gray-600 whitespace-nowrap">{{ $claim->period_label ?? $claim->period_start->format('d M Y') }}</td>
+                                <td class="px-4 py-3.5 text-right text-gray-900 whitespace-nowrap">{{ $hoursFmt($claim->total_hours) }}</td>
+                                <td class="px-4 py-3.5 text-right font-semibold text-gray-900 whitespace-nowrap">MWK {{ number_format((float) $claim->total_amount, 2) }}</td>
+                                <td class="px-4 py-3.5 text-gray-500 whitespace-nowrap">{{ $claim->submitted_at->diffForHumans() }}</td>
+                                <td class="px-5 sm:px-6 py-3.5 text-right whitespace-nowrap">
+                                    <a href="{{ route('dean.approvals.show', $claim) }}" class="min-h-11 inline-flex items-center bg-[#1c1669] hover:bg-[#15114f] text-white text-xs font-semibold px-3 rounded-md transition">Review</a>
+                                </td>
+                            </tr>
+                        @endforeach
+                    </tbody>
+                </table>
+            </div>
+        @endif
+    </section>
+
+</x-app-layout>

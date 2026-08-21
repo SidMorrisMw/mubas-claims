@@ -1,0 +1,123 @@
+<?php
+
+namespace App\Http\Controllers\Approvals;
+
+use App\Enums\ApprovalDecision;
+use App\Enums\ApprovalStage;
+use App\Enums\UserRole;
+use App\Http\Controllers\Controller;
+use App\Models\Claim;
+use App\Models\ClaimApproval;
+use App\Models\User;
+use App\Services\ClaimReviewBuilder;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Gate;
+use Illuminate\View\View;
+
+/**
+ * The read-only pages (queue, detail, decision history) shared by every
+ * reviewing role — HOD, Dean, Finance. Which stage a request is "acting
+ * as" is inferred from the authenticated user's role
+ * (ApprovalStage::forRole()), so this is one controller, not three
+ * near-identical ones. Each role keeps its own view files
+ * (resources/views/{role}/approvals/*) since their content genuinely
+ * differs — this only shares the logic that's actually identical.
+ */
+class ApprovalsController extends Controller
+{
+    public function __construct(protected ClaimReviewBuilder $reviewBuilder) {}
+
+    public function index(Request $request): View
+    {
+        $user = $request->user();
+        $stage = ApprovalStage::forRole($user->role) ?? abort(403);
+
+        $claims = match ($stage) {
+            ApprovalStage::Hod => Claim::awaitingHodDecision($user),
+            ApprovalStage::Dean => Claim::awaitingDeanDecision($user),
+            // Finance's own visibility rule (all schools, unrestricted)
+            // lands with G2's Finance part.
+            ApprovalStage::Finance => abort(501),
+        };
+
+        $claims = $claims->with('lecturer')->orderBy('submitted_at')->get();
+
+        return view($this->viewPrefix($user).'.index', ['claims' => $claims]);
+    }
+
+    public function show(Request $request, Claim $claim): View
+    {
+        Gate::authorize('review', $claim);
+
+        $user = $request->user();
+        $stage = ApprovalStage::forRole($user->role);
+
+        $canDecide = $stage !== null && $claim->status === $stage->requiredCurrentStatus();
+
+        $previewApproval = null;
+
+        if ($canDecide) {
+            // Never persisted — purely so the confirmation dialog can
+            // render the same signature-block component the real, saved
+            // decision will produce.
+            $previewApproval = new ClaimApproval([
+                'stage' => $stage,
+                'decision' => ApprovalDecision::Approved,
+            ]);
+            $previewApproval->decided_at = now();
+            $previewApproval->setRelation('approver', $user);
+            $previewApproval->setRelation('claim', $claim);
+        }
+
+        $myDecidedApproval = $stage
+            ? $claim->approvals->where('stage', $stage)->whereNotNull('decision')->sortByDesc('decided_at')->first()
+            : null;
+
+        return view($this->viewPrefix($user).'.show', [
+            'data' => $this->reviewBuilder->build($claim),
+            'stage' => $stage,
+            'canDecide' => $canDecide,
+            'previewApproval' => $previewApproval,
+            'myDecidedApproval' => $myDecidedApproval,
+        ]);
+    }
+
+    /**
+     * "Claims I have processed" — decision history for whichever stage
+     * this role acts at. Scoped at query level via decidedByAt(): each
+     * role only ever sees decisions they personally made.
+     */
+    public function history(Request $request): View
+    {
+        $user = $request->user();
+        $stage = ApprovalStage::forRole($user->role) ?? abort(403);
+
+        $claims = Claim::decidedByAt($stage, $user)
+            ->with([
+                'lecturer',
+                'approvals' => fn ($query) => $query
+                    ->where('stage', $stage)
+                    ->where('approver_id', $user->id)
+                    ->whereNotNull('decision')
+                    ->orderByDesc('decided_at'),
+            ])
+            ->get()
+            // Ordered by when THIS decision was made, not the claim's
+            // updated_at — which keeps moving as the claim progresses
+            // through later stages.
+            ->sortByDesc(fn (Claim $claim) => $claim->approvals->first()?->decided_at)
+            ->values();
+
+        return view($this->viewPrefix($user).'.history', ['claims' => $claims]);
+    }
+
+    protected function viewPrefix(User $user): string
+    {
+        return match ($user->role) {
+            UserRole::Hod => 'hod.approvals',
+            UserRole::Dean => 'dean.approvals',
+            UserRole::Finance => 'finance.approvals',
+            default => abort(403),
+        };
+    }
+}

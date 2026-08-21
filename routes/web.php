@@ -2,9 +2,9 @@
 
 use App\Http\Controllers\Admin\RatesController as AdminRatesController;
 use App\Http\Controllers\Admin\SemestersController as AdminSemestersController;
+use App\Http\Controllers\Approvals\ApprovalsController;
+use App\Http\Controllers\Approvals\ClaimDecisionController;
 use App\Http\Controllers\BankDetailsController;
-use App\Http\Controllers\Hod\ApprovalsController as HodApprovalsController;
-use App\Http\Controllers\Hod\ClaimDecisionController;
 use App\Http\Controllers\Lecturer\ClaimBuilderController;
 use App\Http\Controllers\Lecturer\ClaimController;
 use App\Http\Controllers\Lecturer\ClaimDraftController;
@@ -47,23 +47,31 @@ Route::middleware(['auth', 'role:lecturer'])->prefix('lecturer')->name('lecturer
     Route::get('/claims/{claim}', [ClaimController::class, 'show'])->name('claims.show');
 });
 
+// HOD, Dean and Finance all share the same Approvals/ClaimDecision
+// controllers — which stage a request acts at is inferred from the
+// authenticated user's role, not from separate per-role controllers.
 Route::middleware(['auth', 'role:hod'])->prefix('hod')->name('hod.')->group(function () {
-    Route::get('/approvals', [HodApprovalsController::class, 'index'])->name('approvals');
-    Route::get('/approvals/history', [HodApprovalsController::class, 'history'])->name('approvals.history');
+    Route::get('/approvals', [ApprovalsController::class, 'index'])->name('approvals');
+    Route::get('/approvals/history', [ApprovalsController::class, 'history'])->name('approvals.history');
 
     Route::post('/approvals/{claim}/approve', [ClaimDecisionController::class, 'approve'])->name('approvals.approve');
     Route::post('/approvals/{claim}/reject', [ClaimDecisionController::class, 'reject'])->name('approvals.reject');
 
     // Single-segment — must stay after /approvals/history above, or that
     // literal second segment would be swallowed by {claim} instead.
-    Route::get('/approvals/{claim}', [HodApprovalsController::class, 'show'])->name('approvals.show');
+    Route::get('/approvals/{claim}', [ApprovalsController::class, 'show'])->name('approvals.show');
 });
 
 Route::middleware(['auth', 'role:dean'])->prefix('dean')->name('dean.')->group(function () {
-    Route::view('/approvals', 'placeholder', [
-        'title' => 'Approvals',
-        'description' => 'Reviewing claims forwarded by Heads of Department is coming soon.',
-    ])->name('approvals');
+    Route::get('/approvals', [ApprovalsController::class, 'index'])->name('approvals');
+    Route::get('/approvals/history', [ApprovalsController::class, 'history'])->name('approvals.history');
+
+    Route::post('/approvals/{claim}/approve', [ClaimDecisionController::class, 'approve'])->name('approvals.approve');
+    Route::post('/approvals/{claim}/reject', [ClaimDecisionController::class, 'reject'])->name('approvals.reject');
+
+    // Single-segment — must stay after /approvals/history above, or that
+    // literal second segment would be swallowed by {claim} instead.
+    Route::get('/approvals/{claim}', [ApprovalsController::class, 'show'])->name('approvals.show');
 });
 
 Route::middleware(['auth', 'role:finance'])->prefix('finance')->name('finance.')->group(function () {

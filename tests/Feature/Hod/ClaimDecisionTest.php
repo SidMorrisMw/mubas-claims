@@ -257,7 +257,7 @@ class ClaimDecisionTest extends TestCase
 
         $this->expectException(AuthorizationException::class);
 
-        $service->approve($claim, $hodElsewhere, null);
+        $service->approve($claim, $hodElsewhere, ApprovalStage::Hod, null);
     }
 
     public function test_a_failure_mid_transaction_leaves_the_claim_untouched(): void
@@ -275,7 +275,7 @@ class ClaimDecisionTest extends TestCase
         $thrown = null;
 
         try {
-            $service->approve($claim, $hod, 'Looks good');
+            $service->approve($claim, $hod, ApprovalStage::Hod, 'Looks good');
         } catch (Throwable $e) {
             $thrown = $e;
         }

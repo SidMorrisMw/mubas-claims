@@ -7,11 +7,14 @@ use App\Models\User;
 use Illuminate\Support\Collection;
 
 /**
- * Everything the HOD detail view needs to verify a submitted claim.
- * Deliberately carries no bank fields at all — the HOD verifies teaching,
- * not payment routing, so there is no field here to accidentally render.
+ * Everything a reviewer (HOD, Dean, or Finance) needs to verify a claim.
+ * Deliberately carries no bank fields — no reviewer verifies payment
+ * routing through this shared model, so there's no field here to
+ * accidentally render on the wrong role's page. Finance's detail view,
+ * the one place bank details legitimately belong, reads them straight off
+ * $claim->*_snapshot instead — see ClaimReviewData::$claim.
  */
-final readonly class HodClaimReviewData
+final readonly class ClaimReviewData
 {
     public function __construct(
         public Claim $claim,
@@ -28,5 +31,6 @@ final readonly class HodClaimReviewData
         public float $scheduledHours,
         public float $teachingHours,
         public float $dutyHours,
+        public Collection $decidedApprovals,
     ) {}
 }
