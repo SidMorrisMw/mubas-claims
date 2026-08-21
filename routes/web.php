@@ -92,6 +92,8 @@ Route::middleware('auth')->group(function () {
     Route::delete('/profile', [ProfileController::class, 'destroy'])->name('profile.destroy');
     Route::patch('/profile/bank-details', [BankDetailsController::class, 'update'])->name('profile.bankDetails.update');
     Route::patch('/profile/signature', [SignatureController::class, 'update'])->name('profile.signature.update');
+
+    Route::get('/signatures/{user}', [SignatureController::class, 'show'])->name('signatures.show');
 });
 
 require __DIR__.'/auth.php';

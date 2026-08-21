@@ -4,6 +4,14 @@
     $approver = $approval->approver;
     $decisionVerb = $approval->decision?->value === 'rejected' ? 'Rejected' : 'Approved';
 
+    // The DB field being set isn't enough on its own — a missing or
+    // deleted file must fall back to the text-only block, not a broken
+    // <img>. Gate::check(), not authorize(): a viewer with no permission
+    // (or the file simply missing) both just mean "don't show the image."
+    $signatureVisible = $approver?->signature_path
+        && \Illuminate\Support\Facades\Storage::disk('local')->exists($approver->signature_path)
+        && \Illuminate\Support\Facades\Gate::check('viewSignature', $approver);
+
     $roleContext = null;
     if ($approver) {
         $roleContext = $approver->role->label();
@@ -19,9 +27,9 @@
 @endphp
 
 <div {{ $attributes->merge(['class' => 'border border-gray-100 rounded-lg p-4 bg-[#f7f9fd]']) }}>
-    @if ($approver?->signature_path)
+    @if ($signatureVisible)
         <img
-            src="{{ \Illuminate\Support\Facades\Storage::disk('local')->url($approver->signature_path) }}"
+            src="{{ route('signatures.show', $approver) }}"
             alt="{{ $approver->name }}'s signature"
             class="h-14 max-w-[12rem] object-contain object-left mb-2"
         >

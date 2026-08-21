@@ -13,7 +13,7 @@
         @if ($user->signature_path)
             <div>
                 <p class="text-sm text-gray-700 mb-2">{{ __('Current signature') }}</p>
-                <img src="{{ \Illuminate\Support\Facades\Storage::disk('local')->url($user->signature_path) }}" alt="Your signature" class="h-16 max-w-xs object-contain border border-gray-100 rounded-md bg-[#f7f9fd] p-2">
+                <img src="{{ route('signatures.show', $user) }}" alt="Your signature" class="h-16 max-w-xs object-contain border border-gray-100 rounded-md bg-[#f7f9fd] p-2">
             </div>
         @else
             <p class="text-sm text-amber-700 bg-amber-50 border border-amber-100 rounded-md px-3.5 py-2.5">
