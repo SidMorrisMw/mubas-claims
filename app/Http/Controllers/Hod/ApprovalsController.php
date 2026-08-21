@@ -67,6 +67,8 @@ class ApprovalsController extends Controller
     /**
      * "Claims I have processed" — this HOD's own decision history, not
      * their own submissions (a HOD never has claims of their own).
+     * Scoped at query level via decidedByHod(): a HOD only ever sees
+     * decisions they personally made.
      */
     public function history(Request $request): View
     {
@@ -81,8 +83,12 @@ class ApprovalsController extends Controller
                     ->whereNotNull('decision')
                     ->orderByDesc('decided_at'),
             ])
-            ->orderByDesc('updated_at')
-            ->get();
+            ->get()
+            // Ordered by when THIS decision was made, not the claim's
+            // updated_at — a claim's updated_at keeps moving as it
+            // progresses through later stages, which isn't the same thing.
+            ->sortByDesc(fn (Claim $claim) => $claim->approvals->first()?->decided_at)
+            ->values();
 
         return view('hod.approvals.history', ['claims' => $claims]);
     }
