@@ -2,7 +2,6 @@
 
 namespace App\Services;
 
-use App\Enums\ClaimStatus;
 use App\Enums\SessionSource;
 use App\Exceptions\NoApplicableRateException;
 use App\Models\Claim;
@@ -69,7 +68,12 @@ class ClaimSummaryBuilder
         $dutyHours = (float) $duties->sum('hours');
         $totalHours = $teachingHours + $dutyHours;
 
-        if ($claim->status === ClaimStatus::Draft) {
+        if ($claim->isEditable()) {
+            // Draft or rejected-and-being-revised: rate and bank details
+            // are shown live, since resubmission re-snapshots both fresh —
+            // the figures a lecturer reviews here must be the figures that
+            // are about to be committed, not what a past (possibly
+            // rejected) submission happened to freeze.
             [$rateError, $ratePerHour, $qualificationLabel] = $this->resolveLiveRate($claim, $lecturer);
             $totalAmount = $ratePerHour ? round($totalHours * (float) $ratePerHour, 2) : null;
 

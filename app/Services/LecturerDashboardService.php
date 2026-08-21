@@ -2,6 +2,8 @@
 
 namespace App\Services;
 
+use App\Enums\ApprovalDecision;
+use App\Enums\ApprovalStage;
 use App\Enums\Qualification;
 use App\Exceptions\TimetableRefreshFailedException;
 use App\Models\Department;
@@ -40,7 +42,7 @@ class LecturerDashboardService
             return $this->emptyData($user, noLocalRecord: true);
         }
 
-        $claims = $user->claims()->orderByDesc('updated_at')->get();
+        $claims = $this->claimsWithRejectionInfo($user);
 
         $refreshFailed = false;
 
@@ -87,7 +89,7 @@ class LecturerDashboardService
             sessions: collect(),
             sessionsByDay: collect(),
             weeklyHours: 0.0,
-            claims: $user->claims()->orderByDesc('updated_at')->get(),
+            claims: $this->claimsWithRejectionInfo($user),
             departmentName: null,
             schoolName: null,
             qualificationLabel: $this->qualificationLabel($user->qualification),
@@ -95,6 +97,24 @@ class LecturerDashboardService
             modulesAssigned: collect(),
             lastFetchedAt: null,
         );
+    }
+
+    /**
+     * The lecturer's claims, each carrying its most recent rejection (if
+     * any) eager-loaded — so the dashboard can show why a claim was
+     * returned without an N+1 query per row.
+     */
+    protected function claimsWithRejectionInfo(User $user): Collection
+    {
+        return $user->claims()
+            ->with(['approvals' => fn ($query) => $query
+                ->where('stage', ApprovalStage::Hod)
+                ->where('decision', ApprovalDecision::Rejected)
+                ->orderByDesc('decided_at')
+                ->with('approver'),
+            ])
+            ->orderByDesc('updated_at')
+            ->get();
     }
 
     /**

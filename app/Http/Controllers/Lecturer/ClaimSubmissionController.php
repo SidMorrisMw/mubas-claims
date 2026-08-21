@@ -24,11 +24,10 @@ class ClaimSubmissionController extends Controller
             $submitted = $this->submission->submit($claim, $request->user());
         } catch (BankDetailsMissingException|NoApplicableRateException $e) {
             return redirect()->route('lecturer.claims.summary', $claim)->with('submission_error', $e->getMessage());
-        } catch (ClaimOverlapException) {
-            return redirect()->route('lecturer.claims.summary', $claim)->with(
-                'submission_error',
-                'This period now overlaps another claim of yours that was submitted while you were reviewing this one.'
-            );
+        } catch (ClaimOverlapException $e) {
+            return redirect()->route('lecturer.claims.summary', $claim)
+                ->with('submission_error', $e->getMessage())
+                ->with('conflicting_claim_id', $e->conflictingClaimId);
         } catch (ClaimNotEditableException) {
             return redirect()->route('lecturer.dashboard')->with(
                 'timetable_notice',
