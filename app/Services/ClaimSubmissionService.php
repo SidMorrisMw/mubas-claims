@@ -57,13 +57,22 @@ class ClaimSubmissionService
             // claim can't both pass the draft check and both commit.
             $freshClaim = Claim::query()->where('id', $claim->id)->lockForUpdate()->firstOrFail();
 
-            if ($freshClaim->status !== ClaimStatus::Draft) {
-                throw new ClaimNotEditableException("Claim #{$freshClaim->id} is no longer a draft.");
+            if (! $freshClaim->isEditable()) {
+                throw new ClaimNotEditableException("Claim #{$freshClaim->id} is not a draft or a rejected claim awaiting revision.");
             }
 
-            if ($this->overlapGuard->overlaps($lecturer, $freshClaim->period_start, $freshClaim->period_end, excluding: $freshClaim)) {
+            // Re-checked here, not only when the claim was first started —
+            // a rejected claim is excluded from this guard while it sits
+            // rejected, so another claim can legitimately come to cover the
+            // same period in the meantime. Revising and resubmitting the
+            // rejected one must not silently create two active claims for
+            // the same work.
+            $conflicting = $this->overlapGuard->findOverlapping($lecturer, $freshClaim->period_start, $freshClaim->period_end, excluding: $freshClaim);
+
+            if ($conflicting) {
                 throw new ClaimOverlapException(
-                    "Claim #{$freshClaim->id} now overlaps another claim submitted since it was started."
+                    "Claim #{$freshClaim->id} now overlaps claim {$conflicting->reference} ({$conflicting->status->value}), which already covers this period.",
+                    conflictingClaimId: $conflicting->id,
                 );
             }
 
@@ -89,7 +98,13 @@ class ClaimSubmissionService
                 'submitted_at' => now(),
             ]);
 
-            $this->saveWithUniqueReference($freshClaim);
+            // Same claim, same conversation: a resubmission keeps the
+            // reference it already has rather than being issued a new one.
+            if ($freshClaim->reference) {
+                $freshClaim->save();
+            } else {
+                $this->saveWithUniqueReference($freshClaim);
+            }
 
             ClaimApproval::create([
                 'claim_id' => $freshClaim->id,

@@ -25,16 +25,20 @@ class ClaimDraftService
 
     /**
      * A lecturer can hold only one draft per period. Returns the existing
-     * draft for this exact period if one exists — resuming it rather than
-     * creating a second one. Otherwise creates a new draft, after checking
-     * it wouldn't overlap another non-rejected claim (a draft counts:
+     * draft OR rejected claim for this exact period if one exists —
+     * resuming it rather than creating a second one. A rejected claim is
+     * included deliberately: revising and resubmitting it must reopen the
+     * same claim (same id, same reference), not spawn an unrelated draft
+     * alongside it. Otherwise creates a new draft, after checking it
+     * wouldn't overlap another non-rejected claim (a draft counts:
      * ClaimOverlapGuard excludes only Rejected claims).
      *
      * @throws ClaimOverlapException
      */
     public function startOrResume(User $lecturer, string $periodType, CarbonInterface $periodStart, CarbonInterface $periodEnd, string $periodLabel): Claim
     {
-        $existing = Claim::draft()
+        $existing = Claim::query()
+            ->whereIn('status', [ClaimStatus::Draft, ClaimStatus::Rejected])
             ->where('lecturer_id', $lecturer->id)
             ->where('period_type', $periodType)
             ->whereDate('period_start', $periodStart)

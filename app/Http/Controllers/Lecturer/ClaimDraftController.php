@@ -29,7 +29,7 @@ class ClaimDraftController extends Controller
 
     public function autosave(Request $request, Claim $claim): JsonResponse
     {
-        $this->authorizeDraft($request, $claim);
+        $this->authorizeEditable($request, $claim);
 
         $validated = $request->validate([
             'sessions' => ['array'],
@@ -72,7 +72,7 @@ class ClaimDraftController extends Controller
      */
     public function refreshSessions(Request $request, Claim $claim): RedirectResponse
     {
-        $this->authorizeDraft($request, $claim);
+        $this->authorizeEditable($request, $claim);
 
         $user = $request->user();
         $sessions = $this->expander->expand($user->timetable_username, $claim->period_start, $claim->period_end);
@@ -90,7 +90,7 @@ class ClaimDraftController extends Controller
      */
     public function destroySession(Request $request, Claim $claim, ClaimSession $session): JsonResponse
     {
-        $this->authorizeDraft($request, $claim);
+        $this->authorizeEditable($request, $claim);
         abort_unless($session->claim_id === $claim->id, 404);
         abort_unless($session->stale, 403);
 
@@ -100,18 +100,30 @@ class ClaimDraftController extends Controller
         return response()->json(['deleted' => true]);
     }
 
+    /**
+     * Deletion stays draft-only, deliberately narrower than
+     * authorizeEditable() — a rejected claim's history (its approval
+     * record, its reference) must stay in place, not be deletable this way.
+     */
     public function destroy(Request $request, Claim $claim): RedirectResponse
     {
-        $this->authorizeDraft($request, $claim);
+        abort_unless($claim->lecturer_id === $request->user()->id, 403);
+        abort_unless($claim->status === ClaimStatus::Draft, 403);
 
         $claim->delete();
 
         return redirect()->route('lecturer.dashboard')->with('timetable_success', 'Draft claim deleted.');
     }
 
-    protected function authorizeDraft(Request $request, Claim $claim): void
+    /**
+     * Autosave, refresh-sessions and dropping a stale session are all
+     * legitimate on a rejected claim being revised, not just a draft —
+     * Claim::isEditable() is the single source of truth for which
+     * statuses that covers.
+     */
+    protected function authorizeEditable(Request $request, Claim $claim): void
     {
         abort_unless($claim->lecturer_id === $request->user()->id, 403);
-        abort_unless($claim->status === ClaimStatus::Draft, 403);
+        abort_unless($claim->isEditable(), 403);
     }
 }

@@ -15,8 +15,22 @@
     </div>
 
     @if ($submissionError)
-        <div class="bg-red-50 border border-red-100 text-red-800 text-sm rounded-xl px-4 py-3">
-            {{ $submissionError }}
+        <div class="bg-red-50 border border-red-100 text-red-800 text-sm rounded-xl px-4 py-3 space-y-2">
+            <p>{{ $submissionError }}</p>
+            @if ($conflictingClaim)
+                <div class="flex flex-wrap items-center gap-x-4 gap-y-2 pt-1">
+                    <a href="{{ route('lecturer.claims.show', $conflictingClaim) }}" class="min-h-11 inline-flex items-center text-sm font-semibold text-red-800 underline">
+                        Open {{ $conflictingClaim->reference ?? ($conflictingClaim->period_label ?? 'that claim') }}
+                    </a>
+                    @if ($conflictingClaim->status->value === 'draft')
+                        <form method="POST" action="{{ route('lecturer.claims.destroy', $conflictingClaim) }}" onsubmit="return confirm('Delete your draft for {{ $conflictingClaim->period_label ?? 'this period' }}? All confirmed sessions, student counts, duties and evidence you\'ve entered will be permanently lost.');">
+                            @csrf
+                            @method('DELETE')
+                            <button type="submit" class="min-h-11 inline-flex items-center text-sm font-semibold text-red-800 underline cursor-pointer">Delete that draft instead</button>
+                        </form>
+                    @endif
+                </div>
+            @endif
         </div>
     @endif
 

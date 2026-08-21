@@ -1,0 +1,323 @@
+<?php
+
+namespace Tests\Feature\Lecturer;
+
+use App\Enums\ApprovalDecision;
+use App\Enums\ApprovalStage;
+use App\Enums\SessionSource;
+use App\Enums\UserRole;
+use App\Mail\ClaimSubmittedMail;
+use App\Models\Claim;
+use App\Models\ClaimApproval;
+use App\Models\Department;
+use App\Models\HourlyRate;
+use App\Models\TimetableLecturer;
+use App\Models\User;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Mail;
+use Tests\TestCase;
+
+class ClaimRevisionTest extends TestCase
+{
+    use RefreshDatabase;
+
+    protected function makeLecturer(array $overrides = []): User
+    {
+        $user = User::factory()->create(array_merge([
+            'role' => UserRole::Lecturer,
+            'department_code' => 'CS',
+            'qualification' => 'Bachelors',
+            'bank_name' => 'National Bank of Malawi',
+            'bank_branch' => 'Chichiri',
+            'account_number' => '1234567890',
+            'account_holder_name' => 'Enock Nkhoma',
+        ], $overrides));
+
+        if (! HourlyRate::where('qualification', 'Bachelors')->exists()) {
+            $admin = User::factory()->admin()->create();
+            HourlyRate::create([
+                'qualification' => 'Bachelors',
+                'rate_per_hour' => 8000,
+                'effective_from' => '2020-01-01',
+                'created_by' => $admin->id,
+            ]);
+        }
+
+        return $user;
+    }
+
+    /**
+     * A rejected claim with one confirmed teaching session and its
+     * historical (decided) HOD approval row already in place.
+     */
+    protected function makeRejectedClaim(User $lecturer, array $overrides = [], ?User $hod = null): Claim
+    {
+        $hod ??= User::factory()->create(['role' => UserRole::Hod, 'department_code' => 'CS']);
+
+        $claim = Claim::create(array_merge([
+            'lecturer_id' => $lecturer->id,
+            'period_type' => 'monthly',
+            'period_start' => '2026-08-01',
+            'period_end' => '2026-08-31',
+            'period_label' => 'August 2026',
+            'status' => 'rejected',
+            'qualification_snapshot' => 'Bachelors',
+            'rate_snapshot' => 5000,
+            'bank_name_snapshot' => 'Old Bank',
+            'bank_branch_snapshot' => 'Old Branch',
+            'account_number_snapshot' => '0000000000',
+            'account_holder_name_snapshot' => 'Old Name',
+            'total_hours' => 10,
+            'total_amount' => 50000,
+            'reference' => 'CLM-2026-08-0001',
+            'submitted_at' => now()->subDays(3),
+        ], $overrides));
+
+        $claim->sessions()->create([
+            'source' => SessionSource::Timetable,
+            'activity_type' => 'teaching',
+            'session_date' => '2026-08-03',
+            'module_code' => 'CS101',
+            'class_code' => 'BSE1',
+            'hours' => 10,
+            'confirmed' => true,
+        ]);
+
+        ClaimApproval::create([
+            'claim_id' => $claim->id,
+            'approver_id' => $hod->id,
+            'stage' => ApprovalStage::Hod,
+            'decision' => ApprovalDecision::Rejected,
+            'comment' => 'Please double-check the dates in week 2.',
+            'decided_at' => now()->subDays(2),
+        ]);
+
+        return $claim;
+    }
+
+    public function test_a_rejected_claim_is_editable_and_the_observer_permits_session_edits(): void
+    {
+        $lecturer = $this->makeLecturer();
+        $claim = $this->makeRejectedClaim($lecturer);
+
+        $this->assertTrue($claim->fresh()->isEditable());
+
+        $session = $claim->sessions()->first();
+        $session->update(['confirmed' => false, 'lecturer_note' => 'Correcting after rejection']);
+
+        $this->assertFalse($session->fresh()->confirmed);
+        $this->assertSame('Correcting after rejection', $session->fresh()->lecturer_note);
+    }
+
+    public function test_revisiting_the_builder_for_a_rejected_claims_period_resumes_it(): void
+    {
+        $lecturer = $this->makeLecturer(['timetable_username' => 'enkhoma']);
+        $claim = $this->makeRejectedClaim($lecturer);
+
+        $period = $claim->periodKey();
+
+        $this->actingAs($lecturer)->get(route('lecturer.claims.sessions', ['period' => $period]))->assertOk();
+
+        $this->assertSame(1, Claim::count());
+        $claim->refresh();
+        $this->assertSame('rejected', $claim->status->value);
+        $this->assertSame('CLM-2026-08-0001', $claim->reference);
+    }
+
+    public function test_autosave_is_allowed_on_a_rejected_claim(): void
+    {
+        $lecturer = $this->makeLecturer();
+        $claim = $this->makeRejectedClaim($lecturer);
+        $session = $claim->sessions()->first();
+
+        $response = $this->actingAs($lecturer)->postJson(route('lecturer.claims.autosave', $claim), [
+            'sessions' => [
+                ['id' => $session->id, 'confirmed' => true, 'note' => ''],
+            ],
+        ]);
+
+        $response->assertOk();
+    }
+
+    public function test_resubmitting_a_rejected_claim_keeps_its_original_reference(): void
+    {
+        $lecturer = $this->makeLecturer();
+        $claim = $this->makeRejectedClaim($lecturer);
+
+        $this->actingAs($lecturer)->post(route('lecturer.claims.submit', $claim))
+            ->assertRedirect(route('lecturer.dashboard'));
+
+        $claim->refresh();
+        $this->assertSame('submitted', $claim->status->value);
+        $this->assertSame('CLM-2026-08-0001', $claim->reference);
+    }
+
+    public function test_resubmission_re_snapshots_rate_and_bank_details(): void
+    {
+        $lecturer = $this->makeLecturer();
+        $claim = $this->makeRejectedClaim($lecturer);
+
+        // The claim's stale snapshot says "Old Bank" / rate 5000 — the
+        // lecturer's live details (set by makeLecturer) are different.
+        $this->actingAs($lecturer)->post(route('lecturer.claims.submit', $claim));
+
+        $claim->refresh();
+        $this->assertSame('National Bank of Malawi', $claim->bank_name_snapshot);
+        $this->assertSame('Chichiri', $claim->bank_branch_snapshot);
+        $this->assertSame('1234567890', $claim->account_number_snapshot);
+        $this->assertSame('Enock Nkhoma', $claim->account_holder_name_snapshot);
+        $this->assertSame('8000.00', $claim->rate_snapshot);
+    }
+
+    public function test_resubmission_creates_a_fresh_pending_hod_row_and_keeps_the_rejected_one_as_history(): void
+    {
+        $lecturer = $this->makeLecturer();
+        $claim = $this->makeRejectedClaim($lecturer);
+
+        $originalRejection = $claim->approvals()->where('stage', 'hod')->whereNotNull('decision')->first();
+
+        $this->actingAs($lecturer)->post(route('lecturer.claims.submit', $claim));
+
+        $hodApprovals = $claim->approvals()->where('stage', 'hod')->get();
+        $this->assertCount(2, $hodApprovals);
+
+        $stillRejected = $hodApprovals->firstWhere('id', $originalRejection->id);
+        $this->assertSame('rejected', $stillRejected->decision->value);
+        $this->assertSame('Please double-check the dates in week 2.', $stillRejected->comment);
+
+        $pending = $hodApprovals->firstWhere('decision', null);
+        $this->assertNotNull($pending);
+        $this->assertNull($pending->approver_id);
+        $this->assertNull($pending->decided_at);
+    }
+
+    public function test_resubmission_notifies_the_hod(): void
+    {
+        Mail::fake();
+        $lecturer = $this->makeLecturer();
+        Department::create(['id' => 1, 'code' => 'CS', 'name' => 'Computer Science', 'email' => 'hod-cs@mubas.ac.mw']);
+        $claim = $this->makeRejectedClaim($lecturer);
+
+        $this->actingAs($lecturer)->post(route('lecturer.claims.submit', $claim));
+
+        Mail::assertSent(ClaimSubmittedMail::class, fn ($mail) => $mail->hasTo('hod-cs@mubas.ac.mw'));
+    }
+
+    /**
+     * The exact scenario reported: a rejected claim and a separately
+     * submitted (now hod_approved) claim both cover August — legal while
+     * the first sat rejected, since rejected claims are excluded from the
+     * guard. Resubmitting the rejected one must be blocked now that doing
+     * so would leave two active claims covering the same period.
+     */
+    public function test_resubmitting_a_rejected_claim_is_blocked_when_another_active_claim_now_covers_the_period(): void
+    {
+        $lecturer = $this->makeLecturer();
+        $claim = $this->makeRejectedClaim($lecturer, [
+            'reference' => 'CLM-2026-08-0001',
+            'period_start' => '2026-08-01',
+            'period_end' => '2026-08-31',
+        ]);
+
+        $conflicting = Claim::create([
+            'lecturer_id' => $lecturer->id,
+            'period_type' => 'monthly',
+            'period_start' => '2026-08-01',
+            'period_end' => '2026-08-31',
+            'period_label' => 'August 2026',
+            'status' => 'hod_approved',
+            'reference' => 'CLM-2026-08-0002',
+            'submitted_at' => now()->subDay(),
+        ]);
+
+        $response = $this->actingAs($lecturer)->post(route('lecturer.claims.submit', $claim));
+
+        $response->assertRedirect(route('lecturer.claims.summary', $claim));
+        $response->assertSessionHas('submission_error', function ($message) {
+            return str_contains($message, 'CLM-2026-08-0002');
+        });
+        $response->assertSessionHas('conflicting_claim_id', $conflicting->id);
+
+        $claim->refresh();
+        $this->assertSame('rejected', $claim->status->value);
+        $this->assertSame('CLM-2026-08-0001', $claim->reference);
+
+        // No new pending row was created — the resubmission never happened.
+        $this->assertSame(1, $claim->approvals()->count());
+
+        // The summary page names the conflicting claim.
+        $summaryResponse = $this->actingAs($lecturer)->get(route('lecturer.claims.summary', $claim));
+        $summaryResponse->assertOk();
+        $summaryResponse->assertSee('CLM-2026-08-0002');
+    }
+
+    public function test_the_conflicting_claim_can_be_deleted_from_the_summary_page_when_it_is_a_redundant_draft(): void
+    {
+        $lecturer = $this->makeLecturer();
+        $claim = $this->makeRejectedClaim($lecturer, [
+            'reference' => 'CLM-2026-08-0001',
+            'period_start' => '2026-08-01',
+            'period_end' => '2026-08-31',
+        ]);
+
+        // A stray duplicate draft for the same period — e.g. the lecturer
+        // started a new claim without realising the rejected one already
+        // covers it.
+        $redundantDraft = Claim::create([
+            'lecturer_id' => $lecturer->id,
+            'period_type' => 'monthly',
+            'period_start' => '2026-08-01',
+            'period_end' => '2026-08-31',
+            'period_label' => 'August 2026 (duplicate)',
+            'status' => 'draft',
+        ]);
+
+        $this->actingAs($lecturer)->post(route('lecturer.claims.submit', $claim))
+            ->assertRedirect(route('lecturer.claims.summary', $claim));
+
+        $claim->refresh();
+        $this->assertSame('rejected', $claim->status->value);
+
+        $summaryResponse = $this->actingAs($lecturer)->get(route('lecturer.claims.summary', $claim));
+        $summaryResponse->assertOk();
+        $summaryResponse->assertSee('Delete that draft instead', false);
+
+        $this->actingAs($lecturer)->delete(route('lecturer.claims.destroy', $redundantDraft))
+            ->assertRedirect(route('lecturer.dashboard'));
+
+        $this->assertNull(Claim::find($redundantDraft->id));
+
+        // The path is now clear.
+        $this->actingAs($lecturer)->post(route('lecturer.claims.submit', $claim))
+            ->assertRedirect(route('lecturer.dashboard'));
+
+        $this->assertSame('submitted', $claim->fresh()->status->value);
+    }
+
+    public function test_the_dashboard_shows_the_rejection_reason_and_a_revise_action(): void
+    {
+        $lecturer = $this->makeLecturer(['timetable_username' => 'enkhoma']);
+        TimetableLecturer::create(['username' => 'enkhoma', 'modules' => []]);
+        $claim = $this->makeRejectedClaim($lecturer);
+
+        $response = $this->actingAs($lecturer)->get(route('lecturer.dashboard'));
+
+        $response->assertOk();
+        $response->assertSee('Please double-check the dates in week 2.', false);
+        $response->assertSee('Revise and resubmit', false);
+        $response->assertSee($claim->reference);
+    }
+
+    public function test_the_detail_page_shows_the_rejection_reason_and_a_revise_action(): void
+    {
+        $lecturer = $this->makeLecturer();
+        $claim = $this->makeRejectedClaim($lecturer);
+
+        $response = $this->actingAs($lecturer)->get(route('lecturer.claims.show', $claim));
+
+        $response->assertOk();
+        $response->assertSee('This claim was returned to you for changes', false);
+        $response->assertSee('Please double-check the dates in week 2.', false);
+        $response->assertSee('Revise and resubmit', false);
+    }
+}

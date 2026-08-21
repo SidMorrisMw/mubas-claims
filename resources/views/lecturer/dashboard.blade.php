@@ -136,6 +136,17 @@
                                                 <button type="submit" class="min-h-11 inline-flex items-center px-1 text-red-600 hover:text-red-700 text-sm font-semibold transition cursor-pointer">Delete</button>
                                             </form>
                                         </div>
+                                    @elseif ($claim->status->value === 'rejected')
+                                        @php $rejection = $claim->approvals->first(); @endphp
+                                        @if ($rejection)
+                                            <p class="text-xs text-gray-500">Rejected by {{ $rejection->approver?->name ?? 'your HOD' }} &middot; {{ $rejection->decided_at?->format('d M Y') }}</p>
+                                            @if ($rejection->comment)
+                                                <p class="text-sm text-amber-800 italic break-words">&ldquo;{{ $rejection->comment }}&rdquo;</p>
+                                            @endif
+                                        @endif
+                                        <div class="pt-1">
+                                            <a href="{{ route('lecturer.claims.sessions', ['period' => $claim->periodKey()]) }}" class="min-h-11 inline-flex items-center px-4 bg-[#1c1669] hover:bg-[#15114f] text-white text-sm font-semibold rounded-md transition">Revise and resubmit</a>
+                                        </div>
                                     @else
                                         <div class="pt-1">
                                             <a href="{{ route('lecturer.claims.show', $claim) }}" class="min-h-11 inline-flex items-center px-0 text-[#148bc2] text-sm font-semibold">View claim</a>
@@ -169,6 +180,15 @@
                                             </td>
                                             <td class="px-4 py-3">
                                                 <span class="inline-block {{ $badge['class'] }} text-xs font-semibold px-2.5 py-1 rounded-full">{{ $badge['label'] }}</span>
+                                                @if ($claim->status->value === 'rejected')
+                                                    @php $rejection = $claim->approvals->first(); @endphp
+                                                    @if ($rejection?->comment)
+                                                        <p class="text-xs text-amber-800 italic break-words mt-1 max-w-xs">&ldquo;{{ $rejection->comment }}&rdquo;</p>
+                                                    @endif
+                                                    @if ($rejection)
+                                                        <p class="text-xs text-gray-500 mt-0.5 whitespace-nowrap">by {{ $rejection->approver?->name ?? 'your HOD' }}, {{ $rejection->decided_at?->format('d M Y') }}</p>
+                                                    @endif
+                                                @endif
                                             </td>
                                             <td class="px-4 py-3 text-right text-gray-700 whitespace-nowrap">MWK {{ number_format((float) $claim->total_amount, 2) }}</td>
                                             <td class="px-4 py-3 text-gray-500 whitespace-nowrap">{{ $claim->updated_at->diffForHumans() }}</td>
@@ -182,6 +202,8 @@
                                                             <button type="submit" class="min-h-11 inline-flex items-center px-2 text-red-600 hover:text-red-700 text-sm font-semibold transition cursor-pointer">Delete</button>
                                                         </form>
                                                     </div>
+                                                @elseif ($claim->status->value === 'rejected')
+                                                    <a href="{{ route('lecturer.claims.sessions', ['period' => $claim->periodKey()]) }}" class="min-h-11 inline-flex items-center px-4 bg-[#1c1669] hover:bg-[#15114f] text-white text-sm font-semibold rounded-md transition">Revise and resubmit</a>
                                                 @else
                                                     <a href="{{ route('lecturer.claims.show', $claim) }}" class="min-h-11 inline-flex items-center px-2 text-[#148bc2] text-sm font-semibold">View claim</a>
                                                 @endif
