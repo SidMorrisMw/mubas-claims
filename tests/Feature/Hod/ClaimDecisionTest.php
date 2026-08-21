@@ -11,12 +11,15 @@ use App\Models\ClaimApproval;
 use App\Models\Department;
 use App\Models\School;
 use App\Models\User;
+use App\Services\ClaimDecisionService;
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
+use Throwable;
 
 class ClaimDecisionTest extends TestCase
 {
@@ -210,6 +213,83 @@ class ClaimDecisionTest extends TestCase
 
         $response->assertOk();
         $response->assertSee('Approve this claim?', false);
-        $response->assertSee('Approved by '.$hod->name, false);
+        // Not escape=false: the HOD's factory-generated name can contain
+        // an apostrophe, which Blade HTML-escapes on render — matching
+        // raw would flake depending on what Faker happened to generate.
+        $response->assertSee('Approved by '.$hod->name);
+    }
+
+    public function test_a_lecturer_cannot_approve_a_claim(): void
+    {
+        $lecturer = User::factory()->create(['role' => UserRole::Lecturer]);
+        $claim = $this->makeSubmittedClaim('CS');
+
+        $response = $this->actingAs($lecturer)->post(route('hod.approvals.approve', $claim), ['comment' => 'ok']);
+
+        $response->assertForbidden();
+        $this->assertSame('submitted', $claim->fresh()->status->value);
+    }
+
+    public function test_a_lecturer_cannot_reject_a_claim(): void
+    {
+        $lecturer = User::factory()->create(['role' => UserRole::Lecturer]);
+        $claim = $this->makeSubmittedClaim('CS');
+
+        $response = $this->actingAs($lecturer)->post(route('hod.approvals.reject', $claim), ['comment' => 'No.']);
+
+        $response->assertForbidden();
+        $this->assertSame('submitted', $claim->fresh()->status->value);
+    }
+
+    /**
+     * Defense in depth: ClaimDecisionService re-checks authorization
+     * itself, independent of the controller's Gate::authorize() call —
+     * this proves that re-check actually does something on its own,
+     * calling the service directly rather than through the (already
+     * guarded) HTTP route.
+     */
+    public function test_a_hod_cannot_decide_a_claim_outside_their_department_even_via_the_service_directly(): void
+    {
+        $hodElsewhere = $this->makeHod('IS');
+        $claim = $this->makeSubmittedClaim('CS');
+
+        $service = new ClaimDecisionService;
+
+        $this->expectException(AuthorizationException::class);
+
+        $service->approve($claim, $hodElsewhere, null);
+    }
+
+    public function test_a_failure_mid_transaction_leaves_the_claim_untouched(): void
+    {
+        $hod = $this->makeHod('CS');
+        $claim = $this->makeSubmittedClaim('CS');
+
+        // Simulates a write-time failure after authorization has already
+        // passed: the approver's own row is gone, so the pending row's
+        // approver_id foreign key can never be satisfied.
+        $hod->delete();
+
+        $service = new ClaimDecisionService;
+
+        $thrown = null;
+
+        try {
+            $service->approve($claim, $hod, 'Looks good');
+        } catch (Throwable $e) {
+            $thrown = $e;
+        }
+
+        $this->assertNotNull($thrown, 'Expected the approval write to fail.');
+
+        $claim->refresh();
+        $this->assertSame('submitted', $claim->status->value);
+
+        $pending = ClaimApproval::where('claim_id', $claim->id)->where('stage', 'hod')->first();
+        $this->assertNull($pending->decision);
+        $this->assertNull($pending->approver_id);
+        $this->assertNull($pending->decided_at);
+
+        $this->assertSame(0, ClaimApproval::where('claim_id', $claim->id)->where('stage', 'dean')->count());
     }
 }
