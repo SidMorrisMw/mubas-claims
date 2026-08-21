@@ -39,3 +39,15 @@
         <span class="material-symbols-outlined text-lg">calendar_month</span> Semesters
     </a>
 @endif
+
+{{--
+    Every role needs a way to reach the profile page — lecturers set bank
+    details there (submission is blocked without them), and HOD/Dean/
+    Finance upload their signature there. Shared across all roles rather
+    than repeated in each branch above.
+--}}
+<div class="pt-4 mt-4 border-t border-white/10">
+    <a href="{{ route('profile.edit') }}" class="{{ request()->routeIs('profile.edit') ? $activeClass : $idleClass }}">
+        <span class="material-symbols-outlined text-lg">person</span> Profile
+    </a>
+</div>

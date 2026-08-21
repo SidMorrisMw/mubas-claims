@@ -162,6 +162,15 @@
             @if ($decidedHodApproval)
                 <x-approval-signature :approval="$decidedHodApproval" />
             @elseif ($canDecide)
+                @unless (auth()->user()->signature_path)
+                    <div class="bg-[#f7f9fd] border border-gray-100 rounded-xl p-4">
+                        <p class="text-sm text-gray-600">
+                            You haven't uploaded a signature yet — approvals work without one, but you can add one on your
+                            <a href="{{ route('profile.edit') }}" class="font-semibold text-[#148bc2] underline">profile</a>.
+                        </p>
+                    </div>
+                @endunless
+
                 <div class="bg-white rounded-xl border border-gray-100 p-5 sm:p-6 space-y-3">
                     <p class="text-sm text-gray-600">Approving sends this claim to the Dean. Rejecting returns it to the lecturer to fix and resubmit.</p>
                     <button type="button" id="open-approve-modal" class="w-full min-h-11 bg-[#1c1669] hover:bg-[#15114f] text-white text-sm font-semibold rounded-md transition cursor-pointer">Approve</button>

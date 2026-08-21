@@ -47,6 +47,7 @@
                             <p class="text-sm font-semibold text-[#1c1669] shrink-0">MWK {{ number_format((float) $claim->total_amount, 2) }}</p>
                         </div>
                         <p class="text-sm text-gray-700">{{ $claim->lecturer->name }}</p>
+                        <p class="text-xs text-gray-500">{{ $claim->period_label ?? $claim->period_start->format('d M Y') }} &middot; {{ $hoursFmt($claim->total_hours) }} hrs</p>
                         @if ($decision)
                             <p class="text-xs text-gray-500">
                                 You {{ $decision->decision->value === 'approved' ? 'approved' : 'rejected' }} this {{ $decision->decided_at?->diffForHumans() }}
@@ -67,6 +68,8 @@
                         <tr>
                             <th class="px-5 sm:px-6 py-3 font-medium">Claim</th>
                             <th class="px-4 py-3 font-medium">Lecturer</th>
+                            <th class="px-4 py-3 font-medium">Period</th>
+                            <th class="px-4 py-3 font-medium text-right">Total</th>
                             <th class="px-4 py-3 font-medium">Your decision</th>
                             <th class="px-4 py-3 font-medium">Comment</th>
                             <th class="px-5 sm:px-6 py-3 font-medium">Status now</th>
@@ -78,6 +81,8 @@
                             <tr class="hover:bg-gray-50/70 transition cursor-pointer" onclick="window.location='{{ route('hod.approvals.show', $claim) }}'">
                                 <td class="px-5 sm:px-6 py-3.5 font-semibold text-gray-900 whitespace-nowrap">{{ $claim->reference }}</td>
                                 <td class="px-4 py-3.5 text-gray-900 whitespace-nowrap">{{ $claim->lecturer->name }}</td>
+                                <td class="px-4 py-3.5 text-gray-600 whitespace-nowrap">{{ $claim->period_label ?? $claim->period_start->format('d M Y') }}</td>
+                                <td class="px-4 py-3.5 text-right font-semibold text-gray-900 whitespace-nowrap">MWK {{ number_format((float) $claim->total_amount, 2) }}</td>
                                 <td class="px-4 py-3.5 whitespace-nowrap">
                                     @if ($decision)
                                         <span class="{{ $decision->decision->value === 'approved' ? 'text-green-700' : 'text-amber-700' }} font-medium">

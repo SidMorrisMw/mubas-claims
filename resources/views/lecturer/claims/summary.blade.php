@@ -17,6 +17,9 @@
     @if ($submissionError)
         <div class="bg-red-50 border border-red-100 text-red-800 text-sm rounded-xl px-4 py-3 space-y-2">
             <p>{{ $submissionError }}</p>
+            @if (session('submission_error_action'))
+                <a href="{{ session('submission_error_action')['url'] }}" class="min-h-11 inline-flex items-center text-sm font-semibold text-red-800 underline">{{ session('submission_error_action')['label'] }}</a>
+            @endif
             @if ($conflictingClaim)
                 <div class="flex flex-wrap items-center gap-x-4 gap-y-2 pt-1">
                     <a href="{{ route('lecturer.claims.show', $conflictingClaim) }}" class="min-h-11 inline-flex items-center text-sm font-semibold text-red-800 underline">

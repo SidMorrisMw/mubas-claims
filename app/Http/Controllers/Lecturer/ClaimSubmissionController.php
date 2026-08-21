@@ -22,7 +22,13 @@ class ClaimSubmissionController extends Controller
 
         try {
             $submitted = $this->submission->submit($claim, $request->user());
-        } catch (BankDetailsMissingException|NoApplicableRateException $e) {
+        } catch (BankDetailsMissingException $e) {
+            // A person should never be told something is missing without
+            // being shown where to fix it.
+            return redirect()->route('lecturer.claims.summary', $claim)
+                ->with('submission_error', $e->getMessage())
+                ->with('submission_error_action', ['url' => route('profile.edit'), 'label' => 'Add bank details']);
+        } catch (NoApplicableRateException $e) {
             return redirect()->route('lecturer.claims.summary', $claim)->with('submission_error', $e->getMessage());
         } catch (ClaimOverlapException $e) {
             return redirect()->route('lecturer.claims.summary', $claim)
