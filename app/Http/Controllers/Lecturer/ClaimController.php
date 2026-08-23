@@ -51,11 +51,12 @@ class ClaimController extends Controller
     }
 
     /**
-     * "Track claim" in the nav has no claim ID to work from, so it has to
-     * decide which claim the lecturer most likely means: straight through
-     * if there's exactly one still moving through the chain, a short pick
-     * list if there's more than one, otherwise their most recent past
-     * claim — and only truly nothing to show once none of that applies.
+     * "Track claim" in the nav has no claim ID to work from. Whether to
+     * jump straight to a claim or show a picker is about how many claims
+     * exist at all, not how many are still active — a lecturer with one
+     * paid and one rejected claim still has two things they might want to
+     * look at, and skipping straight to whichever is "most recent" would
+     * strand them with no way back to the other.
      */
     public function track(Request $request): View|RedirectResponse
     {
@@ -66,23 +67,17 @@ class ClaimController extends Controller
             ->orderByDesc('submitted_at')
             ->get();
 
-        if ($activeClaims->count() === 1) {
-            return redirect()->route('lecturer.claims.show', $activeClaims->first());
-        }
-
-        if ($activeClaims->isNotEmpty()) {
-            return view('lecturer.claims.track', ['claims' => $activeClaims]);
-        }
-
-        $mostRecentPastClaim = $lecturer->claims()
+        $pastClaims = $lecturer->claims()
             ->whereIn('status', [ClaimStatus::Paid, ClaimStatus::Rejected])
             ->orderByDesc('submitted_at')
-            ->first();
+            ->get();
 
-        if ($mostRecentPastClaim) {
-            return redirect()->route('lecturer.claims.show', $mostRecentPastClaim);
+        $claims = $activeClaims->concat($pastClaims);
+
+        if ($claims->count() === 1) {
+            return redirect()->route('lecturer.claims.show', $claims->first());
         }
 
-        return view('lecturer.claims.track', ['claims' => collect()]);
+        return view('lecturer.claims.track', ['claims' => $claims]);
     }
 }
