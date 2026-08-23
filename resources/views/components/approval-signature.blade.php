@@ -2,7 +2,16 @@
 
 @php
     $approver = $approval->approver;
-    $decisionVerb = $approval->decision?->value === 'rejected' ? 'Rejected' : 'Approved';
+
+    // Finance doesn't "approve" — they record that payment already
+    // happened elsewhere. Same decision value in the database (there's no
+    // third ApprovalDecision case), different word on screen because it's
+    // a different act.
+    $decisionVerb = match (true) {
+        $approval->decision?->value === 'rejected' => 'Rejected',
+        $approval->stage->value === 'finance' => 'Marked as paid',
+        default => 'Approved',
+    };
 
     // The DB field being set isn't enough on its own — a missing or
     // deleted file must fall back to the text-only block, not a broken

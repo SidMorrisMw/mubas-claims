@@ -28,8 +28,11 @@
         <span class="material-symbols-outlined text-lg">history</span> History
     </a>
 @elseif ($user->isFinance())
-    <a href="{{ route('finance.claims') }}" class="{{ request()->routeIs('finance.claims') ? $activeClass : $idleClass }}">
-        <span class="material-symbols-outlined text-lg">payments</span> Claims
+    <a href="{{ route('finance.approvals') }}" class="{{ request()->routeIs('finance.approvals') ? $activeClass : $idleClass }}">
+        <span class="material-symbols-outlined text-lg">payments</span> Claims to pay
+    </a>
+    <a href="{{ route('finance.approvals.history') }}" class="{{ request()->routeIs('finance.approvals.history') ? $activeClass : $idleClass }}">
+        <span class="material-symbols-outlined text-lg">history</span> History
     </a>
 @elseif ($user->isAdmin())
     <a href="{{ route('admin.dashboard') }}" class="{{ request()->routeIs('admin.dashboard') ? $activeClass : $idleClass }}">
