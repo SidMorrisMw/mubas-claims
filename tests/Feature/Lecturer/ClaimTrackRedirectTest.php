@@ -41,6 +41,16 @@ class ClaimTrackRedirectTest extends TestCase
         $response->assertRedirect(route('lecturer.claims.show', $claim));
     }
 
+    public function test_it_redirects_straight_to_the_single_past_claim(): void
+    {
+        $lecturer = $this->makeLecturer();
+        $claim = $this->makeClaim($lecturer, 'rejected');
+
+        $response = $this->actingAs($lecturer)->get(route('lecturer.claims.track'));
+
+        $response->assertRedirect(route('lecturer.claims.show', $claim));
+    }
+
     public function test_it_shows_a_picker_when_there_are_several_active_claims(): void
     {
         $lecturer = $this->makeLecturer();
@@ -56,15 +66,38 @@ class ClaimTrackRedirectTest extends TestCase
         $response->assertSee(route('lecturer.claims.show', $claimB), false);
     }
 
-    public function test_it_redirects_to_the_most_recent_past_claim_when_there_are_no_active_ones(): void
+    /**
+     * The bug this was written for: a lecturer with one paid and one
+     * rejected claim, neither "active", used to be redirected straight to
+     * whichever was most recent with no way to reach the other one.
+     */
+    public function test_it_shows_a_picker_when_there_are_only_past_claims(): void
     {
         $lecturer = $this->makeLecturer();
-        $older = $this->makeClaim($lecturer, 'rejected', ['submitted_at' => now()->subDays(10)]);
-        $newer = $this->makeClaim($lecturer, 'paid', ['submitted_at' => now()->subDay(), 'paid_at' => now()]);
+        $rejected = $this->makeClaim($lecturer, 'rejected', ['submitted_at' => now()->subDays(10)]);
+        $paid = $this->makeClaim($lecturer, 'paid', ['submitted_at' => now()->subDay(), 'paid_at' => now()]);
 
         $response = $this->actingAs($lecturer)->get(route('lecturer.claims.track'));
 
-        $response->assertRedirect(route('lecturer.claims.show', $newer));
+        $response->assertOk();
+        $response->assertSee($rejected->reference);
+        $response->assertSee($paid->reference);
+        $response->assertSee(route('lecturer.claims.show', $rejected), false);
+        $response->assertSee(route('lecturer.claims.show', $paid), false);
+        $response->assertSee('Returned for changes');
+        $response->assertSee('Paid');
+    }
+
+    public function test_the_picker_lists_active_claims_before_past_ones_regardless_of_recency(): void
+    {
+        $lecturer = $this->makeLecturer();
+        $active = $this->makeClaim($lecturer, 'submitted', ['submitted_at' => now()->subDays(5)]);
+        $past = $this->makeClaim($lecturer, 'paid', ['submitted_at' => now(), 'paid_at' => now()]);
+
+        $response = $this->actingAs($lecturer)->get(route('lecturer.claims.track'));
+
+        $response->assertOk();
+        $response->assertSeeInOrder([$active->reference, $past->reference]);
     }
 
     public function test_it_shows_an_empty_state_with_a_new_claim_link_when_there_are_no_claims_at_all(): void
