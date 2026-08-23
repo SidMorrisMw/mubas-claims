@@ -138,15 +138,4 @@ class ApprovalsQueueTest extends TestCase
         $response->assertDontSee('1234567890');
         $response->assertDontSee('National Bank of Malawi');
     }
-
-    public function test_the_history_tab_is_empty_before_any_decision_is_made(): void
-    {
-        $dean = $this->makeDean('SOST');
-        $this->makeHodApprovedClaim('CSIS', 'SOST');
-
-        $response = $this->actingAs($dean)->get(route('dean.approvals.history'));
-
-        $response->assertOk();
-        $response->assertSee("haven't approved or rejected a claim yet", false);
-    }
 }

@@ -139,7 +139,7 @@
                                     @elseif ($claim->status->value === 'rejected')
                                         @php $rejection = $claim->approvals->first(); @endphp
                                         @if ($rejection)
-                                            <p class="text-xs text-gray-500">Rejected by {{ $rejection->approver?->name ?? 'your HOD' }} &middot; {{ $rejection->decided_at?->format('d M Y') }}</p>
+                                            <p class="text-xs text-gray-500">Rejected by {{ $rejection->approver?->name ?? $rejection->stage->label() }} &middot; {{ $rejection->decided_at?->format('d M Y') }}</p>
                                             @if ($rejection->comment)
                                                 <p class="text-sm text-amber-800 italic break-words">&ldquo;{{ $rejection->comment }}&rdquo;</p>
                                             @endif
@@ -186,7 +186,7 @@
                                                         <p class="text-xs text-amber-800 italic break-words mt-1 max-w-xs">&ldquo;{{ $rejection->comment }}&rdquo;</p>
                                                     @endif
                                                     @if ($rejection)
-                                                        <p class="text-xs text-gray-500 mt-0.5 whitespace-nowrap">by {{ $rejection->approver?->name ?? 'your HOD' }}, {{ $rejection->decided_at?->format('d M Y') }}</p>
+                                                        <p class="text-xs text-gray-500 mt-0.5 whitespace-nowrap">by {{ $rejection->approver?->name ?? $rejection->stage->label() }}, {{ $rejection->decided_at?->format('d M Y') }}</p>
                                                     @endif
                                                 @endif
                                             </td>
