@@ -12,8 +12,8 @@
     </div>
 
     <section class="bg-white rounded-xl border border-gray-100 overflow-hidden">
-        <div class="px-5 sm:px-6 py-4 border-b border-gray-100">
-            <form method="GET" action="{{ route('hod.lecturers') }}" class="flex gap-2">
+        <div class="px-5 sm:px-6 py-4 border-b border-gray-100 flex flex-col sm:flex-row sm:items-center gap-3">
+            <form method="GET" action="{{ route('hod.lecturers') }}" class="flex gap-2 flex-1">
                 <label for="q" class="sr-only">Search by name or username</label>
                 <input
                     type="text"
@@ -28,6 +28,9 @@
                     <span class="hidden sm:inline">Search</span>
                 </button>
             </form>
+            <a href="{{ route('hod.lecturers.onboard.create') }}" class="min-h-11 inline-flex items-center justify-center bg-white border border-gray-200 hover:bg-gray-50 text-gray-700 text-sm font-medium px-4 rounded-md transition shrink-0 text-center">
+                Can't find them? Onboard directly
+            </a>
         </div>
 
         @if ($results->isEmpty())
@@ -38,6 +41,7 @@
                 @else
                     <p class="text-sm text-gray-600 max-w-sm">No one is listed against your department in the timetable system yet.</p>
                 @endif
+                <p class="text-sm text-gray-500 max-w-sm">If you've already contracted someone, you can onboard them without waiting for the timetable system to catch up.</p>
             </div>
         @else
             {{-- Below sm: stacked cards --}}
@@ -53,6 +57,13 @@
                             @endif
                         </div>
                         <p class="text-xs text-gray-500 break-words">{{ $result['record']->username }}</p>
+                        <div class="pt-1">
+                            @if ($result['account'])
+                                <a href="{{ route('hod.lecturers.show', $result['account']) }}" class="min-h-11 inline-flex items-center text-sm font-semibold text-[#148bc2]">View account</a>
+                            @else
+                                <a href="{{ route('hod.lecturers.onboard.create', $result['record']->username) }}" class="min-h-11 inline-flex items-center px-4 bg-[#1c1669] hover:bg-[#15114f] text-white text-sm font-semibold rounded-md transition">Onboard</a>
+                            @endif
+                        </div>
                     </div>
                 @endforeach
             </div>
@@ -64,7 +75,8 @@
                         <tr>
                             <th class="px-5 sm:px-6 py-3 font-medium">Name</th>
                             <th class="px-4 py-3 font-medium">Username</th>
-                            <th class="px-5 sm:px-6 py-3 font-medium">System access</th>
+                            <th class="px-4 py-3 font-medium">System access</th>
+                            <th class="px-5 sm:px-6 py-3 font-medium text-right">&nbsp;</th>
                         </tr>
                     </thead>
                     <tbody class="divide-y divide-gray-100">
@@ -72,11 +84,18 @@
                             <tr>
                                 <td class="px-5 sm:px-6 py-3.5 font-medium text-gray-900 whitespace-nowrap">{{ $result['record']->teacher_name ?? 'Name not set' }}</td>
                                 <td class="px-4 py-3.5 text-gray-600 break-all">{{ $result['record']->username }}</td>
-                                <td class="px-5 sm:px-6 py-3.5 whitespace-nowrap">
+                                <td class="px-4 py-3.5 whitespace-nowrap">
                                     @if ($result['account'])
                                         <span class="bg-green-50 text-green-700 text-xs font-semibold px-2.5 py-1 rounded-full">Has an account</span>
                                     @else
                                         <span class="bg-gray-100 text-gray-600 text-xs font-semibold px-2.5 py-1 rounded-full">No account yet</span>
+                                    @endif
+                                </td>
+                                <td class="px-5 sm:px-6 py-3.5 text-right whitespace-nowrap">
+                                    @if ($result['account'])
+                                        <a href="{{ route('hod.lecturers.show', $result['account']) }}" class="min-h-11 inline-flex items-center text-xs font-semibold text-[#148bc2]">View account</a>
+                                    @else
+                                        <a href="{{ route('hod.lecturers.onboard.create', $result['record']->username) }}" class="min-h-11 inline-flex items-center bg-[#1c1669] hover:bg-[#15114f] text-white text-xs font-semibold px-3 rounded-md transition">Onboard</a>
                                     @endif
                                 </td>
                             </tr>

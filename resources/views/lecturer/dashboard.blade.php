@@ -256,9 +256,10 @@
                     </div>
 
                     @if ($data->sessions->isEmpty())
-                        <div class="p-6 sm:p-8 text-center">
-                            <p class="text-sm text-gray-600">No scheduled sessions found.</p>
-                            <p class="text-sm text-gray-500 mt-1">Try Refresh, or contact your Head of Department if this looks wrong.</p>
+                        <div class="p-6 sm:p-8 flex flex-col items-center text-center gap-2">
+                            <span class="material-symbols-outlined text-3xl text-[#1c1669]">event_available</span>
+                            <p class="text-sm font-medium text-gray-900">You're set up correctly</p>
+                            <p class="text-sm text-gray-500 max-w-sm">Your timetable hasn't been assigned yet — this is normal for a newly contracted lecturer. It will appear here automatically once it has been.</p>
                         </div>
                     @else
                         @foreach ($data->sessionsByDay as $day => $daySessions)
