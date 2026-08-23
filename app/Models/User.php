@@ -106,6 +106,21 @@ class User extends Authenticatable
     }
 
     /**
+     * Whether $token is the one currently outstanding for this invite —
+     * the single check that has to agree everywhere a link might be used:
+     * wrong or stale token (a resend moved on without this one), already
+     * accepted, or past its 7 days all make a link unusable, and this is
+     * the one place that rule lives.
+     */
+    public function hasUsableInvite(?string $token): bool
+    {
+        return $token !== null
+            && $this->invite_token !== null
+            && hash_equals($this->invite_token, $token)
+            && $this->inviteStatus() === InviteStatus::Pending;
+    }
+
+    /**
      * All four bank fields are required together — either fully set or
      * fully absent (enforced at the request layer), so checking one is
      * normally enough, but every field is checked here to stay correct

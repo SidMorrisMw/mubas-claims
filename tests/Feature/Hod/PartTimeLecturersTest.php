@@ -90,6 +90,88 @@ class PartTimeLecturersTest extends TestCase
         $response->assertSeeInOrder(['Mercy Phiri', 'No account yet']);
     }
 
+    public function test_search_results_link_to_the_onboard_form_or_the_account_page(): void
+    {
+        $hod = $this->makeHod('CS');
+        $this->makeTimetableLecturer('jbanda', 'CS', 'John Banda');
+        $this->makeTimetableLecturer('mphiri', 'CS', 'Mercy Phiri');
+
+        $linkedAccount = User::factory()->create([
+            'role' => UserRole::Lecturer,
+            'department_code' => 'CS',
+            'timetable_username' => 'jbanda',
+        ]);
+
+        $response = $this->actingAs($hod)->get(route('hod.lecturers'));
+
+        $response->assertOk();
+        $response->assertSee(route('hod.lecturers.show', $linkedAccount), false);
+        $response->assertSee(route('hod.lecturers.onboard.create', 'mphiri'), false);
+    }
+
+    public function test_the_show_page_displays_email_qualification_invite_status_and_who_onboarded_them(): void
+    {
+        $hod = $this->makeHod('CS');
+        $lecturer = User::factory()->create([
+            'role' => UserRole::Lecturer,
+            'name' => 'John Banda',
+            'email' => 'jbanda@example.com',
+            'qualification' => 'PhD',
+            'timetable_username' => 'jbanda',
+            'department_code' => 'CS',
+            'onboarded_by_id' => $hod->id,
+            'invited_at' => now()->subDay(),
+        ]);
+
+        $response = $this->actingAs($hod)->get(route('hod.lecturers.show', $lecturer));
+
+        $response->assertOk();
+        $response->assertSee('jbanda@example.com');
+        $response->assertSee('PhD');
+        $response->assertSee('jbanda');
+        $response->assertSee($hod->name);
+        $response->assertSee('Pending');
+    }
+
+    public function test_the_show_page_shows_the_resend_button_when_the_invite_has_not_been_accepted(): void
+    {
+        $hod = $this->makeHod('CS');
+        $lecturer = User::factory()->create([
+            'role' => UserRole::Lecturer, 'department_code' => 'CS',
+            'onboarded_by_id' => $hod->id, 'invited_at' => now()->subDay(),
+        ]);
+
+        $response = $this->actingAs($hod)->get(route('hod.lecturers.show', $lecturer));
+
+        $response->assertOk();
+        $response->assertSee('Resend invite');
+    }
+
+    public function test_the_show_page_hides_the_resend_button_once_the_invite_is_accepted(): void
+    {
+        $hod = $this->makeHod('CS');
+        $lecturer = User::factory()->create([
+            'role' => UserRole::Lecturer, 'department_code' => 'CS',
+            'onboarded_by_id' => $hod->id, 'invited_at' => now()->subDays(2), 'invite_accepted_at' => now()->subDay(),
+        ]);
+
+        $response = $this->actingAs($hod)->get(route('hod.lecturers.show', $lecturer));
+
+        $response->assertOk();
+        $response->assertSee('Accepted');
+        $response->assertDontSee('Resend invite');
+    }
+
+    public function test_a_hod_cannot_view_a_lecturers_account_in_another_department(): void
+    {
+        $hod = $this->makeHod('CS');
+        $lecturer = User::factory()->create(['role' => UserRole::Lecturer, 'department_code' => 'IS']);
+
+        $response = $this->actingAs($hod)->get(route('hod.lecturers.show', $lecturer));
+
+        $response->assertForbidden();
+    }
+
     public function test_the_onboarded_list_shows_lecturers_this_hod_onboarded(): void
     {
         $hod = $this->makeHod('CS');

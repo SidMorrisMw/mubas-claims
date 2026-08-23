@@ -65,6 +65,60 @@ class DashboardTest extends TestCase
         $response->assertSee('Contact your Head of Department');
     }
 
+    /**
+     * The "linked but no classes" state — a valid timetable_username, a
+     * local record found, but zero sessions — must read as a normal,
+     * expected state for a newly contracted lecturer, never as an error.
+     * This is distinct from "not linked" (no timetable_username at all),
+     * which keeps its own "contact your HOD" copy untouched.
+     */
+    public function test_the_linked_but_no_classes_state_reads_as_reassuring_not_an_error(): void
+    {
+        $user = $this->makeLinkedLecturerWithNoModules();
+
+        $response = $this->actingAs($user)->get(route('lecturer.dashboard'));
+
+        $response->assertOk();
+        $response->assertSee("You're set up correctly", false);
+        $response->assertSee("Your timetable hasn't been assigned yet", false);
+        $response->assertDontSee('No scheduled sessions found', false);
+        $response->assertDontSee('if this looks wrong', false);
+        // The "not linked" message belongs to a different state entirely.
+        $response->assertDontSee("isn't linked to the timetable system", false);
+    }
+
+    /**
+     * Same reassuring treatment applies even when modules ARE assigned but
+     * the timetable API simply has no session times scheduled for them
+     * yet (e.g. timetabling assigned the module but hasn't slotted times
+     * in) — from the lecturer's point of view it's the same "nothing here
+     * yet" state, not a sync failure.
+     */
+    public function test_the_linked_but_no_classes_state_also_applies_when_modules_are_assigned_with_no_scheduled_sessions(): void
+    {
+        $user = User::factory()->create(['timetable_username' => 'tzimba']);
+
+        TimetableLecturer::create([
+            'username' => 'tzimba',
+            'teacher_name' => 'Thandiwe Zimba',
+            'modules' => [
+                ['module_code' => 'IS204', 'class_code' => 'BIS2', 'semester_id' => 5],
+            ],
+        ]);
+
+        Semester::create(['external_id' => 5, 'name' => 'Semester 2, 2025/2026', 'start_date' => '2026-01-12']);
+
+        Http::fake([
+            'https://timetable.test/api/v1/class-timetable/BIS2/5' => Http::response(['data' => []]),
+        ]);
+
+        $response = $this->actingAs($user)->get(route('lecturer.dashboard'));
+
+        $response->assertOk();
+        $response->assertSee("You're set up correctly", false);
+        $response->assertDontSee('No scheduled sessions found', false);
+    }
+
     public function test_dashboard_shows_friendly_notice_when_the_api_is_down(): void
     {
         $user = User::factory()->create(['timetable_username' => 'enkhoma']);

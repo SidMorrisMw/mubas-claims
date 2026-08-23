@@ -4,6 +4,7 @@ use App\Http\Controllers\Admin\RatesController as AdminRatesController;
 use App\Http\Controllers\Admin\SemestersController as AdminSemestersController;
 use App\Http\Controllers\Approvals\ApprovalsController;
 use App\Http\Controllers\Approvals\ClaimDecisionController;
+use App\Http\Controllers\Auth\InviteAcceptanceController;
 use App\Http\Controllers\BankDetailsController;
 use App\Http\Controllers\Hod\PartTimeLecturersController;
 use App\Http\Controllers\Lecturer\ClaimBuilderController;
@@ -19,6 +20,14 @@ use Illuminate\Support\Facades\Route;
 Route::get('/', function () {
     return view('welcome');
 });
+
+// Unauthenticated by definition — an invitee has no account to log into
+// yet. Only the GET carries the signed URL's own guarantees (untampered,
+// not past its 7-day expiry); the POST independently re-checks the token
+// against what's currently on the user, since a resend can move it on
+// before that expiry and a signature can't be carried through a form post.
+Route::get('/invite/{lecturer}/accept', [InviteAcceptanceController::class, 'show'])->middleware('signed')->name('invite.accept');
+Route::post('/invite/{lecturer}/accept', [InviteAcceptanceController::class, 'store'])->name('invite.accept.store');
 
 Route::middleware(['auth', 'role:lecturer'])->prefix('lecturer')->name('lecturer.')->group(function () {
     Route::get('/dashboard', [LecturerDashboardController::class, 'index'])->name('dashboard');
@@ -61,6 +70,15 @@ Route::middleware(['auth', 'role:hod'])->prefix('hod')->name('hod.')->group(func
 
     Route::get('/lecturers', [PartTimeLecturersController::class, 'search'])->name('lecturers');
     Route::get('/lecturers/onboarded', [PartTimeLecturersController::class, 'onboarded'])->name('lecturers.onboarded');
+
+    Route::get('/lecturers/onboard/{username?}', [PartTimeLecturersController::class, 'create'])->name('lecturers.onboard.create');
+    Route::post('/lecturers/onboard', [PartTimeLecturersController::class, 'store'])->name('lecturers.onboard.store');
+
+    // Single-segment — must stay after the /lecturers/onboard* and
+    // /lecturers/onboarded routes above, or their literal second segments
+    // would be swallowed by {lecturer} instead.
+    Route::get('/lecturers/{lecturer}', [PartTimeLecturersController::class, 'show'])->name('lecturers.show');
+    Route::post('/lecturers/{lecturer}/resend-invite', [PartTimeLecturersController::class, 'resendInvite'])->name('lecturers.resendInvite');
 });
 
 Route::middleware(['auth', 'role:dean'])->prefix('dean')->name('dean.')->group(function () {
