@@ -3,6 +3,7 @@
 namespace App\Models;
 
 // use Illuminate\Contracts\Auth\MustVerifyEmail;
+use App\Enums\InviteStatus;
 use App\Enums\Qualification;
 use App\Enums\UserRole;
 use Database\Factories\UserFactory;
@@ -10,6 +11,7 @@ use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
 use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
@@ -29,12 +31,23 @@ use Illuminate\Notifications\Notifiable;
     'account_holder_name',
     'signature_path',
     'synced_at',
+    'invite_token',
+    'invited_at',
+    'invite_accepted_at',
+    'onboarded_by_id',
 ])]
-#[Hidden(['password', 'remember_token'])]
+#[Hidden(['password', 'remember_token', 'invite_token'])]
 class User extends Authenticatable
 {
     /** @use HasFactory<UserFactory> */
     use HasFactory, Notifiable;
+
+    /**
+     * How long an onboarding invite link stays valid — shared by the
+     * signed URL's own expiry and the pending/expired split shown in the
+     * HOD's lecturer list, so the two never disagree.
+     */
+    public const INVITE_EXPIRY_DAYS = 7;
 
     /**
      * Get the attributes that should be cast.
@@ -48,12 +61,48 @@ class User extends Authenticatable
             'password' => 'hashed',
             'synced_at' => 'datetime',
             'qualification' => Qualification::class,
+            'invited_at' => 'datetime',
+            'invite_accepted_at' => 'datetime',
         ];
     }
 
     public function claims(): HasMany
     {
         return $this->hasMany(Claim::class, 'lecturer_id');
+    }
+
+    public function onboardedBy(): BelongsTo
+    {
+        return $this->belongsTo(self::class, 'onboarded_by_id');
+    }
+
+    /**
+     * The part-time lecturers this HOD has personally onboarded — their
+     * record of who they've given system access to.
+     */
+    public function onboardedLecturers(): HasMany
+    {
+        return $this->hasMany(self::class, 'onboarded_by_id');
+    }
+
+    /**
+     * Null for an account never onboarded through an invite (e.g. an
+     * HOD/Dean/Finance/admin account, or a lecturer created before this
+     * flow existed) — there's nothing to report a status for.
+     */
+    public function inviteStatus(): ?InviteStatus
+    {
+        if (! $this->invited_at) {
+            return null;
+        }
+
+        if ($this->invite_accepted_at) {
+            return InviteStatus::Accepted;
+        }
+
+        return $this->invited_at->addDays(self::INVITE_EXPIRY_DAYS)->isPast()
+            ? InviteStatus::Expired
+            : InviteStatus::Pending;
     }
 
     /**

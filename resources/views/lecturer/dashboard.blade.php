@@ -85,13 +85,25 @@
             </div>
             <div class="bg-white rounded-xl p-5 border border-gray-100">
                 <p class="text-sm text-gray-500">Claim value pending</p>
-                <p class="text-2xl font-bold text-gray-900 mt-1">MWK 0</p>
-                <p class="text-sm text-gray-500 mt-1">You have no claims waiting on a decision</p>
+                <p class="text-2xl font-bold text-gray-900 mt-1">MWK {{ number_format($data->pendingClaimValue, 2) }}</p>
+                <p class="text-sm text-gray-500 mt-1">
+                    @if ($data->pendingClaimValue > 0)
+                        Submitted claims still waiting on HOD, Dean or Finance
+                    @else
+                        You have no claims waiting on a decision
+                    @endif
+                </p>
             </div>
             <div class="bg-white rounded-xl p-5 border border-gray-100">
                 <p class="text-sm text-gray-500">Paid this year</p>
-                <p class="text-2xl font-bold text-gray-900 mt-1">MWK 0</p>
-                <p class="text-sm text-gray-500 mt-1">Nothing paid out yet this year</p>
+                <p class="text-2xl font-bold text-gray-900 mt-1">MWK {{ number_format($data->paidThisYearTotal, 2) }}</p>
+                <p class="text-sm text-gray-500 mt-1">
+                    @if ($data->paidThisYearCount > 0)
+                        {{ $data->paidThisYearCount }} claim{{ $data->paidThisYearCount === 1 ? '' : 's' }} paid in {{ now()->year }}
+                    @else
+                        Nothing paid out yet this year
+                    @endif
+                </p>
             </div>
         </div>
 

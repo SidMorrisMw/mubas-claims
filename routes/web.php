@@ -5,6 +5,7 @@ use App\Http\Controllers\Admin\SemestersController as AdminSemestersController;
 use App\Http\Controllers\Approvals\ApprovalsController;
 use App\Http\Controllers\Approvals\ClaimDecisionController;
 use App\Http\Controllers\BankDetailsController;
+use App\Http\Controllers\Hod\PartTimeLecturersController;
 use App\Http\Controllers\Lecturer\ClaimBuilderController;
 use App\Http\Controllers\Lecturer\ClaimController;
 use App\Http\Controllers\Lecturer\ClaimDraftController;
@@ -57,6 +58,9 @@ Route::middleware(['auth', 'role:hod'])->prefix('hod')->name('hod.')->group(func
     // Single-segment — must stay after /approvals/history above, or that
     // literal second segment would be swallowed by {claim} instead.
     Route::get('/approvals/{claim}', [ApprovalsController::class, 'show'])->name('approvals.show');
+
+    Route::get('/lecturers', [PartTimeLecturersController::class, 'search'])->name('lecturers');
+    Route::get('/lecturers/onboarded', [PartTimeLecturersController::class, 'onboarded'])->name('lecturers.onboarded');
 });
 
 Route::middleware(['auth', 'role:dean'])->prefix('dean')->name('dean.')->group(function () {
