@@ -18,6 +18,9 @@
             <p class="text-xs text-gray-500">Form R.2704</p>
             <h1 class="text-lg font-bold text-gray-900 mt-0.5">{{ $claim->reference ?? 'Claim #'.$claim->id }}</h1>
             <span class="inline-block {{ $statusCopy['class'] }} text-xs font-semibold px-2.5 py-1 rounded-full mt-1.5">{{ $statusCopy['label'] }}</span>
+            @if ($claim->status->value === 'paid' && $claim->paid_at)
+                <p class="text-xs text-gray-500 mt-1.5">Paid on {{ $claim->paid_at->format('d M Y') }}</p>
+            @endif
         </div>
         <a href="{{ route('lecturer.dashboard') }}" class="min-h-11 inline-flex items-center justify-center bg-white border border-gray-200 hover:bg-gray-50 text-gray-700 text-sm font-medium px-4 rounded-md transition shrink-0">Back to dashboard</a>
     </div>
@@ -39,10 +42,9 @@
         </div>
     @endif
 
-    {{-- D3 will add the review timeline here. --}}
-
     <div class="grid grid-cols-1 lg:grid-cols-3 gap-5 items-start">
         <div class="min-w-0 lg:col-span-2 space-y-4">
+            @include('lecturer.claims.partials.claim-timeline', ['timeline' => $timeline])
             @include('lecturer.claims.partials.claim-overview', ['data' => $data])
         </div>
     </div>

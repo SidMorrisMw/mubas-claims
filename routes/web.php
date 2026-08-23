@@ -36,10 +36,7 @@ Route::middleware(['auth', 'role:lecturer'])->prefix('lecturer')->name('lecturer
     Route::get('/claims/{claim}/summary', [ClaimSummaryController::class, 'show'])->name('claims.summary');
     Route::post('/claims/{claim}/submit', [ClaimSubmissionController::class, 'store'])->name('claims.submit');
 
-    Route::view('/claims/track', 'placeholder', [
-        'title' => 'Track claim',
-        'description' => 'Following a claim through approval is coming soon.',
-    ])->name('claims.track');
+    Route::get('/claims/track', [ClaimController::class, 'track'])->name('claims.track');
 
     // Single-segment and must stay last in this group — anything above
     // with a literal second path segment (create, track, {claim}/summary,
