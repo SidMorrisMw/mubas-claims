@@ -47,13 +47,13 @@ class ClaimRevisionTest extends TestCase
     }
 
     /**
-     * A rejected claim with one confirmed teaching session and its
-     * historical (decided) HOD approval row already in place.
+     * A rejected claim with one confirmed teaching session, no approval
+     * rows yet — callers attach whatever approval history the scenario
+     * needs (a plain HOD rejection, or a longer chain rejected further
+     * downstream).
      */
-    protected function makeRejectedClaim(User $lecturer, array $overrides = [], ?User $hod = null): Claim
+    protected function makeRejectedClaimWithSessions(User $lecturer, array $overrides = []): Claim
     {
-        $hod ??= User::factory()->create(['role' => UserRole::Hod, 'department_code' => 'CS']);
-
         $claim = Claim::create(array_merge([
             'lecturer_id' => $lecturer->id,
             'period_type' => 'monthly',
@@ -82,6 +82,19 @@ class ClaimRevisionTest extends TestCase
             'hours' => 10,
             'confirmed' => true,
         ]);
+
+        return $claim;
+    }
+
+    /**
+     * A rejected claim with one confirmed teaching session and its
+     * historical (decided) HOD approval row already in place.
+     */
+    protected function makeRejectedClaim(User $lecturer, array $overrides = [], ?User $hod = null): Claim
+    {
+        $hod ??= User::factory()->create(['role' => UserRole::Hod, 'department_code' => 'CS']);
+
+        $claim = $this->makeRejectedClaimWithSessions($lecturer, $overrides);
 
         ClaimApproval::create([
             'claim_id' => $claim->id,
@@ -189,6 +202,113 @@ class ClaimRevisionTest extends TestCase
         $this->assertNotNull($pending);
         $this->assertNull($pending->approver_id);
         $this->assertNull($pending->decided_at);
+    }
+
+    public function test_resubmitting_a_claim_rejected_at_the_dean_stage_restarts_from_the_hod_with_prior_approvals_intact(): void
+    {
+        $lecturer = $this->makeLecturer();
+        $hod = User::factory()->create(['role' => UserRole::Hod, 'department_code' => 'CS']);
+        $dean = User::factory()->create(['role' => UserRole::Dean]);
+
+        $claim = $this->makeRejectedClaimWithSessions($lecturer);
+
+        $hodApproval = ClaimApproval::create([
+            'claim_id' => $claim->id,
+            'approver_id' => $hod->id,
+            'stage' => ApprovalStage::Hod,
+            'decision' => ApprovalDecision::Approved,
+            'comment' => 'Looks fine.',
+            'decided_at' => now()->subDays(3),
+        ]);
+
+        $deanRejection = ClaimApproval::create([
+            'claim_id' => $claim->id,
+            'approver_id' => $dean->id,
+            'stage' => ApprovalStage::Dean,
+            'decision' => ApprovalDecision::Rejected,
+            'comment' => 'The hours look inflated for this module.',
+            'decided_at' => now()->subDays(2),
+        ]);
+
+        $this->actingAs($lecturer)->post(route('lecturer.claims.submit', $claim))
+            ->assertRedirect(route('lecturer.dashboard'));
+
+        $claim->refresh();
+        $this->assertSame('submitted', $claim->status->value);
+
+        // Neither prior row was touched by the resubmission.
+        $this->assertSame('approved', $hodApproval->fresh()->decision->value);
+        $this->assertSame('Looks fine.', $hodApproval->fresh()->comment);
+        $this->assertSame('rejected', $deanRejection->fresh()->decision->value);
+        $this->assertSame('The hours look inflated for this module.', $deanRejection->fresh()->comment);
+
+        // The chain restarts at the HOD, not at Dean where it was rejected.
+        $hodRows = $claim->approvals()->where('stage', 'hod')->get();
+        $this->assertCount(2, $hodRows);
+        $freshPending = $hodRows->firstWhere('decision', null);
+        $this->assertNotNull($freshPending);
+        $this->assertNull($freshPending->approver_id);
+
+        $this->assertSame(0, $claim->approvals()->where('stage', 'dean')->whereNull('decision')->count());
+    }
+
+    public function test_resubmitting_a_claim_rejected_at_the_finance_stage_restarts_from_the_hod_with_prior_approvals_intact(): void
+    {
+        $lecturer = $this->makeLecturer();
+        $hod = User::factory()->create(['role' => UserRole::Hod, 'department_code' => 'CS']);
+        $dean = User::factory()->create(['role' => UserRole::Dean]);
+        $finance = User::factory()->create(['role' => UserRole::Finance]);
+
+        $claim = $this->makeRejectedClaimWithSessions($lecturer);
+
+        $hodApproval = ClaimApproval::create([
+            'claim_id' => $claim->id,
+            'approver_id' => $hod->id,
+            'stage' => ApprovalStage::Hod,
+            'decision' => ApprovalDecision::Approved,
+            'comment' => 'Looks fine.',
+            'decided_at' => now()->subDays(4),
+        ]);
+
+        $deanApproval = ClaimApproval::create([
+            'claim_id' => $claim->id,
+            'approver_id' => $dean->id,
+            'stage' => ApprovalStage::Dean,
+            'decision' => ApprovalDecision::Approved,
+            'comment' => null,
+            'decided_at' => now()->subDays(3),
+        ]);
+
+        $financeRejection = ClaimApproval::create([
+            'claim_id' => $claim->id,
+            'approver_id' => $finance->id,
+            'stage' => ApprovalStage::Finance,
+            'decision' => ApprovalDecision::Rejected,
+            'comment' => 'The account number on file does not match the lecturer\'s ID.',
+            'decided_at' => now()->subDays(2),
+        ]);
+
+        $this->actingAs($lecturer)->post(route('lecturer.claims.submit', $claim))
+            ->assertRedirect(route('lecturer.dashboard'));
+
+        $claim->refresh();
+        $this->assertSame('submitted', $claim->status->value);
+
+        // All three prior rows survive untouched as history.
+        $this->assertSame('approved', $hodApproval->fresh()->decision->value);
+        $this->assertSame('approved', $deanApproval->fresh()->decision->value);
+        $this->assertSame('rejected', $financeRejection->fresh()->decision->value);
+        $this->assertSame('The account number on file does not match the lecturer\'s ID.', $financeRejection->fresh()->comment);
+
+        // The chain restarts at the HOD — NOT resumed at Finance, where it was rejected.
+        $hodRows = $claim->approvals()->where('stage', 'hod')->get();
+        $this->assertCount(2, $hodRows);
+        $freshPending = $hodRows->firstWhere('decision', null);
+        $this->assertNotNull($freshPending);
+        $this->assertNull($freshPending->approver_id);
+
+        $this->assertSame(0, $claim->approvals()->where('stage', 'dean')->whereNull('decision')->count());
+        $this->assertSame(0, $claim->approvals()->where('stage', 'finance')->whereNull('decision')->count());
     }
 
     public function test_resubmission_notifies_the_hod(): void

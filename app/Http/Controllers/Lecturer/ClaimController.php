@@ -3,7 +3,6 @@
 namespace App\Http\Controllers\Lecturer;
 
 use App\Enums\ApprovalDecision;
-use App\Enums\ApprovalStage;
 use App\Enums\ClaimStatus;
 use App\Http\Controllers\Controller;
 use App\Models\Claim;
@@ -35,7 +34,6 @@ class ClaimController extends Controller
 
         if ($claim->status === ClaimStatus::Rejected) {
             $rejectionApproval = $claim->approvals()
-                ->where('stage', ApprovalStage::Hod)
                 ->where('decision', ApprovalDecision::Rejected)
                 ->orderByDesc('decided_at')
                 ->first();

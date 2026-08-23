@@ -3,7 +3,6 @@
 namespace App\Services;
 
 use App\Enums\ApprovalDecision;
-use App\Enums\ApprovalStage;
 use App\Enums\Qualification;
 use App\Exceptions\TimetableRefreshFailedException;
 use App\Models\Department;
@@ -108,7 +107,6 @@ class LecturerDashboardService
     {
         return $user->claims()
             ->with(['approvals' => fn ($query) => $query
-                ->where('stage', ApprovalStage::Hod)
                 ->where('decision', ApprovalDecision::Rejected)
                 ->orderByDesc('decided_at')
                 ->with('approver'),
