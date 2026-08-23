@@ -119,6 +119,18 @@ class Claim extends Model
     }
 
     /**
+     * Finance's queue: every dean_approved claim, across every school —
+     * unlike HOD/Dean, payment processing isn't organised by academic
+     * unit, so there is deliberately no department/school filter here.
+     */
+    public function scopeAwaitingFinanceDecision(Builder $query): Builder
+    {
+        return $query
+            ->where('status', ClaimStatus::DeanApproved)
+            ->wherePendingAt(ApprovalStage::Finance);
+    }
+
+    /**
      * True for any claim currently carrying a pending (undecided) approval
      * row at the given stage — the part of "awaiting decision" that's
      * identical regardless of who's asking.

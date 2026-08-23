@@ -27,7 +27,7 @@ enum UserRole: string
             self::Lecturer => route('lecturer.dashboard', absolute: false),
             self::Hod => route('hod.approvals', absolute: false),
             self::Dean => route('dean.approvals', absolute: false),
-            self::Finance => route('finance.claims', absolute: false),
+            self::Finance => route('finance.approvals', absolute: false),
             self::Admin => route('admin.dashboard', absolute: false),
         };
     }

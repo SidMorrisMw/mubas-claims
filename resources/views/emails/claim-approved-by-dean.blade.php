@@ -11,7 +11,7 @@
     </table>
 
     <p>
-        <a href="{{ route('finance.claims') }}" style="color: #1c1669;">Process this claim</a>
+        <a href="{{ route('finance.approvals') }}" style="color: #1c1669;">Process this claim</a>
     </p>
 </body>
 </html>

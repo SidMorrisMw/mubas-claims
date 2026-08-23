@@ -75,10 +75,15 @@ Route::middleware(['auth', 'role:dean'])->prefix('dean')->name('dean.')->group(f
 });
 
 Route::middleware(['auth', 'role:finance'])->prefix('finance')->name('finance.')->group(function () {
-    Route::view('/claims', 'placeholder', [
-        'title' => 'Claims',
-        'description' => 'Releasing payment for approved claims is coming soon.',
-    ])->name('claims');
+    Route::get('/approvals', [ApprovalsController::class, 'index'])->name('approvals');
+    Route::get('/approvals/history', [ApprovalsController::class, 'history'])->name('approvals.history');
+
+    Route::post('/approvals/{claim}/approve', [ClaimDecisionController::class, 'approve'])->name('approvals.approve');
+    Route::post('/approvals/{claim}/reject', [ClaimDecisionController::class, 'reject'])->name('approvals.reject');
+
+    // Single-segment — must stay after /approvals/history above, or that
+    // literal second segment would be swallowed by {claim} instead.
+    Route::get('/approvals/{claim}', [ApprovalsController::class, 'show'])->name('approvals.show');
 });
 
 Route::middleware(['auth', 'role:admin'])->prefix('admin')->name('admin.')->group(function () {

@@ -35,9 +35,7 @@ class ApprovalsController extends Controller
         $claims = match ($stage) {
             ApprovalStage::Hod => Claim::awaitingHodDecision($user),
             ApprovalStage::Dean => Claim::awaitingDeanDecision($user),
-            // Finance's own visibility rule (all schools, unrestricted)
-            // lands with G2's Finance part.
-            ApprovalStage::Finance => abort(501),
+            ApprovalStage::Finance => Claim::awaitingFinanceDecision(),
         };
 
         $claims = $claims->with('lecturer')->orderBy('submitted_at')->get();
