@@ -20,6 +20,9 @@
     <a href="{{ route('hod.approvals.history') }}" class="{{ request()->routeIs('hod.approvals.history') ? $activeClass : $idleClass }}">
         <span class="material-symbols-outlined text-lg">history</span> History
     </a>
+    <a href="{{ route('hod.lecturers') }}" class="{{ request()->routeIs('hod.lecturers*') ? $activeClass : $idleClass }}">
+        <span class="material-symbols-outlined text-lg">person_add</span> Part-time lecturers
+    </a>
 @elseif ($user->isDean())
     <a href="{{ route('dean.approvals') }}" class="{{ request()->routeIs('dean.approvals') ? $activeClass : $idleClass }}">
         <span class="material-symbols-outlined text-lg">fact_check</span> Claims to review

@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Enums\ApprovalDecision;
+use App\Enums\ClaimStatus;
 use App\Enums\Qualification;
 use App\Exceptions\TimetableRefreshFailedException;
 use App\Models\Department;
@@ -42,6 +43,7 @@ class LecturerDashboardService
         }
 
         $claims = $this->claimsWithRejectionInfo($user);
+        $paidThisYear = $this->paidThisYear($claims);
 
         $refreshFailed = false;
 
@@ -69,6 +71,9 @@ class LecturerDashboardService
             sessionsByDay: $this->groupByDay($sessions),
             weeklyHours: (float) $sessions->sum('hours'),
             claims: $claims,
+            pendingClaimValue: $this->pendingClaimValue($claims),
+            paidThisYearTotal: $paidThisYear['total'],
+            paidThisYearCount: $paidThisYear['count'],
             departmentName: $department?->name,
             schoolName: $school?->name,
             qualificationLabel: $this->qualificationLabel($user->qualification),
@@ -80,6 +85,9 @@ class LecturerDashboardService
 
     protected function emptyData(User $user, bool $notLinked = false, bool $noLocalRecord = false): LecturerDashboardData
     {
+        $claims = $this->claimsWithRejectionInfo($user);
+        $paidThisYear = $this->paidThisYear($claims);
+
         return new LecturerDashboardData(
             user: $user,
             notLinked: $notLinked,
@@ -88,7 +96,10 @@ class LecturerDashboardService
             sessions: collect(),
             sessionsByDay: collect(),
             weeklyHours: 0.0,
-            claims: $this->claimsWithRejectionInfo($user),
+            claims: $claims,
+            pendingClaimValue: $this->pendingClaimValue($claims),
+            paidThisYearTotal: $paidThisYear['total'],
+            paidThisYearCount: $paidThisYear['count'],
             departmentName: null,
             schoolName: null,
             qualificationLabel: $this->qualificationLabel($user->qualification),
@@ -96,6 +107,33 @@ class LecturerDashboardService
             modulesAssigned: collect(),
             lastFetchedAt: null,
         );
+    }
+
+    /**
+     * The combined total_amount of every claim still moving through
+     * approval — submitted but not yet paid. Read from each claim's own
+     * snapshot total (frozen at submission), never recalculated here.
+     */
+    protected function pendingClaimValue(Collection $claims): float
+    {
+        return (float) $claims
+            ->whereIn('status', [ClaimStatus::Submitted, ClaimStatus::HodApproved, ClaimStatus::DeanApproved])
+            ->sum('total_amount');
+    }
+
+    /**
+     * @return array{total: float, count: int}
+     */
+    protected function paidThisYear(Collection $claims): array
+    {
+        $paidThisYear = $claims
+            ->where('status', ClaimStatus::Paid)
+            ->filter(fn ($claim) => $claim->paid_at?->year === now()->year);
+
+        return [
+            'total' => (float) $paidThisYear->sum('total_amount'),
+            'count' => $paidThisYear->count(),
+        ];
     }
 
     /**
