@@ -45,14 +45,15 @@ class ProfileNavigationTest extends TestCase
         $response->assertSee(route('profile.signature.update'), false);
     }
 
-    public function test_the_signature_section_does_not_render_for_a_lecturer(): void
+    public function test_the_signature_section_renders_for_a_lecturer(): void
     {
         $user = User::factory()->create(['role' => UserRole::Lecturer]);
 
         $response = $this->actingAs($user)->get(route('profile.edit'));
 
         $response->assertOk();
-        $response->assertDontSee(route('profile.signature.update'), false);
+        $response->assertSee('Signature');
+        $response->assertSee(route('profile.signature.update'), false);
     }
 
     public function test_the_bank_details_missing_submission_error_links_to_the_profile_page(): void

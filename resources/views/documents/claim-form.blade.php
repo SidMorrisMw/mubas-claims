@@ -1,0 +1,414 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+    @page {
+        margin: 22mm 18mm;
+    }
+
+    body {
+        font-family: 'Times New Roman', Times, serif;
+        font-size: 11pt;
+        color: #000;
+        line-height: 1.45;
+    }
+
+    .bank-details {
+        margin-bottom: 6px;
+    }
+
+    .bank-details p {
+        margin: 0;
+    }
+
+    .letterhead {
+        text-align: center;
+        margin: 10px 0 18px;
+    }
+
+    .letterhead .crest {
+        height: 60px;
+        margin: 0 auto 6px;
+        display: block;
+    }
+
+    .letterhead .university {
+        font-size: 15pt;
+        font-weight: bold;
+        letter-spacing: 0.5px;
+    }
+
+    .letterhead .university-sub {
+        font-size: 9pt;
+        text-transform: uppercase;
+        letter-spacing: 1px;
+        margin-top: 2px;
+    }
+
+    .letterhead .form-title {
+        font-size: 13pt;
+        font-weight: bold;
+        margin-top: 10px;
+        text-decoration: underline;
+    }
+
+    .field-line {
+        margin: 8px 0;
+    }
+
+    .field-label {
+        font-weight: bold;
+    }
+
+    .note {
+        font-size: 9.5pt;
+        font-style: italic;
+        margin: 4px 0 10px 20px;
+    }
+
+    .section {
+        margin: 12px 0;
+    }
+
+    .section-heading {
+        font-weight: bold;
+        margin-bottom: 4px;
+    }
+
+    table.grid {
+        width: 100%;
+        border-collapse: collapse;
+        margin-top: 4px;
+    }
+
+    table.grid th,
+    table.grid td {
+        border: 1px solid #000;
+        padding: 4px 6px;
+        font-size: 10pt;
+        vertical-align: top;
+    }
+
+    table.courses th {
+        background: #eee;
+        text-align: left;
+        width: 140px;
+    }
+
+    table.week-grid th {
+        background: #eee;
+        text-align: center;
+    }
+
+    table.week-grid td {
+        text-align: center;
+        width: 10%;
+    }
+
+    table.week-grid td.date-cell {
+        text-align: left;
+    }
+
+    .week-page {
+        margin-top: 10px;
+    }
+
+    .week-page.continued {
+        page-break-before: always;
+        padding-top: 4px;
+    }
+
+    .continued-marker {
+        font-size: 9.5pt;
+        font-style: italic;
+        margin-bottom: 4px;
+    }
+
+    .duty-row td.date-cell {
+        font-weight: bold;
+    }
+
+    .divider {
+        border: none;
+        border-top: 1px solid #000;
+        margin: 14px 0;
+    }
+
+    .signature-block {
+        margin-top: 8px;
+        page-break-inside: avoid;
+    }
+
+    .approval-section {
+        page-break-inside: avoid;
+    }
+
+    .signature-image {
+        height: 40px;
+        max-width: 160px;
+        display: block;
+        margin-bottom: 4px;
+    }
+
+    .signature-name {
+        font-weight: bold;
+    }
+
+    .signature-meta {
+        font-size: 9.5pt;
+        color: #333;
+    }
+
+    .empty-note {
+        font-size: 10pt;
+        font-style: italic;
+        color: #555;
+    }
+
+    .approval-comment {
+        font-size: 10pt;
+        font-style: italic;
+        margin-top: 3px;
+    }
+
+    .stamp-banner {
+        border: 2px solid #444;
+        color: #333;
+        text-align: center;
+        font-weight: bold;
+        font-size: 12pt;
+        letter-spacing: 0.5px;
+        padding: 8px;
+        margin: 0 0 16px;
+    }
+
+    .stamp-banner.rejected {
+        border-color: #b91c1c;
+        color: #b91c1c;
+    }
+
+    footer.doc-footer {
+        margin-top: 24px;
+        padding-top: 8px;
+        border-top: 1px solid #999;
+        font-size: 8.5pt;
+        color: #444;
+        text-align: center;
+    }
+</style>
+</head>
+<body>
+
+    <div class="bank-details">
+        <p><strong>BANK ACCOUNT DETAILS</strong></p>
+        <p>Bank Name: {{ $data->summary->bankName ?? '—' }}</p>
+        <p>ACC No: {{ $data->summary->accountNumber ?? '—' }}</p>
+    </div>
+
+    <div class="letterhead">
+        @if ($data->crestDataUri)
+            <img src="{{ $data->crestDataUri }}" class="crest">
+        @endif
+        <div class="university">MALAWI UNIVERSITY</div>
+        <div class="university-sub">of Business and Applied Sciences</div>
+        <div class="form-title">CLAIM FORM FOR PART-TIME APPOINTMENT</div>
+    </div>
+
+    @if ($data->stampText)
+        <div class="stamp-banner {{ $data->stampText === 'REJECTED' ? 'rejected' : '' }}">{{ $data->stampText }}</div>
+    @endif
+
+    <div class="field-line">
+        <span class="field-label">TO:</span> THE HEAD OF {{ strtoupper($data->departmentName ?? $data->claim->lecturer->department_code ?? '.......................') }} DEPARTMENT
+    </div>
+    <p class="note">
+        (NB: This form duly completed should be submitted to the Head of the Department concerned who should in
+        turn pass it on to the Registrar by the 15th day of each month)
+    </p>
+
+    <div class="field-line">
+        <span class="field-label">(a)</span> Name of Demonstrator/Lecturer: {{ $data->claim->lecturer->name }}
+    </div>
+
+    <div class="section">
+        <p class="section-heading">(b) Details of demonstrating or part-time lectures/tutorials</p>
+
+        @forelse ($data->summary->classSummaries->chunk(4) as $columns)
+            <table class="grid courses">
+                <tr>
+                    <th>Course (Code &amp; No.)</th>
+                    @foreach ($columns as $column)
+                        <td>{{ $column['module_code'] ?? $column['module_name'] ?? '—' }}</td>
+                    @endforeach
+                </tr>
+                <tr>
+                    <th>Number of students</th>
+                    @foreach ($columns as $column)
+                        <td>{{ $column['student_count'] ?? '—' }}</td>
+                    @endforeach
+                </tr>
+            </table>
+        @empty
+            <table class="grid courses">
+                <tr><th>Course (Code &amp; No.)</th><td>&nbsp;</td><td>&nbsp;</td><td>&nbsp;</td></tr>
+                <tr><th>Number of students</th><td>&nbsp;</td><td>&nbsp;</td><td>&nbsp;</td></tr>
+            </table>
+        @endforelse
+    </div>
+
+    <div class="section">
+        <p class="section-heading">(c) Actual daily contact hours of demonstrating/tutorial/lecturing</p>
+
+        @foreach ($data->weekPages as $pageIndex => $weeks)
+            <div class="week-page {{ $pageIndex > 0 ? 'continued' : '' }}">
+                @if ($pageIndex > 0)
+                    <p class="continued-marker">(continued) &mdash; Claim {{ $data->claim->reference }}</p>
+                @endif
+
+                <table class="grid week-grid">
+                    <tr>
+                        @foreach ($weeks as $week)
+                            <th colspan="2">WEEK {{ $week['start']->format('d/m') }}&ndash;{{ $week['end']->format('d/m') }}</th>
+                        @endforeach
+                    </tr>
+                    <tr>
+                        @foreach ($weeks as $week)
+                            <th>Date</th>
+                            <th>No. of Hours</th>
+                        @endforeach
+                    </tr>
+                    @for ($row = 0; $row < 5; $row++)
+                        <tr>
+                            @foreach ($weeks as $week)
+                                @php $day = $week['days'][$row]; @endphp
+                                <td class="date-cell">{{ $day['date']->format('d/m/Y') }}</td>
+                                <td>{{ $day['hours'] > 0 ? rtrim(rtrim(number_format($day['hours'], 2), '0'), '.') : '' }}</td>
+                            @endforeach
+                        </tr>
+                    @endfor
+
+                    @if ($loop->last)
+                        @foreach ($data->summary->duties as $duty)
+                            <tr class="duty-row">
+                                <td class="date-cell">{{ $duty->activity_type->label() }}{{ $duty->description ? ' — '.$duty->description : '' }}</td>
+                                <td>{{ rtrim(rtrim(number_format((float) $duty->hours, 2), '0'), '.') }}</td>
+                                @for ($i = 1; $i < count($weeks); $i++)
+                                    <td colspan="2">&nbsp;</td>
+                                @endfor
+                            </tr>
+                        @endforeach
+                    @endif
+                </table>
+            </div>
+        @endforeach
+    </div>
+
+    <div class="field-line">
+        <span class="field-label">(d)</span> Total contact hours of demonstrating/tutorials/lecturing during the above period:
+        <strong>{{ rtrim(rtrim(number_format($data->summary->totalHours, 2), '0'), '.') }} hours</strong>
+    </div>
+
+    <div class="field-line">
+        <span class="field-label">(e)</span> Rate per hour K {{ number_format((float) $data->summary->ratePerHour, 2) }}
+        / Total payment due K {{ number_format((float) $data->summary->totalAmount, 2) }}
+    </div>
+    <div class="signature-block">
+        @if ($data->lecturerSignatureDataUri)
+            <img src="{{ $data->lecturerSignatureDataUri }}" class="signature-image">
+        @endif
+        <p class="field-line">
+            Signature of Claimant: {{ $data->claim->lecturer->name }}
+            &nbsp;&nbsp;&nbsp; Date: {{ $data->claim->submitted_at?->format('d/m/Y') ?? '—' }}
+        </p>
+    </div>
+
+    <hr class="divider">
+
+    <div class="section approval-section">
+        <p class="field-line">
+            <span class="field-label">(f)</span> I confirm the claim and recommend that payment of
+            K {{ number_format((float) $data->summary->totalAmount, 2) }} should be made to
+            {{ $data->claim->lecturer->name }}.
+        </p>
+
+        @if ($data->hodApproval && $data->hodApproval->decision)
+            <div class="signature-block">
+                @if ($data->hodApproval->decision->value === 'approved' && $data->hodSignatureDataUri)
+                    <img src="{{ $data->hodSignatureDataUri }}" class="signature-image">
+                @endif
+                <p class="signature-name">{{ $data->hodApproval->approver->name }}</p>
+                <p class="signature-meta">
+                    {{ $data->hodApproval->decision->value === 'approved' ? 'Approved' : 'Rejected' }}
+                    &middot; Head of Department &middot; {{ $data->hodApproval->decided_at?->format('d/m/Y') }}
+                </p>
+                @if ($data->hodApproval->comment)
+                    <p class="approval-comment">&ldquo;{{ $data->hodApproval->comment }}&rdquo;</p>
+                @endif
+            </div>
+        @else
+            <p class="empty-note">Awaiting Head of Department review.</p>
+        @endif
+    </div>
+
+    <hr class="divider">
+
+    <div class="section approval-section">
+        <p class="field-line"><span class="field-label">TO:</span> Executive Dean</p>
+        <p class="field-line">I approve the above payment.</p>
+
+        @if ($data->deanApproval && $data->deanApproval->decision)
+            <div class="signature-block">
+                @if ($data->deanApproval->decision->value === 'approved' && $data->deanSignatureDataUri)
+                    <img src="{{ $data->deanSignatureDataUri }}" class="signature-image">
+                @endif
+                <p class="signature-name">{{ $data->deanApproval->approver->name }}</p>
+                <p class="signature-meta">
+                    {{ $data->deanApproval->decision->value === 'approved' ? 'Approved' : 'Rejected' }}
+                    &middot; Executive Dean &middot; {{ $data->deanApproval->decided_at?->format('d/m/Y') }}
+                </p>
+                @if ($data->deanApproval->comment)
+                    <p class="approval-comment">&ldquo;{{ $data->deanApproval->comment }}&rdquo;</p>
+                @endif
+            </div>
+        @else
+            <p class="empty-note">Awaiting Executive Dean approval.</p>
+        @endif
+    </div>
+
+    <hr class="divider">
+
+    <div class="section approval-section">
+        <p class="field-line"><span class="field-label">TO:</span> The Director of Finance for payment</p>
+
+        @if ($data->financeApproval && $data->financeApproval->decision)
+            <div class="signature-block">
+                @if ($data->financeApproval->decision->value === 'approved' && $data->financeSignatureDataUri)
+                    <img src="{{ $data->financeSignatureDataUri }}" class="signature-image">
+                @endif
+                <p class="signature-name">{{ $data->financeApproval->approver->name }}</p>
+                <p class="signature-meta">
+                    {{ $data->financeApproval->decision->value === 'approved' ? 'Marked as paid' : 'Rejected' }}
+                    &middot; Director of Finance
+                    @if ($data->financeApproval->decision->value === 'approved' && $data->claim->paid_at)
+                        &middot; Paid {{ $data->claim->paid_at->format('d/m/Y') }}
+                    @else
+                        &middot; {{ $data->financeApproval->decided_at?->format('d/m/Y') }}
+                    @endif
+                </p>
+                @if ($data->financeApproval->comment)
+                    <p class="approval-comment">&ldquo;{{ $data->financeApproval->comment }}&rdquo;</p>
+                @endif
+            </div>
+        @else
+            <p class="empty-note">Awaiting payment processing.</p>
+        @endif
+    </div>
+
+    <footer class="doc-footer">
+        This is a system-generated document and does not require a physical signature.
+        Claim reference: {{ $data->claim->reference }} — verify via the MUBAS Payment Claims system.
+    </footer>
+
+</body>
+</html>

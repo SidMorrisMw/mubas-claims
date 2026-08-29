@@ -11,7 +11,10 @@
             <h1 class="text-lg font-bold text-gray-900 mt-0.5">{{ $data->lecturer->name }}</h1>
             <p class="text-sm text-gray-500 mt-1">{{ $data->qualificationLabel }} &middot; {{ $data->departmentName }}</p>
         </div>
-        <a href="{{ route('dean.approvals') }}" class="min-h-11 inline-flex items-center justify-center bg-white border border-gray-200 hover:bg-gray-50 text-gray-700 text-sm font-medium px-4 rounded-md transition shrink-0">Back to queue</a>
+        <div class="flex gap-2 shrink-0">
+            <a href="{{ route('claims.document', $claim) }}" class="min-h-11 inline-flex items-center justify-center bg-white border border-gray-200 hover:bg-gray-50 text-gray-700 text-sm font-medium px-4 rounded-md transition">Download PDF</a>
+            <a href="{{ route('dean.approvals') }}" class="min-h-11 inline-flex items-center justify-center bg-white border border-gray-200 hover:bg-gray-50 text-gray-700 text-sm font-medium px-4 rounded-md transition">Back to queue</a>
+        </div>
     </div>
 
     {{-- Verification aid — the first thing to read, turns arithmetic into a glance. --}}

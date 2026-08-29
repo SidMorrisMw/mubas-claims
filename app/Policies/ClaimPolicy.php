@@ -33,6 +33,24 @@ class ClaimPolicy
         };
     }
 
+    /**
+     * Who may download the claim form PDF: the lecturer it belongs to, or
+     * any reviewer scoped to see it — the same department/school rule as
+     * review(), but not limited to whichever stage it currently sits at.
+     * An HOD can still pull the document after a claim has moved on to
+     * the Dean or been paid, not only while it's their turn to decide.
+     */
+    public function download(User $user, Claim $claim): bool
+    {
+        $claim->loadMissing('lecturer');
+
+        if ($user->role === UserRole::Lecturer) {
+            return $claim->lecturer_id === $user->id;
+        }
+
+        return $this->review($user, $claim);
+    }
+
     protected function deanCanReview(User $dean, Claim $claim): bool
     {
         if ($dean->school_code === null || $claim->lecturer->department_code === null) {

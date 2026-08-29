@@ -5,7 +5,11 @@
         </h2>
 
         <p class="mt-1 text-sm text-gray-600">
-            {{ __('Shown on claims you approve. This image is presentation only — the record of your decision is what actually approves a claim, so you can still approve without one.') }}
+            @if ($user->isLecturer())
+                {{ __('Shown on the claim form PDF. This image is presentation only — the record of your submission is what actually submits a claim, so you can still submit without one.') }}
+            @else
+                {{ __('Shown on claims you approve. This image is presentation only — the record of your decision is what actually approves a claim, so you can still approve without one.') }}
+            @endif
         </p>
     </header>
 
@@ -17,7 +21,11 @@
             </div>
         @else
             <p class="text-sm text-amber-700 bg-amber-50 border border-amber-100 rounded-md px-3.5 py-2.5">
-                {{ __("You haven't uploaded a signature yet. This is optional — you can still approve claims without one.") }}
+                @if ($user->isLecturer())
+                    {{ __("You haven't uploaded a signature yet. This is optional — you can still submit a claim without one.") }}
+                @else
+                    {{ __("You haven't uploaded a signature yet. This is optional — you can still approve claims without one.") }}
+                @endif
             </p>
         @endif
 
