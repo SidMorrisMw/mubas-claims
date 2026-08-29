@@ -1,27 +1,32 @@
-<x-guest-layout>
-    <div class="mb-4 text-sm text-gray-600">
-        {{ __('This is a secure area of the application. Please confirm your password before continuing.') }}
-    </div>
+<x-auth-card-layout title="Confirm Password">
+    <x-slot name="heading">Confirm your password</x-slot>
 
-    <form method="POST" action="{{ route('password.confirm') }}">
+    <p class="text-sm text-gray-600 mb-5">
+        {{ __('This is a secure area. Please confirm your password before continuing.') }}
+    </p>
+
+    <form method="POST" action="{{ route('password.confirm') }}" class="space-y-4">
         @csrf
 
-        <!-- Password -->
-        <div>
-            <x-input-label for="password" :value="__('Password')" />
-
-            <x-text-input id="password" class="block mt-1 w-full"
-                            type="password"
-                            name="password"
-                            required autocomplete="current-password" />
-
-            <x-input-error :messages="$errors->get('password')" class="mt-2" />
+        <div class="space-y-1.5">
+            <label for="password" class="text-sm text-gray-700 block">{{ __('Password') }}</label>
+            <input
+                type="password"
+                id="password"
+                name="password"
+                class="w-full min-h-11 bg-[#eef1f8] border border-transparent text-gray-800 rounded-md px-3.5 py-2.5 text-sm placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-[#1c1669]/25 focus:border-[#1c1669]/40 transition-all"
+                required
+                autofocus
+                autocomplete="current-password"
+            >
+            <x-input-error :messages="$errors->get('password')" class="mt-1" />
         </div>
 
-        <div class="flex justify-end mt-4">
-            <x-primary-button>
-                {{ __('Confirm') }}
-            </x-primary-button>
-        </div>
+        <button
+            type="submit"
+            class="w-full min-h-11 bg-[#1c1669] hover:bg-[#15114f] text-white text-sm font-semibold py-3 px-4 rounded-md shadow-sm transition-colors active:scale-[0.99] cursor-pointer"
+        >
+            {{ __('Confirm') }}
+        </button>
     </form>
-</x-guest-layout>
+</x-auth-card-layout>
