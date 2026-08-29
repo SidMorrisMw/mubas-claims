@@ -6,6 +6,7 @@ use App\Http\Controllers\Approvals\ApprovalsController;
 use App\Http\Controllers\Approvals\ClaimDecisionController;
 use App\Http\Controllers\Auth\InviteAcceptanceController;
 use App\Http\Controllers\BankDetailsController;
+use App\Http\Controllers\ClaimDocumentController;
 use App\Http\Controllers\Hod\PartTimeLecturersController;
 use App\Http\Controllers\Lecturer\ClaimBuilderController;
 use App\Http\Controllers\Lecturer\ClaimController;
@@ -126,6 +127,10 @@ Route::middleware('auth')->group(function () {
     Route::patch('/profile/signature', [SignatureController::class, 'update'])->name('profile.signature.update');
 
     Route::get('/signatures/{user}', [SignatureController::class, 'show'])->name('signatures.show');
+
+    // Shared across all four roles that may reach a given claim — the
+    // policy (not this middleware) does the real per-claim authorisation.
+    Route::get('/claims/{claim}/document', [ClaimDocumentController::class, 'download'])->name('claims.document');
 });
 
 require __DIR__.'/auth.php';

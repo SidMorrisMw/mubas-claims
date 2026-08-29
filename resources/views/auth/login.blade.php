@@ -15,18 +15,15 @@
     <div class="bg-white w-full max-w-[440px] md:max-w-[980px] rounded-xl shadow-lg overflow-hidden flex flex-col md:flex-row border border-gray-100">
 
         <!-- Left: form panel -->
-        <div class="w-full md:w-[44%] p-7 sm:p-9 lg:p-10 flex flex-col justify-between">
+        <div class="w-full md:w-[44%] p-7 sm:p-9 lg:p-8 flex flex-col justify-between">
 
             <div class="flex flex-col items-center text-center shrink-0">
                 <img
-                    src="https://accommodation.mubas.ac.mw/images/logo-white.png"
+                    src="{{ asset('images/MUBAS new logo.png') }}"
                     alt="MUBAS Crest Logo"
-                    class="h-20 w-auto object-contain mb-3"
+                    class="h-20 md:h-24 w-auto object-contain mb-3 md:mb-4"
                 >
-                <p class="text-xs font-bold text-gray-800 uppercase tracking-wide leading-snug max-w-[260px]">
-                    Malawi University of Business &amp; Applied Sciences
-                </p>
-                <p class="text-base font-extrabold text-gray-900 mt-3">Payment Claims System</p>
+                <p class="text-base font-extrabold text-gray-900 mt-1">Payment Claims System</p>
             </div>
 
             <x-auth-session-status class="mt-4 text-sm text-green-600 text-center" :status="session('status')" />
@@ -90,7 +87,13 @@
                 @endif
             </form>
 
-            <p class="text-[11px] text-gray-400 text-center mt-6">Form R.2704 &middot; Part-Time Lecturer Claims</p>
+            <a
+                href="#"
+                class="flex items-center justify-between gap-3 bg-[#eef2fb] border border-[#d7e3f9] rounded-md px-4 py-3 mt-6 text-[#148bc2] text-sm font-medium hover:bg-[#e4ecfa] transition-colors"
+            >
+                <span>Read Login Instructions Here</span>
+                <span class="material-symbols-outlined text-lg">open_in_new</span>
+            </a>
         </div>
 
         <!-- Right: image panel -->
