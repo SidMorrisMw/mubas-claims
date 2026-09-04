@@ -64,6 +64,7 @@ Route::middleware(['auth', 'role:hod'])->prefix('hod')->name('hod.')->group(func
 
     Route::post('/approvals/{claim}/approve', [ClaimDecisionController::class, 'approve'])->name('approvals.approve');
     Route::post('/approvals/{claim}/reject', [ClaimDecisionController::class, 'reject'])->name('approvals.reject');
+    Route::post('/approvals/bulk-approve', [ClaimDecisionController::class, 'bulkApprove'])->name('approvals.bulkApprove');
 
     // Single-segment — must stay after /approvals/history above, or that
     // literal second segment would be swallowed by {claim} instead.
@@ -88,6 +89,7 @@ Route::middleware(['auth', 'role:dean'])->prefix('dean')->name('dean.')->group(f
 
     Route::post('/approvals/{claim}/approve', [ClaimDecisionController::class, 'approve'])->name('approvals.approve');
     Route::post('/approvals/{claim}/reject', [ClaimDecisionController::class, 'reject'])->name('approvals.reject');
+    Route::post('/approvals/bulk-approve', [ClaimDecisionController::class, 'bulkApprove'])->name('approvals.bulkApprove');
 
     // Single-segment — must stay after /approvals/history above, or that
     // literal second segment would be swallowed by {claim} instead.
@@ -100,6 +102,7 @@ Route::middleware(['auth', 'role:finance'])->prefix('finance')->name('finance.')
 
     Route::post('/approvals/{claim}/approve', [ClaimDecisionController::class, 'approve'])->name('approvals.approve');
     Route::post('/approvals/{claim}/reject', [ClaimDecisionController::class, 'reject'])->name('approvals.reject');
+    Route::post('/approvals/bulk-approve', [ClaimDecisionController::class, 'bulkApprove'])->name('approvals.bulkApprove');
 
     // Single-segment — must stay after /approvals/history above, or that
     // literal second segment would be swallowed by {claim} instead.

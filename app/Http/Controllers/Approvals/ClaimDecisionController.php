@@ -6,9 +6,11 @@ use App\Enums\ApprovalStage;
 use App\Enums\UserRole;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Approvals\ApproveClaimRequest;
+use App\Http\Requests\Approvals\BulkApproveClaimsRequest;
 use App\Http\Requests\Approvals\RejectClaimRequest;
 use App\Models\Claim;
 use App\Models\User;
+use App\Services\ClaimBulkApprovalService;
 use App\Services\ClaimDecisionService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Facades\Gate;
@@ -21,7 +23,10 @@ use Illuminate\Support\Facades\Gate;
  */
 class ClaimDecisionController extends Controller
 {
-    public function __construct(protected ClaimDecisionService $decisions) {}
+    public function __construct(
+        protected ClaimDecisionService $decisions,
+        protected ClaimBulkApprovalService $bulkApprovals,
+    ) {}
 
     public function approve(ApproveClaimRequest $request, Claim $claim): RedirectResponse
     {
@@ -54,6 +59,32 @@ class ClaimDecisionController extends Controller
         $this->decisions->notifyOnRejection($decided, $rejection);
 
         return redirect()->route($this->queueRoute($user))->with('claim_rejected', $decided->id);
+    }
+
+    /**
+     * "Approve selected" — one call to ClaimBulkApprovalService, which
+     * runs every claim through the exact same approve() path as an
+     * individual approval. The posted ID list is untrusted input: shape
+     * validated here (BulkApproveClaimsRequest), authorisation and
+     * view-eligibility re-checked per claim inside the service.
+     */
+    public function bulkApprove(BulkApproveClaimsRequest $request): RedirectResponse
+    {
+        $user = $request->user();
+        $stage = $this->stageFor($user);
+
+        $claimIds = collect($request->validated('claim_ids'))
+            ->map(fn ($id) => (int) $id)
+            ->unique()
+            ->values()
+            ->all();
+
+        $result = $this->bulkApprovals->approve($user, $stage, $claimIds);
+
+        return redirect()->route($this->queueRoute($user))->with('bulk_approval_result', [
+            'succeeded' => $result->succeeded->count(),
+            'failed' => $result->failed->all(),
+        ]);
     }
 
     protected function stageFor(User $user): ApprovalStage

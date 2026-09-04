@@ -46,7 +46,7 @@ class ClaimDocumentBuilder
             claim: $claim,
             summary: $summary,
             departmentName: $department?->name,
-            weekPages: $this->buildWeekPages($summary->confirmedSessions),
+            weekPages: $this->buildWeekPages($summary->confirmedSessions, $claim->period_start, $claim->period_end),
             hodApproval: $hodApproval,
             deanApproval: $deanApproval,
             financeApproval: $financeApproval,
@@ -85,13 +85,13 @@ class ClaimDocumentBuilder
      */
     protected function crestDataUri(): ?string
     {
-        $path = public_path('images/MUBAS logo.jpg');
+        $path = public_path('images/MUBAS new logo.png');
 
         if (! file_exists($path)) {
             return null;
         }
 
-        return 'data:image/jpeg;base64,'.base64_encode(file_get_contents($path));
+        return 'data:image/png;base64,'.base64_encode(file_get_contents($path));
     }
 
     /**
@@ -119,18 +119,30 @@ class ClaimDocumentBuilder
      * full-semester claim's later weeks continue onto further pages
      * rather than being crammed into one.
      *
+     * A week is a calendar Monday-to-Friday regardless of the claim
+     * period, so the first or last week in a claim can run past either
+     * boundary (e.g. a period ending mid-week). Days outside
+     * [period_start, period_end] are blanked rather than dropped from the
+     * row entirely — every week-column in a page still has five rows, so
+     * columns stay aligned — and blanking never touches an hours figure,
+     * since a session can only exist on a date already inside the period.
+     *
      * @param  Collection<int, ClaimSession>  $confirmedSessions
-     * @return Collection<int, Collection<int, array{start: Carbon, end: Carbon, days: Collection<int, array{date: Carbon, hours: float}>}>>
+     * @return Collection<int, Collection<int, array{start: Carbon, end: Carbon, days: Collection<int, array{date: ?Carbon, hours: float}>}>>
      */
-    protected function buildWeekPages(Collection $confirmedSessions): Collection
+    protected function buildWeekPages(Collection $confirmedSessions, Carbon $periodStart, Carbon $periodEnd): Collection
     {
         $weeks = $confirmedSessions
             ->groupBy(fn (ClaimSession $session) => $session->session_date->copy()->startOfWeek(Carbon::MONDAY)->toDateString())
-            ->map(function (Collection $sessions, string $weekStart) {
+            ->map(function (Collection $sessions, string $weekStart) use ($periodStart, $periodEnd) {
                 $start = Carbon::parse($weekStart);
 
-                $days = collect(range(0, self::WORKING_DAYS_PER_WEEK - 1))->map(function (int $offset) use ($start, $sessions) {
+                $days = collect(range(0, self::WORKING_DAYS_PER_WEEK - 1))->map(function (int $offset) use ($start, $sessions, $periodStart, $periodEnd) {
                     $date = $start->copy()->addDays($offset);
+
+                    if ($date->lt($periodStart) || $date->gt($periodEnd)) {
+                        return ['date' => null, 'hours' => 0.0];
+                    }
 
                     $hours = $sessions
                         ->filter(fn (ClaimSession $session) => $session->session_date->isSameDay($date))

@@ -28,22 +28,9 @@
     }
 
     .letterhead .crest {
-        height: 60px;
+        height: 120px;
         margin: 0 auto 6px;
         display: block;
-    }
-
-    .letterhead .university {
-        font-size: 15pt;
-        font-weight: bold;
-        letter-spacing: 0.5px;
-    }
-
-    .letterhead .university-sub {
-        font-size: 9pt;
-        text-transform: uppercase;
-        letter-spacing: 1px;
-        margin-top: 2px;
     }
 
     .letterhead .form-title {
@@ -210,8 +197,6 @@
         @if ($data->crestDataUri)
             <img src="{{ $data->crestDataUri }}" class="crest">
         @endif
-        <div class="university">MALAWI UNIVERSITY</div>
-        <div class="university-sub">of Business and Applied Sciences</div>
         <div class="form-title">CLAIM FORM FOR PART-TIME APPOINTMENT</div>
     </div>
 
@@ -239,7 +224,7 @@
                 <tr>
                     <th>Course (Code &amp; No.)</th>
                     @foreach ($columns as $column)
-                        <td>{{ $column['module_code'] ?? $column['module_name'] ?? '—' }}</td>
+                        <td>{{ trim(($column['class_code'] ?? '').' '.($column['module_code'] ?? $column['module_name'] ?? '—')) }}</td>
                     @endforeach
                 </tr>
                 <tr>
@@ -282,7 +267,7 @@
                         <tr>
                             @foreach ($weeks as $week)
                                 @php $day = $week['days'][$row]; @endphp
-                                <td class="date-cell">{{ $day['date']->format('d/m/Y') }}</td>
+                                <td class="date-cell">{{ $day['date']?->format('d/m/Y') }}</td>
                                 <td>{{ $day['hours'] > 0 ? rtrim(rtrim(number_format($day['hours'], 2), '0'), '.') : '' }}</td>
                             @endforeach
                         </tr>
