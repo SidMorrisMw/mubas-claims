@@ -15,6 +15,25 @@
         <a href="{{ route('finance.approvals.history') }}" class="min-h-11 inline-flex items-center bg-white border border-gray-200 hover:bg-gray-50 text-gray-700 text-sm font-medium px-4 rounded-md transition">History</a>
     </div>
 
+    @if (session('bulk_approval_result'))
+        @php $result = session('bulk_approval_result'); @endphp
+        @if ($result['succeeded'] > 0)
+            <div class="bg-green-50 border border-green-100 text-green-800 text-sm rounded-xl px-4 py-3">
+                {{ $result['succeeded'] }} claim{{ $result['succeeded'] === 1 ? '' : 's' }} marked as paid.
+            </div>
+        @endif
+        @if (! empty($result['failed']))
+            <div class="bg-amber-50 border border-amber-100 text-amber-800 text-sm rounded-xl px-4 py-3">
+                <p class="font-medium">{{ count($result['failed']) }} claim{{ count($result['failed']) === 1 ? '' : 's' }} could not be marked as paid:</p>
+                <ul class="list-disc list-inside mt-1 space-y-0.5">
+                    @foreach ($result['failed'] as $failure)
+                        <li>{{ $failure['reference'] ?? ('Claim #'.$failure['claim_id']) }} — {{ $failure['reason'] }}</li>
+                    @endforeach
+                </ul>
+            </div>
+        @endif
+    @endif
+
     <section class="bg-white rounded-xl border border-gray-100 overflow-hidden">
         <div class="px-5 sm:px-6 py-4 border-b border-gray-100 flex items-center justify-between gap-3">
             <h2 class="text-sm font-semibold text-gray-900">Ready for payment</h2>
@@ -27,55 +46,81 @@
                 <p class="text-sm text-gray-600 max-w-sm">Nothing is waiting on you right now. Claims will appear here once a Dean approves one.</p>
             </div>
         @else
-            {{-- Below sm: stacked cards --}}
-            <div class="sm:hidden divide-y divide-gray-100">
-                @foreach ($claims as $claim)
-                    <a href="{{ route('finance.approvals.show', $claim) }}" class="block p-4 space-y-1.5 hover:bg-gray-50/70 transition min-h-11">
-                        <div class="flex items-start justify-between gap-3">
-                            <p class="text-sm font-semibold text-gray-900">{{ $claim->reference }}</p>
-                            <p class="text-sm font-semibold text-[#1c1669] shrink-0">MWK {{ number_format((float) $claim->total_amount, 2) }}</p>
+            <x-bulk-approval :claims="$claims" :viewed-claim-ids="$viewedClaimIds" :bulk-approve-route="route('finance.approvals.bulkApprove')">
+                {{-- Below sm: stacked cards --}}
+                <div class="sm:hidden divide-y divide-gray-100">
+                    @foreach ($claims as $claim)
+                        @php $viewed = $viewedClaimIds->contains($claim->id); @endphp
+                        <div class="p-4 flex items-start gap-3">
+                            <label class="min-h-11 min-w-11 flex items-center justify-center shrink-0 cursor-pointer">
+                                @if ($viewed)
+                                    <input type="checkbox" x-model="selected" value="{{ $claim->id }}" class="w-5 h-5 accent-[#1c1669] rounded cursor-pointer">
+                                @else
+                                    <input type="checkbox" disabled class="w-5 h-5 rounded opacity-40 cursor-not-allowed">
+                                @endif
+                            </label>
+                            <a href="{{ route('finance.approvals.show', $claim) }}" class="min-w-0 flex-1 space-y-1.5 hover:bg-gray-50/70 transition min-h-11">
+                                <div class="flex items-start justify-between gap-3">
+                                    <p class="text-sm font-semibold text-gray-900">{{ $claim->reference }}</p>
+                                    <p class="text-sm font-semibold text-[#1c1669] shrink-0">MWK {{ number_format((float) $claim->total_amount, 2) }}</p>
+                                </div>
+                                <p class="text-sm text-gray-700">{{ $claim->lecturer->name }}</p>
+                                <p class="text-xs text-gray-500">{{ $claim->qualification_snapshot?->label() }} &middot; {{ $claim->period_label ?? $claim->period_start->format('d M Y') }}</p>
+                                <p class="text-xs text-gray-500">{{ $hoursFmt($claim->total_hours) }} hrs &middot; submitted {{ $claim->submitted_at->diffForHumans() }}</p>
+                                @unless ($viewed)
+                                    <p class="text-xs text-amber-700">Open this claim before approving</p>
+                                @endunless
+                            </a>
                         </div>
-                        <p class="text-sm text-gray-700">{{ $claim->lecturer->name }}</p>
-                        <p class="text-xs text-gray-500">{{ $claim->qualification_snapshot?->label() }} &middot; {{ $claim->period_label ?? $claim->period_start->format('d M Y') }}</p>
-                        <p class="text-xs text-gray-500">{{ $hoursFmt($claim->total_hours) }} hrs &middot; submitted {{ $claim->submitted_at->diffForHumans() }}</p>
-                    </a>
-                @endforeach
-            </div>
+                    @endforeach
+                </div>
 
-            {{-- sm and up: table --}}
-            <div class="hidden sm:block overflow-x-auto">
-                <table class="w-full text-left text-sm">
-                    <thead class="bg-[#f7f9fd] text-gray-500 text-xs border-b border-gray-100">
-                        <tr>
-                            <th class="px-5 sm:px-6 py-3 font-medium">Claim</th>
-                            <th class="px-4 py-3 font-medium">Lecturer</th>
-                            <th class="px-4 py-3 font-medium">Period</th>
-                            <th class="px-4 py-3 font-medium text-right">Hours</th>
-                            <th class="px-4 py-3 font-medium text-right">Amount</th>
-                            <th class="px-4 py-3 font-medium">Submitted</th>
-                            <th class="px-5 sm:px-6 py-3 font-medium text-right">&nbsp;</th>
-                        </tr>
-                    </thead>
-                    <tbody class="divide-y divide-gray-100">
-                        @foreach ($claims as $claim)
-                            <tr class="hover:bg-gray-50/70 transition">
-                                <td class="px-5 sm:px-6 py-3.5 font-semibold text-gray-900 whitespace-nowrap">{{ $claim->reference }}</td>
-                                <td class="px-4 py-3.5">
-                                    <p class="font-medium text-gray-900 whitespace-nowrap">{{ $claim->lecturer->name }}</p>
-                                    <p class="text-xs text-gray-500 whitespace-nowrap">{{ $claim->qualification_snapshot?->label() }}</p>
-                                </td>
-                                <td class="px-4 py-3.5 text-gray-600 whitespace-nowrap">{{ $claim->period_label ?? $claim->period_start->format('d M Y') }}</td>
-                                <td class="px-4 py-3.5 text-right text-gray-900 whitespace-nowrap">{{ $hoursFmt($claim->total_hours) }}</td>
-                                <td class="px-4 py-3.5 text-right font-semibold text-gray-900 whitespace-nowrap">MWK {{ number_format((float) $claim->total_amount, 2) }}</td>
-                                <td class="px-4 py-3.5 text-gray-500 whitespace-nowrap">{{ $claim->submitted_at->diffForHumans() }}</td>
-                                <td class="px-5 sm:px-6 py-3.5 text-right whitespace-nowrap">
-                                    <a href="{{ route('finance.approvals.show', $claim) }}" class="min-h-11 inline-flex items-center bg-[#1c1669] hover:bg-[#15114f] text-white text-xs font-semibold px-3 rounded-md transition">Review</a>
-                                </td>
+                {{-- sm and up: table --}}
+                <div class="hidden sm:block overflow-x-auto">
+                    <table class="w-full text-left text-sm">
+                        <thead class="bg-[#f7f9fd] text-gray-500 text-xs border-b border-gray-100">
+                            <tr>
+                                <th class="px-5 sm:px-6 py-3 font-medium">&nbsp;</th>
+                                <th class="px-4 py-3 font-medium">Claim</th>
+                                <th class="px-4 py-3 font-medium">Lecturer</th>
+                                <th class="px-4 py-3 font-medium">Period</th>
+                                <th class="px-4 py-3 font-medium text-right">Hours</th>
+                                <th class="px-4 py-3 font-medium text-right">Amount</th>
+                                <th class="px-4 py-3 font-medium">Submitted</th>
+                                <th class="px-5 sm:px-6 py-3 font-medium text-right">&nbsp;</th>
                             </tr>
-                        @endforeach
-                    </tbody>
-                </table>
-            </div>
+                        </thead>
+                        <tbody class="divide-y divide-gray-100">
+                            @foreach ($claims as $claim)
+                                @php $viewed = $viewedClaimIds->contains($claim->id); @endphp
+                                <tr class="hover:bg-gray-50/70 transition">
+                                    <td class="px-5 sm:px-6 py-3.5 whitespace-nowrap">
+                                        <label class="min-h-11 min-w-11 flex items-center justify-center cursor-pointer" title="{{ $viewed ? '' : 'Open this claim before approving' }}">
+                                            @if ($viewed)
+                                                <input type="checkbox" x-model="selected" value="{{ $claim->id }}" class="w-4 h-4 accent-[#1c1669] rounded cursor-pointer">
+                                            @else
+                                                <input type="checkbox" disabled class="w-4 h-4 rounded opacity-40 cursor-not-allowed">
+                                            @endif
+                                        </label>
+                                    </td>
+                                    <td class="px-4 py-3.5 font-semibold text-gray-900 whitespace-nowrap">{{ $claim->reference }}</td>
+                                    <td class="px-4 py-3.5">
+                                        <p class="font-medium text-gray-900 whitespace-nowrap">{{ $claim->lecturer->name }}</p>
+                                        <p class="text-xs text-gray-500 whitespace-nowrap">{{ $claim->qualification_snapshot?->label() }}</p>
+                                    </td>
+                                    <td class="px-4 py-3.5 text-gray-600 whitespace-nowrap">{{ $claim->period_label ?? $claim->period_start->format('d M Y') }}</td>
+                                    <td class="px-4 py-3.5 text-right text-gray-900 whitespace-nowrap">{{ $hoursFmt($claim->total_hours) }}</td>
+                                    <td class="px-4 py-3.5 text-right font-semibold text-gray-900 whitespace-nowrap">MWK {{ number_format((float) $claim->total_amount, 2) }}</td>
+                                    <td class="px-4 py-3.5 text-gray-500 whitespace-nowrap">{{ $claim->submitted_at->diffForHumans() }}</td>
+                                    <td class="px-5 sm:px-6 py-3.5 text-right whitespace-nowrap">
+                                        <a href="{{ route('finance.approvals.show', $claim) }}" class="min-h-11 inline-flex items-center bg-[#1c1669] hover:bg-[#15114f] text-white text-xs font-semibold px-3 rounded-md transition">Review</a>
+                                    </td>
+                                </tr>
+                            @endforeach
+                        </tbody>
+                    </table>
+                </div>
+            </x-bulk-approval>
         @endif
     </section>
 

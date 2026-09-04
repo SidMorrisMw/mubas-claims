@@ -8,6 +8,7 @@ use App\Enums\UserRole;
 use App\Http\Controllers\Controller;
 use App\Models\Claim;
 use App\Models\ClaimApproval;
+use App\Models\ClaimView;
 use App\Models\User;
 use App\Services\ClaimReviewBuilder;
 use Illuminate\Http\Request;
@@ -40,7 +41,11 @@ class ApprovalsController extends Controller
 
         $claims = $claims->with('lecturer')->orderBy('submitted_at')->get();
 
-        return view($this->viewPrefix($user).'.index', ['claims' => $claims]);
+        $viewedClaimIds = ClaimView::where('user_id', $user->id)
+            ->whereIn('claim_id', $claims->pluck('id'))
+            ->pluck('claim_id');
+
+        return view($this->viewPrefix($user).'.index', ['claims' => $claims, 'viewedClaimIds' => $viewedClaimIds]);
     }
 
     public function show(Request $request, Claim $claim): View
@@ -49,6 +54,15 @@ class ApprovalsController extends Controller
 
         $user = $request->user();
         $stage = ApprovalStage::forRole($user->role);
+
+        // The evidence bulk approval leans on — and part of the audit
+        // trail regardless: a record that this approver actually opened
+        // the claim, not just that a decision exists. Refreshed on every
+        // visit rather than kept as a first-view timestamp.
+        ClaimView::updateOrCreate(
+            ['claim_id' => $claim->id, 'user_id' => $user->id],
+            ['viewed_at' => now()]
+        );
 
         $canDecide = $stage !== null && $claim->status === $stage->requiredCurrentStatus();
 
