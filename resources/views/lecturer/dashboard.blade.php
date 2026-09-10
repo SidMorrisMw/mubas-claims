@@ -266,8 +266,11 @@
                             <div class="border-b border-gray-100 last:border-b-0">
                                 <div class="px-5 sm:px-6 py-2.5 bg-[#f7f9fd] text-xs font-semibold uppercase tracking-wide text-gray-500">{{ $day }}</div>
 
-                                {{-- Below sm: stacked cards, no horizontal scrolling --}}
-                                <div class="sm:hidden divide-y divide-gray-100">
+                                {{-- Below xl: stacked cards, no horizontal scrolling. The table's real
+                                     available width is squeezed by the sidebar nav plus the 2/3-width
+                                     content column (lg:col-span-2) the dashboard grid switches to at lg,
+                                     so a 6-column table doesn't have room to read well until xl. --}}
+                                <div class="xl:hidden divide-y divide-gray-100">
                                     @foreach ($daySessions as $session)
                                         <div class="p-4 space-y-1.5">
                                             <h4 class="text-sm font-semibold text-gray-900">{{ $session['time'] ?? 'Time not set' }}</h4>
@@ -275,34 +278,36 @@
                                             <p class="text-sm text-gray-600"><span class="text-gray-400">Class:</span> {{ $session['class_code'] ?? '—' }}</p>
                                             <p class="text-sm text-gray-600"><span class="text-gray-400">Room:</span> {{ $session['room'] ?? '—' }}</p>
                                             <p class="text-sm text-gray-600"><span class="text-gray-400">Hours:</span> {{ $session['hours'] }}</p>
-                                            <span class="inline-block bg-blue-50 text-blue-700 text-xs font-semibold px-2.5 py-1 rounded-full mt-1">{{ $session['semester_name'] ?? ('Semester '.$session['semester_id']) }}</span>
+                                            <span class="inline-block bg-blue-50 text-blue-700 text-xs font-semibold px-2.5 py-1 rounded-full mt-1 break-words">{{ $session['semester_short'] ?? ('Sem '.$session['semester_id']) }}</span>
                                         </div>
                                     @endforeach
                                 </div>
 
-                                {{-- sm and up: table --}}
-                                <div class="hidden sm:block overflow-x-auto">
-                                    <table class="w-full text-left text-sm">
+                                {{-- xl and up: table. table-fixed with percentage columns (rather than
+                                     content-driven auto widths) so long cell text wraps within its own
+                                     column instead of forcing the table wider than its container. --}}
+                                <div class="hidden xl:block">
+                                    <table class="w-full table-fixed text-left text-sm">
                                         <thead class="text-gray-500 text-xs">
                                             <tr>
-                                                <th class="px-5 sm:px-6 py-2 font-medium">Time</th>
-                                                <th class="px-4 py-2 font-medium">Module</th>
-                                                <th class="px-4 py-2 font-medium">Class</th>
-                                                <th class="px-4 py-2 font-medium">Room</th>
-                                                <th class="px-4 py-2 font-medium text-right">Hours</th>
-                                                <th class="px-5 sm:px-6 py-2 font-medium">Semester</th>
+                                                <th class="w-[17%] min-w-0 px-5 sm:px-6 py-2 font-medium break-words">Time</th>
+                                                <th class="w-[25%] min-w-0 px-4 py-2 font-medium break-words">Module</th>
+                                                <th class="w-[11%] min-w-0 px-4 py-2 font-medium break-words">Class</th>
+                                                <th class="w-[13%] min-w-0 px-4 py-2 font-medium break-words">Room</th>
+                                                <th class="w-[11%] min-w-0 px-4 py-2 font-medium text-right break-words">Hours</th>
+                                                <th class="w-[23%] min-w-0 px-5 sm:px-6 py-2 font-medium break-words">Semester</th>
                                             </tr>
                                         </thead>
                                         <tbody class="divide-y divide-gray-100">
                                             @foreach ($daySessions as $session)
                                                 <tr>
-                                                    <td class="px-5 sm:px-6 py-3 font-medium text-gray-900 whitespace-nowrap">{{ $session['time'] ?? 'Not set' }}</td>
-                                                    <td class="px-4 py-3 text-gray-700 break-words">{{ $session['module_name'] ?? $session['module_code'] ?? 'Not set' }}</td>
-                                                    <td class="px-4 py-3 text-gray-500 whitespace-nowrap">{{ $session['class_code'] ?? '—' }}</td>
-                                                    <td class="px-4 py-3 text-gray-500 whitespace-nowrap">{{ $session['room'] ?? '—' }}</td>
-                                                    <td class="px-4 py-3 text-right text-gray-700">{{ $session['hours'] }}</td>
-                                                    <td class="px-5 sm:px-6 py-3">
-                                                        <span class="inline-block bg-blue-50 text-blue-700 text-xs font-semibold px-2.5 py-1 rounded-full whitespace-nowrap">{{ $session['semester_name'] ?? ('Semester '.$session['semester_id']) }}</span>
+                                                    <td class="min-w-0 px-5 sm:px-6 py-3 font-medium text-gray-900 break-words">{{ $session['time'] ?? 'Not set' }}</td>
+                                                    <td class="min-w-0 px-4 py-3 text-gray-700 break-words">{{ $session['module_name'] ?? $session['module_code'] ?? 'Not set' }}</td>
+                                                    <td class="min-w-0 px-4 py-3 text-gray-500 break-words">{{ $session['class_code'] ?? '—' }}</td>
+                                                    <td class="min-w-0 px-4 py-3 text-gray-500 break-words">{{ $session['room'] ?? '—' }}</td>
+                                                    <td class="min-w-0 px-4 py-3 text-right text-gray-700 break-words">{{ $session['hours'] }}</td>
+                                                    <td class="min-w-0 px-5 sm:px-6 py-3">
+                                                        <span class="inline-block max-w-full bg-blue-50 text-blue-700 text-xs font-semibold px-2.5 py-1 rounded-full break-words">{{ $session['semester_short'] ?? ('Sem '.$session['semester_id']) }}</span>
                                                     </td>
                                                 </tr>
                                             @endforeach

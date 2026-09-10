@@ -54,6 +54,81 @@ class DashboardTest extends TestCase
         $response->assertDontSee('semester_id', false);
     }
 
+    /**
+     * The weekly timetable must always read Monday through Friday, never
+     * whatever order the API happened to return the day slots in — and it
+     * must tolerate the API's inconsistent day-name casing/whitespace
+     * (mirrors the same normalization ClaimSessionExpander::WEEKDAYS does).
+     */
+    public function test_timetable_days_render_in_weekday_order_regardless_of_api_order_or_casing(): void
+    {
+        $user = User::factory()->create(['timetable_username' => 'enkhoma']);
+
+        TimetableLecturer::create([
+            'username' => 'enkhoma',
+            'modules' => [
+                ['module_code' => 'CS101', 'class_code' => 'BSE1', 'semester_id' => 3],
+            ],
+        ]);
+
+        Semester::create(['external_id' => 3, 'name' => 'Semester 1, 2025/2026', 'start_date' => '2025-09-01']);
+
+        Http::fake([
+            'https://timetable.test/api/v1/class-timetable/BSE1/3' => Http::response([
+                'data' => [
+                    ['lecturer' => 'enkhoma', 'day' => 'Friday', 'time' => '08:00 - 10:00', 'module_code' => 'CS101', 'room' => 'NT-1'],
+                    ['lecturer' => 'enkhoma', 'day' => 'Monday', 'time' => '08:00 - 10:00', 'module_code' => 'CS101', 'room' => 'NT-2'],
+                    ['lecturer' => 'enkhoma', 'day' => 'WEDNESDAY ', 'time' => '08:00 - 10:00', 'module_code' => 'CS101', 'room' => 'NT-3'],
+                    ['lecturer' => 'enkhoma', 'day' => ' Tuesday', 'time' => '08:00 - 10:00', 'module_code' => 'CS101', 'room' => 'NT-4'],
+                    ['lecturer' => 'enkhoma', 'day' => 'thursday', 'time' => '08:00 - 10:00', 'module_code' => 'CS101', 'room' => 'NT-5'],
+                ],
+            ]),
+        ]);
+
+        $response = $this->actingAs($user)->get(route('lecturer.dashboard'));
+
+        $response->assertOk();
+        $response->assertSeeInOrder(['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday']);
+    }
+
+    /**
+     * The timetable badge must show the space-constrained short label
+     * ("Sem 1") — using the fuller label here is what caused it to be cut
+     * off / force the table to scroll sideways.
+     */
+    public function test_timetable_semester_badge_uses_the_short_label(): void
+    {
+        $user = User::factory()->create(['timetable_username' => 'enkhoma']);
+
+        TimetableLecturer::create([
+            'username' => 'enkhoma',
+            'modules' => [
+                ['module_code' => 'CS101', 'class_code' => 'BSE1', 'semester_id' => 3],
+            ],
+        ]);
+
+        Semester::create([
+            'external_id' => 3,
+            'name' => 'Semester 1, 2025/2026',
+            'start_date' => '2025-09-01',
+            'semester_number' => 1,
+        ]);
+
+        Http::fake([
+            'https://timetable.test/api/v1/class-timetable/BSE1/3' => Http::response([
+                'data' => [
+                    ['lecturer' => 'enkhoma', 'day' => 'Monday', 'time' => '07:30 - 09:20', 'module_code' => 'CS101', 'room' => 'NT-4'],
+                ],
+            ]),
+        ]);
+
+        $response = $this->actingAs($user)->get(route('lecturer.dashboard'));
+
+        $response->assertOk();
+        $response->assertSee('Sem 1');
+        $response->assertDontSee('Semester 1 (2025/2026)');
+    }
+
     public function test_dashboard_shows_not_linked_message_when_no_timetable_username(): void
     {
         $user = User::factory()->create(['timetable_username' => null]);
