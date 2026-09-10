@@ -23,8 +23,8 @@ use Illuminate\Support\Collection;
 class LecturerDashboardService
 {
     protected const DAY_ORDER = [
-        'Monday' => 1, 'Tuesday' => 2, 'Wednesday' => 3, 'Thursday' => 4,
-        'Friday' => 5, 'Saturday' => 6, 'Sunday' => 7,
+        'monday' => 1, 'tuesday' => 2, 'wednesday' => 3, 'thursday' => 4,
+        'friday' => 5, 'saturday' => 6, 'sunday' => 7,
     ];
 
     public function __construct(protected TimetableApiClient $client) {}
@@ -170,16 +170,30 @@ class LecturerDashboardService
 
     /**
      * Sessions sorted by day-of-week then time, grouped under each day name.
+     *
+     * The API's day casing/whitespace is inconsistent (mirrors the same
+     * quirk ClaimSessionExpander::WEEKDAYS works around), so raw values are
+     * normalized before both the sort lookup and the group key — otherwise
+     * an unmatched variant silently falls to the end of the week, and the
+     * same weekday can split into two separate groups.
      */
     protected function groupByDay(Collection $sessions): Collection
     {
         return $sessions
+            ->map(fn ($session) => [...$session, 'day' => $this->normalizeDayName($session['day'] ?? null)])
             ->sortBy(fn ($session) => sprintf(
                 '%d-%s',
-                self::DAY_ORDER[$session['day']] ?? 8,
+                self::DAY_ORDER[strtolower($session['day'] ?? '')] ?? 8,
                 $session['time'] ?? ''
             ))
             ->groupBy(fn ($session) => $session['day'] ?? 'Unscheduled');
+    }
+
+    protected function normalizeDayName(?string $day): ?string
+    {
+        $day = trim((string) $day);
+
+        return $day === '' ? null : ucfirst(strtolower($day));
     }
 
     /**
