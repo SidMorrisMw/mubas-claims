@@ -3,11 +3,11 @@
 
     $statusBadge = function ($claim) {
         return match ($claim->status->value) {
-            'hod_approved' => ['label' => 'Approved by HOD — awaiting Dean review', 'class' => 'bg-blue-50 text-blue-700'],
-            'dean_approved' => ['label' => 'Approved by Dean — awaiting payment', 'class' => 'bg-blue-50 text-blue-700'],
+            'hod_approved' => ['label' => 'Approved by HOD, awaiting Dean review', 'class' => 'bg-blue-50 text-blue-700'],
+            'dean_approved' => ['label' => 'Approved by Dean, awaiting payment', 'class' => 'bg-blue-50 text-blue-700'],
             'paid' => ['label' => 'Paid', 'class' => 'bg-green-50 text-green-700'],
             'rejected' => ['label' => 'Returned for changes', 'class' => 'bg-amber-50 text-amber-700'],
-            'submitted' => ['label' => 'Resubmitted — awaiting HOD decision', 'class' => 'bg-blue-50 text-blue-700'],
+            'submitted' => ['label' => 'Resubmitted, awaiting HOD decision', 'class' => 'bg-blue-50 text-blue-700'],
             default => ['label' => $claim->status->label(), 'class' => 'bg-gray-100 text-gray-700'],
         };
     };

@@ -2,7 +2,7 @@
 
     <div class="bg-white rounded-xl p-5 sm:p-6 border border-gray-100">
         <h1 class="text-xl font-bold text-gray-900">Hourly rates</h1>
-        <p class="text-sm text-gray-500 mt-1">Every activity type — teaching, marking, invigilation, consultation — is paid at the lecturer's qualification rate. Only the hours differ.</p>
+        <p class="text-sm text-gray-500 mt-1">Every activity type (teaching, marking, invigilation, consultation) is paid at the lecturer's qualification rate. Only the hours differ.</p>
     </div>
 
     @if (session('success'))
@@ -22,7 +22,7 @@
                     <p class="text-sm text-gray-500 mt-1">Set by {{ $rate->creator?->name ?? 'Unknown' }}</p>
                 @else
                     <p class="text-lg font-semibold text-gray-900 mt-1">Not set</p>
-                    <p class="text-sm text-gray-500 mt-1">No rate applies yet — claims for this qualification will fail to calculate.</p>
+                    <p class="text-sm text-gray-500 mt-1">No rate applies yet. Claims for this qualification will fail to calculate.</p>
                 @endif
             </div>
         @endforeach
@@ -33,7 +33,7 @@
         <section class="bg-white rounded-xl border border-gray-100 lg:col-span-1">
             <div class="px-5 sm:px-6 py-4 border-b border-gray-100">
                 <h2 class="text-sm font-semibold text-gray-900">Add a new rate</h2>
-                <p class="text-sm text-gray-500 mt-0.5">Always inserts a new row — existing rates are never edited, so past claims stay explainable.</p>
+                <p class="text-sm text-gray-500 mt-0.5">Always inserts a new row. Existing rates are never edited, so past claims stay explainable.</p>
             </div>
 
             <form method="POST" action="{{ route('admin.rates.store') }}" class="p-5 sm:p-6 space-y-4">

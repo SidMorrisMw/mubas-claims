@@ -207,7 +207,7 @@
                 @unless (auth()->user()->signature_path)
                     <div class="bg-[#f7f9fd] border border-gray-100 rounded-xl p-4">
                         <p class="text-sm text-gray-600">
-                            You haven't uploaded a signature yet — you can still mark claims as paid without one, but you can add one on your
+                            You haven't uploaded a signature yet. You can still mark claims as paid without one, but you can add one on your
                             <a href="{{ route('profile.edit') }}" class="font-semibold text-[#148bc2] underline">profile</a>.
                         </p>
                     </div>
@@ -239,7 +239,7 @@
                     </div>
                 </div>
 
-                <p class="text-sm text-gray-600">This records that payment has already been made through payroll — it doesn't send money anywhere itself. This is what your record will show:</p>
+                <p class="text-sm text-gray-600">This records that payment has already been made through payroll. It doesn't send money anywhere itself. This is what your record will show:</p>
 
                 <x-approval-signature :approval="$previewApproval" />
 
@@ -261,13 +261,13 @@
         <div id="reject-modal" class="hidden fixed inset-0 z-50 bg-black/40 flex items-end sm:items-center justify-center">
             <div role="dialog" aria-modal="true" aria-labelledby="reject-modal-title" class="bg-white w-full sm:max-w-sm rounded-t-2xl sm:rounded-xl p-5 sm:p-6 space-y-4 max-h-[90vh] overflow-y-auto">
                 <h2 id="reject-modal-title" class="text-lg font-bold text-gray-900">Reject this claim?</h2>
-                <p class="text-sm text-gray-600">This returns it to {{ $data->lecturer->name }} to fix and resubmit. Explain what needs to change — they will only see this comment to go on.</p>
+                <p class="text-sm text-gray-600">This returns it to {{ $data->lecturer->name }} to fix and resubmit. Explain what needs to change. It's the only thing they'll see.</p>
 
                 <form method="POST" action="{{ route('finance.approvals.reject', $claim) }}" class="space-y-3">
                     @csrf
                     <div>
                         <label for="reject-comment" class="text-sm text-gray-700 block mb-1.5">Reason <span class="text-red-500">*</span></label>
-                        <textarea id="reject-comment" name="comment" rows="3" required class="w-full bg-[#eef1f8] border border-transparent rounded-md px-3.5 py-2.5 text-sm placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-[#1c1669]/25 transition" placeholder="e.g. The account number on file doesn't match the lecturer's ID records — please confirm with them."></textarea>
+                        <textarea id="reject-comment" name="comment" rows="3" required class="w-full bg-[#eef1f8] border border-transparent rounded-md px-3.5 py-2.5 text-sm placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-[#1c1669]/25 transition" placeholder="e.g. The account number on file doesn't match the lecturer's ID records. Please confirm with them."></textarea>
                     </div>
                     <div class="flex flex-col-reverse sm:flex-row gap-3">
                         <button type="button" id="cancel-reject-modal" class="min-h-11 flex-1 bg-white border border-gray-200 hover:bg-gray-50 text-gray-700 text-sm font-medium rounded-md transition cursor-pointer">Cancel</button>

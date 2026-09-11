@@ -49,7 +49,7 @@
         <div class="mt-4">
             <x-input-label for="account_holder_name" value="Account holder name" />
             <x-text-input id="account_holder_name" class="block mt-1 w-full min-h-11" type="text" name="account_holder_name" :value="old('account_holder_name', $lecturer->name)" required />
-            <p class="text-xs text-gray-500 mt-1">Prefilled from your name — change this if the account is held jointly or under a different name.</p>
+            <p class="text-xs text-gray-500 mt-1">Prefilled from your name. Change this if the account is held jointly or under a different name.</p>
             <x-input-error :messages="$errors->get('account_holder_name')" class="mt-2" />
         </div>
 

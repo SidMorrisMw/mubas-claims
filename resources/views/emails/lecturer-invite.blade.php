@@ -5,7 +5,7 @@
 
     <p>
         {{ $lecturer->onboardedBy?->name ?? 'Your Head of Department' }} has given you access to MUBAS Payment
-        Claims — the system used to submit and track part-time teaching payment claims.
+        Claims, the system used to submit and track part-time teaching payment claims.
     </p>
 
     <p>To finish setting up your account, set a password and your bank details:</p>
