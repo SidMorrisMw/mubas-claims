@@ -3,6 +3,7 @@
 namespace Tests\Feature\Lecturer;
 
 use App\Models\Claim;
+use App\Models\ClaimApproval;
 use App\Models\Semester;
 use App\Models\TimetableLecturer;
 use App\Models\User;
@@ -192,6 +193,76 @@ class DashboardTest extends TestCase
         $response->assertOk();
         $response->assertSee("You're set up correctly", false);
         $response->assertDontSee('No scheduled sessions found', false);
+    }
+
+    /**
+     * Below xl, "Your claims" renders as stacked cards (same reasoning and
+     * breakpoint as the weekly timetable: the sidebar + 2/3-width content
+     * column leave a table no room to read well before xl). Both the cards
+     * and the xl+ table are deliberately scoped to identifying and acting
+     * on a claim — period, status, last-worked-on, action — and never leak
+     * the total amount, the rejection reason, or who rejected it; those
+     * belong on the claim detail page next to the hours/rate that give the
+     * figure context.
+     */
+    public function test_claims_cards_below_xl_omit_amount_and_rejection_detail_but_keep_the_action(): void
+    {
+        $user = $this->makeLinkedLecturerWithNoModules();
+        $hod = User::factory()->create(['role' => 'hod']);
+
+        $rejected = $this->makeClaim($user, 'rejected', [
+            'period_label' => 'July 2026',
+            'reference' => 'CLM-2026-07-5678',
+            'total_amount' => 180000,
+        ]);
+
+        ClaimApproval::create([
+            'claim_id' => $rejected->id,
+            'approver_id' => $hod->id,
+            'stage' => 'hod',
+            'decision' => 'rejected',
+            'comment' => 'Please attach the roster evidence before resubmitting.',
+            'decided_at' => now(),
+        ]);
+
+        $response = $this->actingAs($user)->get(route('lecturer.dashboard'));
+        $response->assertOk();
+
+        $html = $response->getContent();
+        $cardsStart = strpos($html, 'xl:hidden divide-y divide-gray-100');
+        $tableStart = strpos($html, '<table class="w-full table-fixed text-left text-sm">');
+
+        $this->assertNotFalse($cardsStart, 'Mobile card block not found in dashboard HTML.');
+        $this->assertNotFalse($tableStart, 'Desktop table block not found in dashboard HTML.');
+
+        $cardsHtml = substr($html, $cardsStart, $tableStart - $cardsStart);
+
+        // The heading, badge, last-worked-on, and full-width action survive.
+        $this->assertStringContainsString('July 2026', $cardsHtml);
+        $this->assertStringContainsString('CLM-2026-07-5678', $cardsHtml);
+        $this->assertStringContainsString('Returned for changes', $cardsHtml);
+        $this->assertStringContainsString('Last worked on', $cardsHtml);
+        $this->assertStringContainsString('Revise and resubmit', $cardsHtml);
+        $this->assertStringContainsString('w-full min-h-11', $cardsHtml);
+
+        // Amount, rejection reason, and rejector never appear in the cards.
+        $this->assertStringNotContainsString('MWK', $cardsHtml);
+        $this->assertStringNotContainsString('roster evidence', $cardsHtml);
+        $this->assertStringNotContainsString($hod->name, $cardsHtml);
+
+        // The xl+ table carries the same scoped set: period, status,
+        // last-worked-on, action — and also never leaks amount or rejection
+        // detail. That history lives on the claim detail page only.
+        $tableHtml = substr($html, $tableStart);
+        $this->assertStringContainsString('July 2026', $tableHtml);
+        $this->assertStringContainsString('CLM-2026-07-5678', $tableHtml);
+        $this->assertStringContainsString('Returned for changes', $tableHtml);
+        $this->assertStringContainsString('Last worked on', $tableHtml);
+        $this->assertStringContainsString('>Revise<', $tableHtml);
+
+        $this->assertStringNotContainsString('MWK', $tableHtml);
+        $this->assertStringNotContainsString('roster evidence', $tableHtml);
+        $this->assertStringNotContainsString($hod->name, $tableHtml);
     }
 
     public function test_dashboard_shows_friendly_notice_when_the_api_is_down(): void

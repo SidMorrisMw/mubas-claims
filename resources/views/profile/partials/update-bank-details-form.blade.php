@@ -5,7 +5,7 @@
         </h2>
 
         <p class="mt-1 text-sm text-gray-600">
-            {{ __("These are the details your claims are paid to. When you submit a claim, a copy of these details is attached to it — changing them afterwards never affects a claim that's already in review or paid.") }}
+            {{ __("These are the details your claims are paid to. When you submit a claim, a copy of these details is attached to it. Changing them afterwards never affects a claim that's already in review or paid.") }}
         </p>
     </header>
 
@@ -40,7 +40,7 @@
         <div>
             <label for="account_holder_name" class="text-sm text-gray-700 block mb-1.5">{{ __('Account holder name') }}</label>
             <input type="text" id="account_holder_name" name="account_holder_name" value="{{ old('account_holder_name', $user->account_holder_name ?? $user->name) }}" placeholder="Name on the account" class="w-full min-h-11 bg-[#eef1f8] border border-transparent rounded-md px-3.5 py-2.5 text-sm placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-[#1c1669]/25 transition">
-            <p class="text-sm text-gray-500 mt-1">{{ __('Prefilled from your name — change this if the account is held jointly or under a different name.') }}</p>
+            <p class="text-sm text-gray-500 mt-1">{{ __('Prefilled from your name. Change this if the account is held jointly or under a different name.') }}</p>
             @error('account_holder_name', 'bankDetails')
                 <p class="text-sm text-red-600 mt-1">{{ $message }}</p>
             @enderror

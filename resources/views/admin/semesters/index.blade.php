@@ -2,7 +2,7 @@
 
     <div class="bg-white rounded-xl p-5 sm:p-6 border border-gray-100">
         <h1 class="text-xl font-bold text-gray-900">Semesters</h1>
-        <p class="text-sm text-gray-500 mt-1">The timetable API only gives an academic year (e.g. "2025/2026") — it never says whether that's MUBAS's Semester 1 or Semester 2. Set that mapping here once per semester; everywhere else shows the short "Sem 1" / "Sem 2" label once it's set.</p>
+        <p class="text-sm text-gray-500 mt-1">The timetable API only gives an academic year (e.g. "2025/2026"). It never says whether that's MUBAS's Semester 1 or Semester 2. Set that mapping here once per semester, and everywhere else will show the short "Sem 1" / "Sem 2" label.</p>
     </div>
 
     @if (session('success'))

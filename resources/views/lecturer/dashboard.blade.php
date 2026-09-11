@@ -6,9 +6,9 @@
     $claimStatusBadge = function ($claim) {
         return match ($claim->status->value) {
             'draft' => ['label' => 'Draft', 'class' => 'bg-amber-50 text-amber-700'],
-            'submitted' => ['label' => 'Submitted — awaiting HOD review', 'class' => 'bg-blue-50 text-blue-700'],
-            'hod_approved' => ['label' => 'Approved by HOD — awaiting Dean review', 'class' => 'bg-blue-50 text-blue-700'],
-            'dean_approved' => ['label' => 'Approved by Dean — awaiting payment', 'class' => 'bg-blue-50 text-blue-700'],
+            'submitted' => ['label' => 'Submitted, awaiting HOD review', 'class' => 'bg-blue-50 text-blue-700'],
+            'hod_approved' => ['label' => 'Approved by HOD, awaiting Dean review', 'class' => 'bg-blue-50 text-blue-700'],
+            'dean_approved' => ['label' => 'Approved by Dean, awaiting payment', 'class' => 'bg-blue-50 text-blue-700'],
             'paid' => ['label' => 'Paid', 'class' => 'bg-green-50 text-green-700'],
             'rejected' => ['label' => 'Returned for changes', 'class' => 'bg-amber-50 text-amber-700'],
             default => ['label' => $claim->status->label(), 'class' => 'bg-gray-100 text-gray-700'],
@@ -40,7 +40,7 @@
         <div class="bg-white rounded-xl border border-gray-100 p-8 sm:p-10 flex flex-col items-center text-center gap-3 max-w-lg mx-auto">
             <span class="material-symbols-outlined text-4xl text-[#1c1669]">sync_problem</span>
             <h1 class="text-lg font-bold text-gray-900">We can't find your timetable record yet</h1>
-            <p class="text-sm text-gray-600">This usually clears up after the next system sync — check back shortly. If it's still like this tomorrow, contact your Head of Department.</p>
+            <p class="text-sm text-gray-600">This usually clears up after the next system sync. Check back shortly, and if it's still like this tomorrow, contact your Head of Department.</p>
         </div>
     @else
 
@@ -123,90 +123,86 @@
                             <a href="{{ route('lecturer.claims.create') }}" class="min-h-11 inline-flex items-center justify-center bg-[#1c1669] hover:bg-[#15114f] text-white text-sm font-semibold px-5 rounded-md transition">Start a new claim</a>
                         </div>
                     @else
-                        {{-- Below sm: stacked cards --}}
-                        <div class="sm:hidden divide-y divide-gray-100">
+                        {{-- Below xl: stacked cards. The table needs six-plus columns of room
+                             to read well and the sidebar + 2/3-width content column squeeze
+                             its real estate all the way through 1024/1280px (same reasoning
+                             as the weekly timetable below), so cards carry up to xl. Amount,
+                             rejection reason and who rejected it are left off — those belong
+                             on the claim detail page, next to the hours/rate that explain the
+                             figure; a bare number here doesn't. --}}
+                        <div class="xl:hidden divide-y divide-gray-100">
                             @foreach ($data->claims as $claim)
                                 @php $badge = $claimStatusBadge($claim); @endphp
-                                <div class="p-4 space-y-2">
-                                    <div class="flex items-start justify-between gap-3">
-                                        <div class="min-w-0">
-                                            <p class="text-sm font-semibold text-gray-900 break-words">{{ $claim->period_label ?? $claim->period_start->format('d M Y') }}</p>
-                                            @if ($claim->reference)
-                                                <p class="text-xs text-gray-500 mt-0.5">{{ $claim->reference }}</p>
-                                            @endif
-                                            <p class="text-xs text-gray-500 mt-0.5">Updated {{ $claim->updated_at->diffForHumans() }}</p>
-                                        </div>
-                                        <span class="inline-block {{ $badge['class'] }} text-xs font-semibold px-2.5 py-1 rounded-full shrink-0 text-right break-words max-w-[9rem]">{{ $badge['label'] }}</span>
+                                <div class="p-4 space-y-3">
+                                    <div>
+                                        <h3 class="text-sm font-semibold text-gray-900 break-words">{{ $claim->period_label ?? $claim->period_start->format('d M Y') }}</h3>
+                                        @if ($claim->reference)
+                                            <p class="text-xs text-gray-500 mt-0.5">{{ $claim->reference }}</p>
+                                        @endif
                                     </div>
-                                    <p class="text-sm text-gray-700">MWK {{ number_format((float) $claim->total_amount, 2) }}</p>
+                                    <span class="inline-block {{ $badge['class'] }} text-xs font-semibold px-2.5 py-1 rounded-full break-words">{{ $badge['label'] }}</span>
+                                    <p class="text-xs text-gray-500">Last worked on {{ $claim->updated_at->diffForHumans() }}</p>
                                     @if ($claim->status->value === 'draft')
-                                        <div class="flex items-center gap-4 pt-1">
-                                            <a href="{{ route('lecturer.claims.sessions', ['period' => $claim->periodKey()]) }}" class="min-h-11 inline-flex items-center px-4 bg-[#1c1669] hover:bg-[#15114f] text-white text-sm font-semibold rounded-md transition">Continue</a>
+                                        <div class="space-y-2 pt-1">
+                                            <a href="{{ route('lecturer.claims.sessions', ['period' => $claim->periodKey()]) }}" class="w-full min-h-11 flex items-center justify-center bg-[#1c1669] hover:bg-[#15114f] text-white text-sm font-semibold rounded-md transition">Continue</a>
                                             <form method="POST" action="{{ route('lecturer.claims.destroy', $claim) }}" data-delete-draft-form data-period-label="{{ $claim->period_label ?? 'this draft' }}">
                                                 @csrf
                                                 @method('DELETE')
-                                                <button type="submit" class="min-h-11 inline-flex items-center px-1 text-red-600 hover:text-red-700 text-sm font-semibold transition cursor-pointer">Delete</button>
+                                                <button type="submit" class="w-full min-h-11 flex items-center justify-center text-red-600 hover:text-red-700 text-sm font-semibold transition cursor-pointer">Delete</button>
                                             </form>
                                         </div>
                                     @elseif ($claim->status->value === 'rejected')
-                                        @php $rejection = $claim->approvals->first(); @endphp
-                                        @if ($rejection)
-                                            <p class="text-xs text-gray-500">Rejected by {{ $rejection->approver?->name ?? $rejection->stage->label() }} &middot; {{ $rejection->decided_at?->format('d M Y') }}</p>
-                                            @if ($rejection->comment)
-                                                <p class="text-sm text-amber-800 italic break-words">&ldquo;{{ $rejection->comment }}&rdquo;</p>
-                                            @endif
-                                        @endif
                                         <div class="pt-1">
-                                            <a href="{{ route('lecturer.claims.sessions', ['period' => $claim->periodKey()]) }}" class="min-h-11 inline-flex items-center px-4 bg-[#1c1669] hover:bg-[#15114f] text-white text-sm font-semibold rounded-md transition">Revise and resubmit</a>
+                                            <a href="{{ route('lecturer.claims.sessions', ['period' => $claim->periodKey()]) }}" class="w-full min-h-11 flex items-center justify-center bg-[#1c1669] hover:bg-[#15114f] text-white text-sm font-semibold rounded-md transition">Revise and resubmit</a>
                                         </div>
                                     @else
                                         <div class="pt-1">
-                                            <a href="{{ route('lecturer.claims.show', $claim) }}" class="min-h-11 inline-flex items-center px-0 text-[#148bc2] text-sm font-semibold">View claim</a>
+                                            <a href="{{ route('lecturer.claims.show', $claim) }}" class="w-full min-h-11 flex items-center justify-center border border-gray-200 hover:bg-gray-50 text-[#148bc2] text-sm font-semibold rounded-md transition">View claim</a>
                                         </div>
                                     @endif
                                 </div>
                             @endforeach
                         </div>
 
-                        {{-- sm and up: table --}}
-                        <div class="hidden sm:block overflow-x-auto">
-                            <table class="w-full text-left text-sm">
+                        {{-- xl and up: table-fixed with percentage columns. An auto-layout
+                             (content-sized) table left the browser free to hand any leftover
+                             width to whichever column it liked whenever the container was
+                             wider than the row's natural content (e.g. at 1440px, or with a
+                             right-aligned Action column) — that's what produced the dead gap
+                             before the action button. Fixed percentages make each column's
+                             width deterministic regardless of container width, and the action
+                             content is left-aligned so it sits right after "Last worked on"
+                             with normal cell padding, not floated to the far right edge.
+                             Only period, status, last-worked-on and the action are shown here
+                             — amount and rejection history are read on the claim detail page
+                             that "View claim" / "Revise" already link to. --}}
+                        <div class="hidden xl:block">
+                            <table class="w-full table-fixed text-left text-sm">
                                 <thead class="text-gray-500 text-xs">
                                     <tr>
-                                        <th class="px-5 sm:px-6 py-2 font-medium">Period</th>
-                                        <th class="px-4 py-2 font-medium">Status</th>
-                                        <th class="px-4 py-2 font-medium text-right">Total</th>
-                                        <th class="px-4 py-2 font-medium">Last worked on</th>
-                                        <th class="px-5 sm:px-6 py-2 font-medium text-right">Action</th>
+                                        <th class="w-[26%] min-w-0 px-5 sm:px-6 py-3 font-medium break-words">Period</th>
+                                        <th class="w-[27%] min-w-0 px-2 py-3 font-medium break-words">Status</th>
+                                        <th class="w-[22%] min-w-0 px-2 py-3 font-medium break-words">Last worked on</th>
+                                        <th class="w-[25%] min-w-0 px-5 sm:px-6 py-3 font-medium break-words">Action</th>
                                     </tr>
                                 </thead>
                                 <tbody class="divide-y divide-gray-100">
                                     @foreach ($data->claims as $claim)
                                         @php $badge = $claimStatusBadge($claim); @endphp
                                         <tr>
-                                            <td class="px-5 sm:px-6 py-3 whitespace-nowrap">
-                                                <p class="font-medium text-gray-900">{{ $claim->period_label ?? $claim->period_start->format('d M Y') }}</p>
+                                            <td class="min-w-0 px-5 sm:px-6 py-4 break-words">
+                                                <p class="font-medium text-gray-900 break-words">{{ $claim->period_label ?? $claim->period_start->format('d M Y') }}</p>
                                                 @if ($claim->reference)
-                                                    <p class="text-xs text-gray-500 mt-0.5">{{ $claim->reference }}</p>
+                                                    <p class="text-xs text-gray-500 mt-0.5 break-words">{{ $claim->reference }}</p>
                                                 @endif
                                             </td>
-                                            <td class="px-4 py-3">
-                                                <span class="inline-block {{ $badge['class'] }} text-xs font-semibold px-2.5 py-1 rounded-full">{{ $badge['label'] }}</span>
-                                                @if ($claim->status->value === 'rejected')
-                                                    @php $rejection = $claim->approvals->first(); @endphp
-                                                    @if ($rejection?->comment)
-                                                        <p class="text-xs text-amber-800 italic break-words mt-1 max-w-xs">&ldquo;{{ $rejection->comment }}&rdquo;</p>
-                                                    @endif
-                                                    @if ($rejection)
-                                                        <p class="text-xs text-gray-500 mt-0.5 whitespace-nowrap">by {{ $rejection->approver?->name ?? $rejection->stage->label() }}, {{ $rejection->decided_at?->format('d M Y') }}</p>
-                                                    @endif
-                                                @endif
+                                            <td class="min-w-0 px-2 py-4 break-words">
+                                                <span class="inline-block max-w-full {{ $badge['class'] }} text-xs font-semibold px-2.5 py-1 rounded-full break-words">{{ $badge['label'] }}</span>
                                             </td>
-                                            <td class="px-4 py-3 text-right text-gray-700 whitespace-nowrap">MWK {{ number_format((float) $claim->total_amount, 2) }}</td>
-                                            <td class="px-4 py-3 text-gray-500 whitespace-nowrap">{{ $claim->updated_at->diffForHumans() }}</td>
-                                            <td class="px-5 sm:px-6 py-3 text-right whitespace-nowrap">
+                                            <td class="min-w-0 px-2 py-4 text-gray-500 break-words">{{ $claim->updated_at->diffForHumans() }}</td>
+                                            <td class="min-w-0 px-5 sm:px-6 py-4 break-words">
                                                 @if ($claim->status->value === 'draft')
-                                                    <div class="inline-flex items-center gap-3">
+                                                    <div class="inline-flex flex-wrap items-center gap-2">
                                                         <a href="{{ route('lecturer.claims.sessions', ['period' => $claim->periodKey()]) }}" class="min-h-11 inline-flex items-center px-4 bg-[#1c1669] hover:bg-[#15114f] text-white text-sm font-semibold rounded-md transition">Continue</a>
                                                         <form method="POST" action="{{ route('lecturer.claims.destroy', $claim) }}" data-delete-draft-form data-period-label="{{ $claim->period_label ?? 'this draft' }}">
                                                             @csrf
@@ -215,9 +211,9 @@
                                                         </form>
                                                     </div>
                                                 @elseif ($claim->status->value === 'rejected')
-                                                    <a href="{{ route('lecturer.claims.sessions', ['period' => $claim->periodKey()]) }}" class="min-h-11 inline-flex items-center px-4 bg-[#1c1669] hover:bg-[#15114f] text-white text-sm font-semibold rounded-md transition">Revise and resubmit</a>
+                                                    <a href="{{ route('lecturer.claims.sessions', ['period' => $claim->periodKey()]) }}" class="min-h-11 inline-flex items-center px-3 bg-[#1c1669] hover:bg-[#15114f] text-white text-sm font-semibold rounded-md transition">Revise</a>
                                                 @else
-                                                    <a href="{{ route('lecturer.claims.show', $claim) }}" class="min-h-11 inline-flex items-center px-2 text-[#148bc2] text-sm font-semibold">View claim</a>
+                                                    <a href="{{ route('lecturer.claims.show', $claim) }}" class="min-h-11 inline-flex items-center px-3 text-[#148bc2] text-sm font-semibold">View claim</a>
                                                 @endif
                                             </td>
                                         </tr>
@@ -259,7 +255,7 @@
                         <div class="p-6 sm:p-8 flex flex-col items-center text-center gap-2">
                             <span class="material-symbols-outlined text-3xl text-[#1c1669]">event_available</span>
                             <p class="text-sm font-medium text-gray-900">You're set up correctly</p>
-                            <p class="text-sm text-gray-500 max-w-sm">Your timetable hasn't been assigned yet — this is normal for a newly contracted lecturer. It will appear here automatically once it has been.</p>
+                            <p class="text-sm text-gray-500 max-w-sm">Your timetable hasn't been assigned yet. That's normal for a newly contracted lecturer, and it'll appear here automatically once it has been.</p>
                         </div>
                     @else
                         @foreach ($data->sessionsByDay as $day => $daySessions)

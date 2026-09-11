@@ -414,7 +414,7 @@ class ClaimRevisionTest extends TestCase
         $this->assertSame('submitted', $claim->fresh()->status->value);
     }
 
-    public function test_the_dashboard_shows_the_rejection_reason_and_a_revise_action(): void
+    public function test_the_dashboard_shows_a_revise_action_but_not_the_rejection_reason(): void
     {
         $lecturer = $this->makeLecturer(['timetable_username' => 'enkhoma']);
         TimetableLecturer::create(['username' => 'enkhoma', 'modules' => []]);
@@ -423,9 +423,11 @@ class ClaimRevisionTest extends TestCase
         $response = $this->actingAs($lecturer)->get(route('lecturer.dashboard'));
 
         $response->assertOk();
-        $response->assertSee('Please double-check the dates in week 2.', false);
         $response->assertSee('Revise and resubmit', false);
         $response->assertSee($claim->reference);
+
+        // The rejection reason is read on the claim detail page only.
+        $response->assertDontSee('Please double-check the dates in week 2.', false);
     }
 
     public function test_the_detail_page_shows_the_rejection_reason_and_a_revise_action(): void

@@ -1,8 +1,8 @@
 @php
     $statusCopy = fn ($claim) => match ($claim->status->value) {
-        'submitted' => ['label' => 'Submitted — awaiting HOD review', 'class' => 'bg-blue-50 text-blue-700'],
-        'hod_approved' => ['label' => 'Approved by HOD — awaiting Dean review', 'class' => 'bg-blue-50 text-blue-700'],
-        'dean_approved' => ['label' => 'Approved by Dean — awaiting payment', 'class' => 'bg-blue-50 text-blue-700'],
+        'submitted' => ['label' => 'Submitted, awaiting HOD review', 'class' => 'bg-blue-50 text-blue-700'],
+        'hod_approved' => ['label' => 'Approved by HOD, awaiting Dean review', 'class' => 'bg-blue-50 text-blue-700'],
+        'dean_approved' => ['label' => 'Approved by Dean, awaiting payment', 'class' => 'bg-blue-50 text-blue-700'],
         'paid' => ['label' => 'Paid', 'class' => 'bg-green-50 text-green-700'],
         'rejected' => ['label' => 'Returned for changes', 'class' => 'bg-amber-50 text-amber-700'],
         default => ['label' => $claim->status->label(), 'class' => 'bg-gray-100 text-gray-700'],
@@ -15,7 +15,7 @@
         <h1 class="text-lg font-bold text-gray-900">Track a claim</h1>
         <p class="text-sm text-gray-500 mt-1">
             @if ($claims->isNotEmpty())
-                You have more than one claim — choose which one to follow.
+                You have more than one claim. Choose which one to follow.
             @else
                 Follow a claim's progress through Head of Department, Dean and Finance review.
             @endif

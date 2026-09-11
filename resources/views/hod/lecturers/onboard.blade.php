@@ -7,7 +7,7 @@
             @if ($timetableRecord)
                 Give {{ $timetableRecord->teacher_name ?: $timetableRecord->username }} access to this system.
             @else
-                Not yet in the timetable system? Give them access now — you can link them to a timetable record later once they appear.
+                Not yet in the timetable system? Give them access now. You can link them to a timetable record later once they appear.
             @endif
         </p>
     </div>
@@ -55,7 +55,7 @@
                     <option value="Masters" {{ old('qualification') === 'Masters' ? 'selected' : '' }}>Master's degree</option>
                     <option value="Bachelors" {{ old('qualification') === 'Bachelors' ? 'selected' : '' }}>Bachelor's degree</option>
                 </select>
-                <p class="text-xs text-gray-500 mt-1">This sets their hourly rate — the lecturer cannot change it themselves.</p>
+                <p class="text-xs text-gray-500 mt-1">This sets their hourly rate. The lecturer can't change it themselves.</p>
                 @error('qualification')
                     <p class="text-sm text-red-600 mt-1">{{ $message }}</p>
                 @enderror

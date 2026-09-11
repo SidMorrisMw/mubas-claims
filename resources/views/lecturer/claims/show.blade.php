@@ -2,9 +2,9 @@
     $claim = $data->claim;
 
     $statusCopy = match ($claim->status->value) {
-        'submitted' => ['label' => 'Submitted — awaiting HOD review', 'class' => 'bg-blue-50 text-blue-700'],
-        'hod_approved' => ['label' => 'Approved by HOD — awaiting Dean review', 'class' => 'bg-blue-50 text-blue-700'],
-        'dean_approved' => ['label' => 'Approved by Dean — awaiting payment', 'class' => 'bg-blue-50 text-blue-700'],
+        'submitted' => ['label' => 'Submitted, awaiting HOD review', 'class' => 'bg-blue-50 text-blue-700'],
+        'hod_approved' => ['label' => 'Approved by HOD, awaiting Dean review', 'class' => 'bg-blue-50 text-blue-700'],
+        'dean_approved' => ['label' => 'Approved by Dean, awaiting payment', 'class' => 'bg-blue-50 text-blue-700'],
         'paid' => ['label' => 'Paid', 'class' => 'bg-green-50 text-green-700'],
         'rejected' => ['label' => 'Returned for changes', 'class' => 'bg-amber-50 text-amber-700'],
         default => ['label' => $claim->status->label(), 'class' => 'bg-gray-100 text-gray-700'],
@@ -15,8 +15,7 @@
 
     <div class="bg-white rounded-xl p-5 sm:p-6 border border-gray-100 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-            <p class="text-xs text-gray-500">Form R.2704</p>
-            <h1 class="text-lg font-bold text-gray-900 mt-0.5">{{ $claim->reference ?? 'Claim #'.$claim->id }}</h1>
+            <h1 class="text-lg font-bold text-gray-900">{{ $claim->reference ?? 'Claim #'.$claim->id }}</h1>
             <span class="inline-block {{ $statusCopy['class'] }} text-xs font-semibold px-2.5 py-1 rounded-full mt-1.5">{{ $statusCopy['label'] }}</span>
             @if ($claim->status->value === 'paid' && $claim->paid_at)
                 <p class="text-xs text-gray-500 mt-1.5">Paid on {{ $claim->paid_at->format('d M Y') }}</p>
@@ -32,7 +31,7 @@
         <div class="bg-amber-50 border border-amber-100 rounded-xl p-5 space-y-3">
             <div>
                 <p class="text-sm font-semibold text-amber-800">This claim was returned to you for changes</p>
-                <p class="text-sm text-amber-700 mt-1">Revise it below, then resubmit — it keeps the same reference throughout.</p>
+                <p class="text-sm text-amber-700 mt-1">Revise it below, then resubmit. It keeps the same reference throughout.</p>
             </div>
             @if ($rejectionApproval)
                 <x-approval-signature :approval="$rejectionApproval" class="border border-amber-100 rounded-lg p-4 bg-white" />

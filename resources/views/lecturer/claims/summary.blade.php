@@ -7,7 +7,7 @@
 
     <div class="bg-white rounded-xl p-5 sm:p-6 border border-gray-100 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-            <p class="text-xs text-gray-500">New claim &middot; Form R.2704</p>
+            <p class="text-xs text-gray-500">New claim</p>
             <h1 class="text-lg font-bold text-gray-900 mt-0.5">Review before you submit</h1>
             <p class="text-sm text-gray-500 mt-1">Check every figure below. Once submitted, this claim cannot be edited.</p>
         </div>
@@ -46,7 +46,7 @@
             @if (! $data->hasBankDetails())
                 <div class="bg-amber-50 border border-amber-100 rounded-xl p-5 space-y-2">
                     <p class="text-sm font-medium text-amber-800">Bank details are missing</p>
-                    <p class="text-sm text-amber-700">Add your bank details before this claim can be submitted — that is where it will be paid.</p>
+                    <p class="text-sm text-amber-700">Add your bank details before this claim can be submitted. That's where it'll be paid.</p>
                     <a href="{{ route('profile.edit') }}" class="inline-flex items-center min-h-11 text-sm font-semibold text-amber-800 underline">Add bank details</a>
                 </div>
             @elseif ($data->rateError)
@@ -57,7 +57,7 @@
             @endif
 
             <div class="bg-white rounded-xl border border-gray-100 p-5 sm:p-6 space-y-4">
-                <p class="text-sm text-gray-600">Submitting locks this claim. You will not be able to make further changes — the only way to change it after this is for a reviewer to return it to you.</p>
+                <p class="text-sm text-gray-600">Submitting locks this claim. You won't be able to make further changes. A reviewer would need to return it to you first.</p>
 
                 <button
                     type="button"

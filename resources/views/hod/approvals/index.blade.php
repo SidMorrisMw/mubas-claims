@@ -27,7 +27,7 @@
                 <p class="font-medium">{{ count($result['failed']) }} claim{{ count($result['failed']) === 1 ? '' : 's' }} could not be approved:</p>
                 <ul class="list-disc list-inside mt-1 space-y-0.5">
                     @foreach ($result['failed'] as $failure)
-                        <li>{{ $failure['reference'] ?? ('Claim #'.$failure['claim_id']) }} — {{ $failure['reason'] }}</li>
+                        <li>{{ $failure['reference'] ?? ('Claim #'.$failure['claim_id']) }}: {{ $failure['reason'] }}</li>
                     @endforeach
                 </ul>
             </div>

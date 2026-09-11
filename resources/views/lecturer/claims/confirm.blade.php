@@ -2,7 +2,7 @@
 
     <div class="bg-white rounded-xl p-5 sm:p-6 border border-gray-100 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-            <p class="text-xs text-gray-500">New claim &middot; Form R.2704</p>
+            <p class="text-xs text-gray-500">New claim</p>
             <h1 class="text-lg font-bold text-gray-900 mt-0.5">{{ $periodLabel }}</h1>
             <p class="text-sm text-gray-500 mt-1">Confirm the sessions you actually taught. Untick anything that didn't run.</p>
         </div>
@@ -924,8 +924,8 @@
                         el.classList.add('text-gray-500');
                     } else {
                         el.textContent = consecutiveFailures >= 3
-                            ? "Couldn't save for a while — check your connection. We'll keep trying."
-                            : "Couldn't save just now — retrying…";
+                            ? "Couldn't save for a while. Check your connection. We'll keep trying."
+                            : "Couldn't save just now. Retrying…";
                         el.classList.remove('text-gray-500');
                         el.classList.add('text-red-600');
                     }

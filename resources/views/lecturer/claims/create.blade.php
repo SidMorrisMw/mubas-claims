@@ -1,7 +1,7 @@
 <x-app-layout title="New claim">
 
     <div class="bg-white rounded-xl p-5 sm:p-6 border border-gray-100">
-        <h1 class="text-xl font-bold text-gray-900">New claim &middot; Form R.2704</h1>
+        <h1 class="text-xl font-bold text-gray-900">New claim</h1>
         <p class="text-sm text-gray-500 mt-1">Choose the period you're claiming for. We'll pull in your scheduled sessions for you to confirm.</p>
     </div>
 
