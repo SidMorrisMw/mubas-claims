@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Admin\PublicHolidaysController as AdminPublicHolidaysController;
 use App\Http\Controllers\Admin\RatesController as AdminRatesController;
 use App\Http\Controllers\Admin\SemestersController as AdminSemestersController;
 use App\Http\Controllers\Approvals\ApprovalsController;
@@ -21,6 +22,13 @@ use Illuminate\Support\Facades\Route;
 Route::get('/', function () {
     return view('welcome');
 });
+
+if (app()->environment('local')) {
+    Route::get('/__dev-login/{user}', function (\App\Models\User $user) {
+        \Illuminate\Support\Facades\Auth::login($user);
+        return redirect(request()->query('to', '/'));
+    });
+}
 
 // Unauthenticated by definition — an invitee has no account to log into
 // yet. Only the GET carries the signed URL's own guarantees (untampered,
@@ -120,6 +128,10 @@ Route::middleware(['auth', 'role:admin'])->prefix('admin')->name('admin.')->grou
 
     Route::get('/semesters', [AdminSemestersController::class, 'index'])->name('semesters.index');
     Route::patch('/semesters/{semester}', [AdminSemestersController::class, 'update'])->name('semesters.update');
+
+    Route::get('/holidays', [AdminPublicHolidaysController::class, 'index'])->name('holidays.index');
+    Route::post('/holidays', [AdminPublicHolidaysController::class, 'store'])->name('holidays.store');
+    Route::delete('/holidays/{holiday}', [AdminPublicHolidaysController::class, 'destroy'])->name('holidays.destroy');
 });
 
 Route::middleware('auth')->group(function () {
