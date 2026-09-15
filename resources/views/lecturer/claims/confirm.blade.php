@@ -105,6 +105,9 @@
                                         <p class="text-sm text-gray-600"><span class="text-gray-400">Class:</span> {{ $session['class_code'] ?? '—' }}</p>
                                         <p class="text-sm text-gray-600"><span class="text-gray-400">Room:</span> {{ $session['room'] ?? '—' }}</p>
                                         <p class="text-sm text-gray-600"><span class="text-gray-400">Hours:</span> <span class="font-semibold text-gray-900">{{ $session['hours'] }}</span></p>
+                                        @if ($session['holiday'])
+                                            <p class="text-xs text-amber-700">Public holiday: {{ $session['holiday'] }}</p>
+                                        @endif
                                         <div class="session-note {{ $session['confirmed'] ? 'hidden' : '' }}" data-note-for="{{ $sessionId }}">
                                             <input type="text" value="{{ $session['lecturer_note'] }}" placeholder="Why didn't this run? e.g. public holiday" class="w-full min-h-11 bg-[#eef1f8] border border-transparent rounded-md px-3 py-2 text-sm placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-[#1c1669]/25 transition">
                                         </div>
@@ -139,6 +142,9 @@
                                             <span class="min-w-0"><span class="inline-block bg-blue-50 text-blue-700 text-xs font-semibold px-2.5 py-1 rounded-full" title="{{ $semesterFullLabel }}">{{ $semesterShortLabel }}</span></span>
                                             <span class="text-right font-medium text-gray-900">{{ $session['hours'] }}</span>
                                         </div>
+                                        @if ($session['holiday'])
+                                            <p class="text-xs text-amber-700 px-5 lg:px-6 pb-2 -mt-1">Public holiday: {{ $session['holiday'] }}</p>
+                                        @endif
                                         <div class="session-note {{ $session['confirmed'] ? 'hidden' : '' }} px-5 lg:px-6 pb-3" data-note-for="{{ $sessionId }}">
                                             <input type="text" value="{{ $session['lecturer_note'] }}" placeholder="Why didn't this run? e.g. public holiday" class="w-full max-w-md min-h-11 bg-[#eef1f8] border border-transparent rounded-md px-3 py-2 text-sm placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-[#1c1669]/25 transition">
                                         </div>

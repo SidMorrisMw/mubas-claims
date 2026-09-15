@@ -12,6 +12,7 @@ use App\Models\Semester;
 use App\Services\ClaimDraftService;
 use App\Services\ClaimSessionExpander;
 use App\Services\ClaimTotalCalculator;
+use App\Services\PublicHolidayCalendar;
 use App\Services\RosterImporter;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -26,6 +27,7 @@ class ClaimBuilderController extends Controller
         protected ClaimTotalCalculator $calculator,
         protected RosterImporter $rosterImporter,
         protected ClaimDraftService $draftService,
+        protected PublicHolidayCalendar $holidays,
     ) {}
 
     public function selectPeriod(Request $request): View
@@ -148,6 +150,7 @@ class ClaimBuilderController extends Controller
                 'lecturer_note' => $s->lecturer_note,
                 'stale' => $s->stale,
                 'student_count' => $s->student_count,
+                'holiday' => $this->holidays->match($s->session_date)['name'] ?? null,
             ])
             ->values();
 

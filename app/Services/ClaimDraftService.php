@@ -21,7 +21,10 @@ use Illuminate\Support\Collection;
  */
 class ClaimDraftService
 {
-    public function __construct(protected ClaimOverlapGuard $overlapGuard) {}
+    public function __construct(
+        protected ClaimOverlapGuard $overlapGuard,
+        protected PublicHolidayCalendar $holidays,
+    ) {}
 
     /**
      * A lecturer can hold only one draft per period. Returns the existing
@@ -68,7 +71,9 @@ class ClaimDraftService
     /**
      * Upserts $freshSessions (from ClaimSessionExpander::expand()) against
      * the claim's already-persisted timetable sessions:
-     *  - occurrences not yet persisted are inserted, confirmed by default
+     *  - occurrences not yet persisted are inserted, confirmed by default —
+     *    except one falling on a public holiday, which seeds unticked
+     *    (Phase M: teaching that didn't happen is never claimed by default)
      *  - occurrences still present are updated (display fields only) and
      *    un-staled, but confirmed/lecturer_note/student_count are left
      *    exactly as the lecturer set them
@@ -121,7 +126,7 @@ class ClaimDraftService
                 'semester_id' => $session['semester_id'],
                 'semester_name' => $session['semester_name'],
                 'hours' => $session['hours'],
-                'confirmed' => true,
+                'confirmed' => $this->holidays->match($session['session_date']) === null,
                 'stale' => false,
             ]);
         }
