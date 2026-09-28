@@ -48,10 +48,20 @@ class ClaimDraftController extends Controller
             'duties.*.script_count' => ['nullable', 'integer', 'min:0'],
             'duties.*.evidence_path' => ['nullable', 'string'],
             'duties.*.evidence_filename' => ['nullable', 'string'],
+            'odel_sessions' => ['array'],
+            'odel_sessions.*.client_id' => ['nullable', 'string'],
+            'odel_sessions.*.id' => ['nullable', 'integer'],
+            'odel_sessions.*.date' => ['nullable', 'date'],
+            'odel_sessions.*.hours' => ['nullable', 'numeric', 'min:0'],
+            'odel_sessions.*.module_code' => ['nullable', 'string', 'max:50'],
+            'odel_sessions.*.module_name' => ['nullable', 'string', 'max:255'],
+            'odel_sessions.*.class_code' => ['nullable', 'string', 'max:50'],
+            'odel_sessions.*.semester_id' => ['nullable', 'integer'],
+            'odel_sessions.*.description' => ['nullable', 'string', 'max:1000'],
             'lecturer_note' => ['nullable', 'string', 'max:2000'],
         ]);
 
-        $dutyAssignments = $this->autosave->save($claim, $validated);
+        $assignments = $this->autosave->save($claim, $validated);
 
         $claim->refresh();
 
@@ -59,7 +69,8 @@ class ClaimDraftController extends Controller
             'saved_at' => now()->toIso8601String(),
             'total_hours' => (float) $claim->total_hours,
             'total_amount' => (float) $claim->total_amount,
-            'duties' => $dutyAssignments,
+            'duties' => $assignments['duties'],
+            'odel_sessions' => $assignments['odel_sessions'],
         ]);
     }
 

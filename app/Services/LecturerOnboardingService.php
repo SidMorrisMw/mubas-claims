@@ -86,12 +86,23 @@ class LecturerOnboardingService
             'department_code' => $hod->department_code,
             'timetable_username' => $timetableRecord?->username,
             'qualification' => $data['qualification'],
+            'teaches_odel' => (bool) ($data['teaches_odel'] ?? false),
             'onboarded_by_id' => $hod->id,
         ]);
 
         $this->sendInvite($lecturer);
 
         return $lecturer;
+    }
+
+    /**
+     * The only lecturer attribute the HOD can change after onboarding —
+     * whether a lecturer teaches ODeL is often only discovered once they're
+     * already contracted, so this can't be a create-time-only decision.
+     */
+    public function setTeachesOdel(User $lecturer, bool $value): void
+    {
+        $lecturer->update(['teaches_odel' => $value]);
     }
 
     /**

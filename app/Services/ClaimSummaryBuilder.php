@@ -31,10 +31,9 @@ class ClaimSummaryBuilder
             ->sortBy('session_date')
             ->values();
 
-        $duties = $claim->sessions
-            ->where('source', SessionSource::Manual)
-            ->sortBy('id')
-            ->values();
+        $manualSessions = $claim->sessions->where('source', SessionSource::Manual);
+        $duties = $manualSessions->where('is_odel', false)->sortBy('id')->values();
+        $odelSessions = $manualSessions->where('is_odel', true)->sortBy('id')->values();
 
         $moduleSummaries = $confirmedSessions
             ->groupBy(fn (ClaimSession $s) => ($s->module_code ?? '').'|'.($s->module_name ?? ''))
@@ -66,7 +65,8 @@ class ClaimSummaryBuilder
 
         $teachingHours = (float) $confirmedSessions->sum('hours');
         $dutyHours = (float) $duties->sum('hours');
-        $totalHours = $teachingHours + $dutyHours;
+        $odelHours = (float) $odelSessions->sum('hours');
+        $totalHours = $teachingHours + $dutyHours + $odelHours;
 
         if ($claim->isEditable()) {
             // Draft or rejected-and-being-revised: rate and bank details
@@ -102,6 +102,7 @@ class ClaimSummaryBuilder
             classSummaries: $classSummaries,
             confirmedSessions: $confirmedSessions,
             duties: $duties,
+            odelSessions: $odelSessions,
             ratePerHour: $ratePerHour,
             qualificationLabel: $qualificationLabel,
             rateError: $rateError,

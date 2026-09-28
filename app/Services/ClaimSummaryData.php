@@ -21,6 +21,7 @@ final readonly class ClaimSummaryData
         public Collection $classSummaries,
         public Collection $confirmedSessions,
         public Collection $duties,
+        public Collection $odelSessions,
         public ?string $ratePerHour,
         public ?string $qualificationLabel,
         public ?string $rateError,

@@ -61,6 +61,14 @@
                 @enderror
             </div>
 
+            <div>
+                <label class="flex items-start gap-2.5 cursor-pointer">
+                    <input type="checkbox" name="teaches_odel" value="1" @checked(old('teaches_odel')) class="mt-0.5 w-4 h-4 accent-[#1c1669] rounded shrink-0">
+                    <span class="text-sm text-gray-600">Teaches ODeL sessions</span>
+                </label>
+                <p class="text-xs text-gray-500 mt-1 ml-[1.625rem]">Lets them manually enter ODeL contact sessions on their claims. You can change this later from their account page.</p>
+            </div>
+
             <div class="flex items-center gap-3 pt-2">
                 <button type="submit" class="min-h-11 inline-flex items-center px-5 bg-[#1c1669] hover:bg-[#15114f] text-white text-sm font-semibold rounded-md transition cursor-pointer">Send invite</button>
                 <a href="{{ route('hod.lecturers') }}" class="min-h-11 inline-flex items-center text-sm text-gray-600 hover:text-gray-900">Cancel</a>
