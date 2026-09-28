@@ -132,27 +132,5 @@
         })();
     </script>
 
-    <div id="debug-overflow" style="position:fixed;bottom:0;left:0;right:0;background:white;font-size:9px;z-index:9999;max-height:40vh;overflow:auto;padding:4px;"></div>
-    <script>
-        (function () {
-            var vw = window.innerWidth;
-            var out = ['viewport:' + vw, 'body.scrollWidth:' + document.body.scrollWidth];
-            var all = document.querySelectorAll('main *');
-            var offenders = [];
-            all.forEach(function (el) {
-                var r = el.getBoundingClientRect();
-                if (r.right > vw + 1 || r.left < -1) {
-                    offenders.push(el);
-                }
-            });
-            offenders.slice(0, 15).forEach(function (el) {
-                var r = el.getBoundingClientRect();
-                var sel = el.tagName + (el.id ? '#' + el.id : '') + (el.className && typeof el.className === 'string' ? '.' + el.className.split(' ').slice(0, 3).join('.') : '');
-                out.push(sel + ' left:' + r.left.toFixed(0) + ' right:' + r.right.toFixed(0) + ' width:' + r.width.toFixed(0));
-            });
-            document.getElementById('debug-overflow').textContent = out.join(' | ');
-        })();
-    </script>
-
 </body>
 </html>
