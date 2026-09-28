@@ -19,8 +19,17 @@ use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\SignatureController;
 use Illuminate\Support\Facades\Route;
 
+/**
+ * A signed-out visitor goes straight to login — there's no public landing
+ * page for this app. A signed-in one goes to their own role's dashboard,
+ * not back to login: redirecting to login() here directly would loop,
+ * since the guest middleware bounces an authenticated user hitting /login
+ * back to '/' (no 'dashboard'/'home' route exists for it to prefer instead).
+ */
 Route::get('/', function () {
-    return view('welcome');
+    return auth()->check()
+        ? redirect(auth()->user()->role->dashboardRoute())
+        : redirect()->route('login');
 });
 
 if (app()->environment('local')) {
@@ -89,6 +98,7 @@ Route::middleware(['auth', 'role:hod'])->prefix('hod')->name('hod.')->group(func
     // would be swallowed by {lecturer} instead.
     Route::get('/lecturers/{lecturer}', [PartTimeLecturersController::class, 'show'])->name('lecturers.show');
     Route::post('/lecturers/{lecturer}/resend-invite', [PartTimeLecturersController::class, 'resendInvite'])->name('lecturers.resendInvite');
+    Route::patch('/lecturers/{lecturer}/teaches-odel', [PartTimeLecturersController::class, 'updateTeachesOdel'])->name('lecturers.teachesOdel.update');
 });
 
 Route::middleware(['auth', 'role:dean'])->prefix('dean')->name('dean.')->group(function () {
