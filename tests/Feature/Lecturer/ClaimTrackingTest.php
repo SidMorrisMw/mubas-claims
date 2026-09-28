@@ -143,7 +143,45 @@ class ClaimTrackingTest extends TestCase
 
         $response->assertOk();
         $response->assertSee('Paid on 20 Aug 2026');
-        $response->assertSee('Marked as paid by '.$finance->name);
+        $response->assertSee('Download PDF', false);
+    }
+
+    /**
+     * Once paid, the approval process and claim breakdown are settled — the
+     * lecturer's own page collapses to just the reference, paid date and a
+     * PDF download, per the supervisor's Sept 2026 review feedback.
+     */
+    public function test_a_paid_claim_hides_the_timeline_and_claim_breakdown(): void
+    {
+        $lecturer = $this->makeLecturer();
+        $hod = User::factory()->create(['role' => UserRole::Hod, 'department_code' => 'CS']);
+        $dean = User::factory()->create(['role' => UserRole::Dean]);
+        $finance = User::factory()->create(['role' => UserRole::Finance]);
+
+        $claim = $this->makeClaim($lecturer, [
+            'status' => 'paid',
+            'paid_at' => '2026-08-20 10:00:00',
+        ]);
+
+        ClaimApproval::create([
+            'claim_id' => $claim->id, 'approver_id' => $hod->id, 'stage' => ApprovalStage::Hod,
+            'decision' => ApprovalDecision::Approved, 'comment' => null, 'decided_at' => now()->subDays(3),
+        ]);
+        ClaimApproval::create([
+            'claim_id' => $claim->id, 'approver_id' => $dean->id, 'stage' => ApprovalStage::Dean,
+            'decision' => ApprovalDecision::Approved, 'comment' => null, 'decided_at' => now()->subDays(2),
+        ]);
+        ClaimApproval::create([
+            'claim_id' => $claim->id, 'approver_id' => $finance->id, 'stage' => ApprovalStage::Finance,
+            'decision' => ApprovalDecision::Approved, 'comment' => null, 'decided_at' => '2026-08-20 10:00:00',
+        ]);
+
+        $response = $this->actingAs($lecturer)->get(route('lecturer.claims.show', $claim));
+
+        $response->assertOk();
+        $response->assertDontSee('Where your claim is');
+        $response->assertDontSee('Marked as paid by '.$finance->name);
+        $response->assertDontSee('locked while it is under review', false);
     }
 
     public function test_a_claim_revised_after_rejection_shows_its_earlier_attempts(): void

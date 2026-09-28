@@ -38,17 +38,21 @@
             @endif
             <a href="{{ route('lecturer.claims.sessions', ['period' => $claim->periodKey()]) }}" class="min-h-11 inline-flex items-center justify-center bg-[#1c1669] hover:bg-[#15114f] text-white text-sm font-semibold px-5 rounded-md transition">Revise and resubmit</a>
         </div>
-    @else
+    @elseif ($claim->status->value !== 'paid')
         <div class="bg-[#f7f9fd] border border-gray-100 text-gray-700 text-sm rounded-xl px-4 py-3">
             This claim is locked while it is under review. If something needs to change, your Head of Department can return it to you with a reason.
         </div>
     @endif
 
-    <div class="grid grid-cols-1 lg:grid-cols-3 gap-5 items-start">
-        <div class="min-w-0 lg:col-span-2 space-y-4">
-            @include('lecturer.claims.partials.claim-timeline', ['timeline' => $timeline])
-            @include('lecturer.claims.partials.claim-overview', ['data' => $data])
+    {{-- Once paid, the approval process and claim breakdown are settled —
+    the PDF (already offered above) is the durable record from here on. --}}
+    @if ($claim->status->value !== 'paid')
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-5 items-start">
+            <div class="min-w-0 lg:col-span-2 space-y-4">
+                @include('lecturer.claims.partials.claim-timeline', ['timeline' => $timeline])
+                @include('lecturer.claims.partials.claim-overview', ['data' => $data])
+            </div>
         </div>
-    </div>
+    @endif
 
 </x-app-layout>
