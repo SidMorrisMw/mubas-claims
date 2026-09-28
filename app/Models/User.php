@@ -25,6 +25,7 @@ use Illuminate\Notifications\Notifiable;
     'department_code',
     'school_code',
     'qualification',
+    'teaches_odel',
     'bank_name',
     'bank_branch',
     'account_number',
@@ -61,6 +62,7 @@ class User extends Authenticatable
             'password' => 'hashed',
             'synced_at' => 'datetime',
             'qualification' => Qualification::class,
+            'teaches_odel' => 'boolean',
             'invited_at' => 'datetime',
             'invite_accepted_at' => 'datetime',
         ];

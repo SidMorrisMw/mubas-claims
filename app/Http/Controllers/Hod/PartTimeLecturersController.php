@@ -93,6 +93,16 @@ class PartTimeLecturersController extends Controller
         return redirect()->route('hod.lecturers.show', $lecturer)->with('invite_resent', true);
     }
 
+    public function updateTeachesOdel(Request $request, User $lecturer): RedirectResponse
+    {
+        abort_unless($lecturer->isLecturer(), 404);
+        abort_unless($lecturer->department_code === $request->user()->department_code, 403);
+
+        $this->onboarding->setTeachesOdel($lecturer, $request->boolean('teaches_odel'));
+
+        return redirect()->route('hod.lecturers.show', $lecturer)->with('teaches_odel_updated', true);
+    }
+
     /**
      * Re-verified from scratch rather than trusted from the request — the
      * only thing standing between a HOD and onboarding into another

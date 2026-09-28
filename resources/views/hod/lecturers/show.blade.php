@@ -31,6 +31,12 @@
         </div>
     @endif
 
+    @if (session('teaches_odel_updated'))
+        <div class="bg-green-50 border border-green-100 text-green-800 text-sm rounded-xl px-4 py-3">
+            ODeL setting updated for {{ $lecturer->name }}.
+        </div>
+    @endif
+
     <section class="bg-white rounded-xl border border-gray-100 p-5 sm:p-6">
         <dl class="space-y-4 text-sm max-w-md">
             <div class="flex justify-between gap-3">
@@ -73,6 +79,17 @@
                 <p class="text-xs text-gray-500 mt-2">Sending a new invite makes the previous link stop working, even if it hadn't expired.</p>
             </form>
         @endif
+
+        <form method="POST" action="{{ route('hod.lecturers.teachesOdel.update', $lecturer) }}" class="pt-5 mt-5 border-t border-gray-100">
+            @csrf
+            @method('PATCH')
+            <label class="flex items-start gap-2.5 cursor-pointer">
+                <input type="checkbox" name="teaches_odel" value="1" @checked($lecturer->teaches_odel) class="mt-0.5 w-4 h-4 accent-[#1c1669] rounded shrink-0">
+                <span class="text-sm text-gray-600">Teaches ODeL sessions</span>
+            </label>
+            <p class="text-xs text-gray-500 mt-1 ml-[1.625rem]">Lets {{ $lecturer->name }} manually enter ODeL contact sessions on their claims.</p>
+            <button type="submit" class="mt-3 min-h-11 inline-flex items-center px-5 bg-[#1c1669] hover:bg-[#15114f] text-white text-sm font-semibold rounded-md transition cursor-pointer">Save</button>
+        </form>
     </section>
 
 </x-app-layout>

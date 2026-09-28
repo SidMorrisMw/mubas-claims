@@ -23,6 +23,7 @@ final readonly class ClaimReviewData
         public Collection $moduleSummaries,
         public Collection $allTimetableSessions,
         public Collection $duties,
+        public Collection $odelSessions,
         public Collection $classSummaries,
         public ?string $ratePerHour,
         public ?string $qualificationLabel,

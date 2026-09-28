@@ -59,6 +59,11 @@ class ClaimBuilderController extends Controller
         $user = $request->user();
         $rateError = null;
         $ratePerHour = null;
+        $teachesOdel = $user->teaches_odel;
+        // Reuses the app's one existing "all semesters" query (see
+        // Admin\SemestersController) rather than inventing a second source
+        // of truth for the dropdown.
+        $odelSemesters = $teachesOdel ? Semester::orderByDesc('start_date')->get() : collect();
 
         if (! $user->timetable_username) {
             $rateError = "Your account isn't linked to the timetable system yet. Contact your Head of Department.";
@@ -89,6 +94,9 @@ class ClaimBuilderController extends Controller
                 'classes' => collect(),
                 'studentCounts' => [],
                 'duties' => collect(),
+                'odelSessions' => collect(),
+                'teachesOdel' => $teachesOdel,
+                'odelSemesters' => $odelSemesters,
                 'totals' => null,
                 'driftNotice' => false,
             ]);
@@ -106,6 +114,9 @@ class ClaimBuilderController extends Controller
                 'classes' => collect(),
                 'studentCounts' => [],
                 'duties' => collect(),
+                'odelSessions' => collect(),
+                'teachesOdel' => $teachesOdel,
+                'odelSemesters' => $odelSemesters,
                 'totals' => null,
                 'driftNotice' => false,
             ]);
@@ -154,7 +165,9 @@ class ClaimBuilderController extends Controller
             ])
             ->values();
 
-        $duties = $claim->sessions->where('source', SessionSource::Manual)->sortBy('id')->values();
+        $manualSessions = $claim->sessions->where('source', SessionSource::Manual);
+        $duties = $manualSessions->where('is_odel', false)->sortBy('id')->values();
+        $odelSessions = $manualSessions->where('is_odel', true)->sortBy('id')->values();
 
         $sessionsByWeek = $this->expander->groupByWeek($timetableSessions);
         $classes = $this->expander->distinctClasses($timetableSessions);
@@ -172,7 +185,12 @@ class ClaimBuilderController extends Controller
         }
 
         $confirmedSessions = $timetableSessions->filter(fn ($s) => $s['confirmed']);
-        $totals = $this->calculator->calculate($confirmedSessions, $duties->map(fn ($d) => ['hours' => (float) $d->hours]), (float) $ratePerHour);
+        $totals = $this->calculator->calculate(
+            $confirmedSessions,
+            $duties->map(fn ($d) => ['hours' => (float) $d->hours]),
+            (float) $ratePerHour,
+            $odelSessions->map(fn ($d) => ['hours' => (float) $d->hours]),
+        );
 
         return view('lecturer.claims.confirm', [
             'periodLabel' => $periodLabel,
@@ -183,6 +201,9 @@ class ClaimBuilderController extends Controller
             'classes' => $classes,
             'studentCounts' => $studentCounts,
             'duties' => $duties,
+            'odelSessions' => $odelSessions,
+            'teachesOdel' => $teachesOdel,
+            'odelSemesters' => $odelSemesters,
             'totals' => $totals,
             'driftNotice' => $driftNotice,
         ]);

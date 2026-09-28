@@ -31,10 +31,9 @@ class ClaimReviewBuilder
 
         $confirmedSessions = $timetableSessions->where('confirmed', true)->values();
 
-        $duties = $claim->sessions
-            ->where('source', SessionSource::Manual)
-            ->sortBy('id')
-            ->values();
+        $manualSessions = $claim->sessions->where('source', SessionSource::Manual);
+        $duties = $manualSessions->where('is_odel', false)->sortBy('id')->values();
+        $odelSessions = $manualSessions->where('is_odel', true)->sortBy('id')->values();
 
         $moduleSummaries = $confirmedSessions
             ->groupBy(fn (ClaimSession $s) => ($s->module_code ?? '').'|'.($s->module_name ?? ''))
@@ -92,6 +91,7 @@ class ClaimReviewBuilder
             moduleSummaries: $moduleSummaries,
             allTimetableSessions: $timetableSessions,
             duties: $duties,
+            odelSessions: $odelSessions,
             classSummaries: $classSummaries,
             ratePerHour: $claim->rate_snapshot,
             qualificationLabel: $claim->qualification_snapshot?->label(),
@@ -99,7 +99,7 @@ class ClaimReviewBuilder
             totalAmount: (float) $claim->total_amount,
             scheduledHours: $scheduledHours,
             teachingHours: (float) $confirmedSessions->sum('hours'),
-            dutyHours: (float) $duties->sum('hours'),
+            dutyHours: (float) $manualSessions->sum('hours'),
             decidedApprovals: $decidedApprovals,
         );
     }

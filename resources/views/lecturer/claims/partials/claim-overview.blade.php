@@ -79,6 +79,35 @@
     </div>
 @endif
 
+@if ($data->odelSessions->isNotEmpty())
+    <div class="bg-white rounded-xl border border-gray-100 overflow-hidden">
+        <div class="px-5 sm:px-6 py-4 border-b border-gray-100">
+            <h3 class="text-sm font-semibold text-gray-900">ODeL sessions</h3>
+            <p class="text-sm text-gray-500 mt-0.5">{{ $data->odelSessions->count() }} session{{ $data->odelSessions->count() === 1 ? '' : 's' }}</p>
+        </div>
+        <div class="divide-y divide-gray-100">
+            @foreach ($data->odelSessions as $odel)
+                <div class="px-5 sm:px-6 py-3">
+                    <div class="flex items-start justify-between gap-3">
+                        <div class="min-w-0">
+                            <span class="inline-block bg-indigo-50 text-[#1c1669] text-xs font-semibold px-2 py-0.5 rounded-full">ODeL</span>
+                            <p class="text-sm font-medium text-gray-900 mt-1 break-words">{{ $odel->module_name ?? $odel->module_code ?? 'Module not set' }}</p>
+                            <p class="text-xs text-gray-500 mt-0.5">{{ $odel->module_code }}{{ $odel->class_code ? ' · '.$odel->class_code : '' }}{{ $odel->semester_name ? ' · '.$odel->semester_name : '' }}</p>
+                        </div>
+                        <p class="text-sm font-medium text-gray-700 shrink-0 whitespace-nowrap">{{ $odel->hours }} hrs</p>
+                    </div>
+                    @if ($odel->description)
+                        <p class="text-sm text-gray-600 mt-1 break-words">{{ $odel->description }}</p>
+                    @endif
+                    @if ($odel->session_date)
+                        <p class="text-xs text-gray-500 mt-1">{{ $odel->session_date->format('d M Y') }}</p>
+                    @endif
+                </div>
+            @endforeach
+        </div>
+    </div>
+@endif
+
 @if ($data->classSummaries->isNotEmpty())
     <div class="bg-white rounded-xl border border-gray-100 overflow-hidden">
         <div class="px-5 sm:px-6 py-4 border-b border-gray-100">

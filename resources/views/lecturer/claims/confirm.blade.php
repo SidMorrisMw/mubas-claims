@@ -39,7 +39,7 @@
             <div class="bg-amber-50 border border-amber-100 rounded-xl px-4 sm:px-5 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div class="flex items-start gap-2.5">
                     <span class="material-symbols-outlined text-amber-600 text-xl shrink-0">sync_problem</span>
-                    <p class="text-sm text-amber-800">Your timetable has changed since you started this claim. Refresh to see new or removed sessions &mdash; your confirmed sessions and notes are kept exactly as you left them.</p>
+                    <p class="text-sm text-amber-800">Your timetable has changed since you started this claim. Refresh to see new or removed sessions. Your confirmed sessions and notes are kept exactly as you left them.</p>
                 </div>
                 <form method="POST" action="{{ route('lecturer.claims.refreshSessions', $claim) }}" class="shrink-0">
                     @csrf
@@ -166,7 +166,7 @@
                 <section class="bg-white rounded-xl border border-gray-100">
                     <div class="px-5 sm:px-6 py-4 border-b border-gray-100">
                         <h2 class="text-sm font-semibold text-gray-900">Your classes</h2>
-                        <p class="text-sm text-gray-500 mt-0.5">How many students are in each class? This is for your Head of Department to verify &mdash; it doesn't change your total.</p>
+                        <p class="text-sm text-gray-500 mt-0.5">How many students are in each class? This is for your Head of Department to verify. It doesn't change your total.</p>
                     </div>
 
                     <div class="p-5 sm:p-6 space-y-5">
@@ -255,7 +255,7 @@
 
                                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                                     <div class="space-y-1.5">
-                                        <label class="text-sm text-gray-700 block">Date <span class="text-gray-400 font-normal">(optional &mdash; helps your HOD verify)</span></label>
+                                        <label class="text-sm text-gray-700 block">Date <span class="text-gray-400 font-normal">(optional, helps your HOD verify)</span></label>
                                         <input type="date" value="{{ optional($duty->session_date)->toDateString() }}" class="duty-date w-full min-h-11 bg-[#eef1f8] border border-transparent rounded-md px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-[#1c1669]/25 transition">
                                         <p class="duty-overlap-warning hidden text-sm text-amber-700 bg-amber-50 rounded-md px-3 py-2 mt-1.5">You have a class scheduled at this time.</p>
                                     </div>
@@ -267,7 +267,7 @@
                                 </div>
 
                                 <div class="space-y-1.5">
-                                    <label class="text-sm text-gray-700 block">Evidence <span class="text-gray-400 font-normal">(optional &mdash; PDF, JPG or PNG, max 5MB)</span></label>
+                                    <label class="text-sm text-gray-700 block">Evidence <span class="text-gray-400 font-normal">(optional: PDF, JPG or PNG, max 5MB)</span></label>
                                     <input type="file" accept=".pdf,.jpg,.jpeg,.png" class="duty-evidence w-full text-sm text-gray-600 file:min-h-11 file:mr-3 file:px-4 file:rounded-md file:border-0 file:bg-[#eef1f8] file:text-gray-700 file:text-sm file:font-medium file:cursor-pointer">
                                     <p class="duty-evidence-status text-sm text-gray-500 {{ $duty->evidence_path ? '' : 'hidden' }}">{{ $duty->evidence_path ? 'Uploaded: '.($duty->evidence_filename ?? 'evidence file') : '' }}</p>
                                     <p class="duty-evidence-error hidden text-sm text-red-600"></p>
@@ -277,11 +277,99 @@
                     </div>
                 </section>
 
+                @if ($teachesOdel)
+                    {{-- ODeL sessions: block-scheduled on specific dates, not a
+                    recurring weekly pattern, so these are entered manually like
+                    extra duties rather than fit into the week-grouped timetable
+                    structure above. Only rendered for a lecturer the HOD has
+                    flagged as teaching ODeL. --}}
+                    <section class="bg-white rounded-xl border border-gray-100">
+                        <div class="px-5 sm:px-6 py-4 border-b border-gray-100 flex items-center justify-between gap-3">
+                            <div>
+                                <h2 class="text-sm font-semibold text-gray-900">ODeL sessions</h2>
+                                <p class="text-sm text-gray-500 mt-0.5">Block-scheduled ODeL contact sessions for this claim period. Paid at the same rate as teaching.</p>
+                            </div>
+                            <button type="button" id="add-odel-btn" class="min-h-11 inline-flex items-center gap-1.5 bg-[#1c1669] hover:bg-[#15114f] text-white text-sm font-semibold px-4 rounded-md transition shrink-0 cursor-pointer">
+                                <span class="material-symbols-outlined text-base">add</span> Add ODeL session
+                            </button>
+                        </div>
+
+                        <div id="odel-rows" class="divide-y divide-gray-100">
+                            <div id="odel-empty-state" class="p-6 sm:p-8 text-center {{ $odelSessions->isNotEmpty() ? 'hidden' : '' }}">
+                                <p class="text-sm text-gray-500">No ODeL sessions added yet.</p>
+                            </div>
+
+                            @foreach ($odelSessions as $odel)
+                                <div class="odel-row p-4 sm:p-5 space-y-3" data-odel-row data-odel-id="{{ $odel->id }}" data-client-id="odel-server-{{ $odel->id }}">
+                                    <div class="flex items-start justify-between gap-3">
+                                        <span class="text-sm font-semibold text-gray-900">ODeL session <span class="odel-number"></span></span>
+                                        <button type="button" class="odel-remove min-h-11 min-w-11 flex items-center justify-center text-gray-400 hover:text-red-600 transition cursor-pointer" aria-label="Remove ODeL session">
+                                            <span class="material-symbols-outlined text-xl">delete</span>
+                                        </button>
+                                    </div>
+
+                                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                        <div class="space-y-1.5">
+                                            <label class="text-sm text-gray-700 block">Date</label>
+                                            <input type="date" value="{{ optional($odel->session_date)->toDateString() }}" class="odel-date w-full min-h-11 bg-[#eef1f8] border border-transparent rounded-md px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-[#1c1669]/25 transition">
+                                            <p class="odel-date-error hidden text-sm text-red-600 mt-1">Enter the session date</p>
+                                        </div>
+
+                                        <div class="space-y-1.5">
+                                            <label class="text-sm text-gray-700 block">Hours</label>
+                                            <input type="number" min="0.5" step="0.5" inputmode="decimal" value="{{ rtrim(rtrim((string) $odel->hours, '0'), '.') ?: '0' }}" class="odel-hours w-full min-h-11 bg-[#eef1f8] border border-transparent rounded-md px-3.5 py-2.5 text-sm placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-[#1c1669]/25 transition" placeholder="e.g. 3">
+                                            <p class="odel-hours-error hidden text-sm text-red-600 mt-1">Enter the hours worked</p>
+                                        </div>
+                                    </div>
+
+                                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                        <div class="space-y-1.5">
+                                            <label class="text-sm text-gray-700 block">Module code</label>
+                                            <input type="text" value="{{ $odel->module_code }}" class="odel-module-code w-full min-h-11 bg-[#eef1f8] border border-transparent rounded-md px-3.5 py-2.5 text-sm placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-[#1c1669]/25 transition" placeholder="e.g. CIS-DMS-321">
+                                            <p class="odel-module-code-error hidden text-sm text-red-600 mt-1">Enter the module code</p>
+                                        </div>
+
+                                        <div class="space-y-1.5">
+                                            <label class="text-sm text-gray-700 block">Module name</label>
+                                            <input type="text" value="{{ $odel->module_name }}" class="odel-module-name w-full min-h-11 bg-[#eef1f8] border border-transparent rounded-md px-3.5 py-2.5 text-sm placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-[#1c1669]/25 transition" placeholder="e.g. Database Management Systems">
+                                            <p class="odel-module-name-error hidden text-sm text-red-600 mt-1">Enter the module name</p>
+                                        </div>
+                                    </div>
+
+                                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                        <div class="space-y-1.5">
+                                            <label class="text-sm text-gray-700 block">Class or programme</label>
+                                            <input type="text" value="{{ $odel->class_code }}" class="odel-class-code w-full min-h-11 bg-[#eef1f8] border border-transparent rounded-md px-3.5 py-2.5 text-sm placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-[#1c1669]/25 transition" placeholder="e.g. BIS2">
+                                            <p class="odel-class-code-error hidden text-sm text-red-600 mt-1">Enter the class or programme</p>
+                                        </div>
+
+                                        <div class="space-y-1.5">
+                                            <label class="text-sm text-gray-700 block">Semester</label>
+                                            <select class="odel-semester w-full min-h-11 bg-[#eef1f8] border border-transparent rounded-md px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-[#1c1669]/25 transition">
+                                                <option value="" {{ $odel->semester_id ? '' : 'selected' }}>Select semester</option>
+                                                @foreach ($odelSemesters as $semester)
+                                                    <option value="{{ $semester->external_id }}" {{ (string) $odel->semester_id === (string) $semester->external_id ? 'selected' : '' }}>{{ $semester->pickerLabel() }}</option>
+                                                @endforeach
+                                            </select>
+                                            <p class="odel-semester-error hidden text-sm text-red-600 mt-1">Select a semester</p>
+                                        </div>
+                                    </div>
+
+                                    <div class="space-y-1.5">
+                                        <label class="text-sm text-gray-700 block">Description <span class="text-gray-400 font-normal">(optional)</span></label>
+                                        <input type="text" value="{{ $odel->description }}" class="odel-description w-full min-h-11 bg-[#eef1f8] border border-transparent rounded-md px-3.5 py-2.5 text-sm placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-[#1c1669]/25 transition" placeholder="e.g. Weekend block session, Blantyre centre">
+                                    </div>
+                                </div>
+                            @endforeach
+                        </div>
+                    </section>
+                @endif
+
                 {{-- Section 4: overall note for the HOD reviewing this claim. --}}
                 <section class="bg-white rounded-xl border border-gray-100">
                     <div class="px-5 sm:px-6 py-4 border-b border-gray-100">
                         <h2 class="text-sm font-semibold text-gray-900">Note for your Head of Department</h2>
-                        <p class="text-sm text-gray-500 mt-0.5">Optional &mdash; anything you want them to know before they review this claim.</p>
+                        <p class="text-sm text-gray-500 mt-0.5">Optional. Anything you want them to know before they review this claim.</p>
                     </div>
                     <div class="p-5 sm:p-6">
                         <label for="lecturer-note" class="sr-only">Note for your Head of Department</label>
@@ -324,7 +412,7 @@
 
                         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                             <div class="space-y-1.5">
-                                <label class="text-sm text-gray-700 block">Date <span class="text-gray-400 font-normal">(optional &mdash; helps your HOD verify)</span></label>
+                                <label class="text-sm text-gray-700 block">Date <span class="text-gray-400 font-normal">(optional, helps your HOD verify)</span></label>
                                 <input type="date" class="duty-date w-full min-h-11 bg-[#eef1f8] border border-transparent rounded-md px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-[#1c1669]/25 transition">
                                 <p class="duty-overlap-warning hidden text-sm text-amber-700 bg-amber-50 rounded-md px-3 py-2 mt-1.5">You have a class scheduled at this time.</p>
                             </div>
@@ -336,13 +424,78 @@
                         </div>
 
                         <div class="space-y-1.5">
-                            <label class="text-sm text-gray-700 block">Evidence <span class="text-gray-400 font-normal">(optional &mdash; PDF, JPG or PNG, max 5MB)</span></label>
+                            <label class="text-sm text-gray-700 block">Evidence <span class="text-gray-400 font-normal">(optional: PDF, JPG or PNG, max 5MB)</span></label>
                             <input type="file" accept=".pdf,.jpg,.jpeg,.png" class="duty-evidence w-full text-sm text-gray-600 file:min-h-11 file:mr-3 file:px-4 file:rounded-md file:border-0 file:bg-[#eef1f8] file:text-gray-700 file:text-sm file:font-medium file:cursor-pointer">
                             <p class="duty-evidence-status hidden text-sm text-gray-500"></p>
                             <p class="duty-evidence-error hidden text-sm text-red-600"></p>
                         </div>
                     </div>
                 </template>
+
+                @if ($teachesOdel)
+                    <template id="odel-row-template">
+                        <div class="odel-row p-4 sm:p-5 space-y-3" data-odel-row>
+                            <div class="flex items-start justify-between gap-3">
+                                <span class="text-sm font-semibold text-gray-900">ODeL session <span class="odel-number"></span></span>
+                                <button type="button" class="odel-remove min-h-11 min-w-11 flex items-center justify-center text-gray-400 hover:text-red-600 transition cursor-pointer" aria-label="Remove ODeL session">
+                                    <span class="material-symbols-outlined text-xl">delete</span>
+                                </button>
+                            </div>
+
+                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                <div class="space-y-1.5">
+                                    <label class="text-sm text-gray-700 block">Date</label>
+                                    <input type="date" class="odel-date w-full min-h-11 bg-[#eef1f8] border border-transparent rounded-md px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-[#1c1669]/25 transition">
+                                    <p class="odel-date-error hidden text-sm text-red-600 mt-1">Enter the session date</p>
+                                </div>
+
+                                <div class="space-y-1.5">
+                                    <label class="text-sm text-gray-700 block">Hours</label>
+                                    <input type="number" min="0.5" step="0.5" inputmode="decimal" class="odel-hours w-full min-h-11 bg-[#eef1f8] border border-transparent rounded-md px-3.5 py-2.5 text-sm placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-[#1c1669]/25 transition" placeholder="e.g. 3">
+                                    <p class="odel-hours-error hidden text-sm text-red-600 mt-1">Enter the hours worked</p>
+                                </div>
+                            </div>
+
+                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                <div class="space-y-1.5">
+                                    <label class="text-sm text-gray-700 block">Module code</label>
+                                    <input type="text" class="odel-module-code w-full min-h-11 bg-[#eef1f8] border border-transparent rounded-md px-3.5 py-2.5 text-sm placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-[#1c1669]/25 transition" placeholder="e.g. CIS-DMS-321">
+                                    <p class="odel-module-code-error hidden text-sm text-red-600 mt-1">Enter the module code</p>
+                                </div>
+
+                                <div class="space-y-1.5">
+                                    <label class="text-sm text-gray-700 block">Module name</label>
+                                    <input type="text" class="odel-module-name w-full min-h-11 bg-[#eef1f8] border border-transparent rounded-md px-3.5 py-2.5 text-sm placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-[#1c1669]/25 transition" placeholder="e.g. Database Management Systems">
+                                    <p class="odel-module-name-error hidden text-sm text-red-600 mt-1">Enter the module name</p>
+                                </div>
+                            </div>
+
+                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                <div class="space-y-1.5">
+                                    <label class="text-sm text-gray-700 block">Class or programme</label>
+                                    <input type="text" class="odel-class-code w-full min-h-11 bg-[#eef1f8] border border-transparent rounded-md px-3.5 py-2.5 text-sm placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-[#1c1669]/25 transition" placeholder="e.g. BIS2">
+                                    <p class="odel-class-code-error hidden text-sm text-red-600 mt-1">Enter the class or programme</p>
+                                </div>
+
+                                <div class="space-y-1.5">
+                                    <label class="text-sm text-gray-700 block">Semester</label>
+                                    <select class="odel-semester w-full min-h-11 bg-[#eef1f8] border border-transparent rounded-md px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-[#1c1669]/25 transition">
+                                        <option value="" selected>Select semester</option>
+                                        @foreach ($odelSemesters as $semester)
+                                            <option value="{{ $semester->external_id }}">{{ $semester->pickerLabel() }}</option>
+                                        @endforeach
+                                    </select>
+                                    <p class="odel-semester-error hidden text-sm text-red-600 mt-1">Select a semester</p>
+                                </div>
+                            </div>
+
+                            <div class="space-y-1.5">
+                                <label class="text-sm text-gray-700 block">Description <span class="text-gray-400 font-normal">(optional)</span></label>
+                                <input type="text" class="odel-description w-full min-h-11 bg-[#eef1f8] border border-transparent rounded-md px-3.5 py-2.5 text-sm placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-[#1c1669]/25 transition" placeholder="e.g. Weekend block session, Blantyre centre">
+                            </div>
+                        </div>
+                    </template>
+                @endif
             </div>
 
             {{--
@@ -374,6 +527,9 @@
                     <div class="space-y-1.5 text-sm text-gray-500 border-t border-gray-100 pt-4">
                         <div class="flex justify-between"><span>Teaching hours</span><span id="summary-teaching-hours" class="font-medium text-gray-700">{{ rtrim(rtrim(number_format($totals['teaching_hours'], 1), '0'), '.') ?: '0' }}</span></div>
                         <div class="flex justify-between"><span>Extra duty hours</span><span id="summary-duty-hours" class="font-medium text-gray-700">{{ rtrim(rtrim(number_format($totals['duty_hours'], 1), '0'), '.') ?: '0' }}</span></div>
+                        @if ($teachesOdel)
+                            <div class="flex justify-between"><span>ODeL hours</span><span id="summary-odel-hours" class="font-medium text-gray-700">{{ rtrim(rtrim(number_format($totals['odel_hours'], 1), '0'), '.') ?: '0' }}</span></div>
+                        @endif
                         <div class="flex justify-between"><span>Total hours</span><span id="summary-total-hours" class="font-medium text-gray-700">{{ rtrim(rtrim(number_format($totals['total_hours'], 1), '0'), '.') ?: '0' }}</span></div>
                         <div class="flex justify-between"><span>Rate per hour</span><span class="font-medium text-gray-700">MWK {{ number_format((float) $ratePerHour, 2) }}</span></div>
                     </div>
@@ -394,6 +550,8 @@
             var summaryUrl = @json(route('lecturer.claims.summary', $claim));
             var dutyCount = 0;
             var dutyClientCounter = 0;
+            var odelCount = 0;
+            var odelClientCounter = 0;
 
             // ---- autosave state -------------------------------------------------
             var saveTimer = null;
@@ -431,6 +589,15 @@
             function sumDutyHours() {
                 var total = 0;
                 document.querySelectorAll('.duty-hours').forEach(function (input) {
+                    var v = parseFloat(input.value);
+                    if (!isNaN(v) && v > 0) total += v;
+                });
+                return total;
+            }
+
+            function sumOdelHours() {
+                var total = 0;
+                document.querySelectorAll('.odel-hours').forEach(function (input) {
                     var v = parseFloat(input.value);
                     if (!isNaN(v) && v > 0) total += v;
                 });
@@ -475,11 +642,14 @@
             function recalc() {
                 var teachingHours = sumConfirmedHours(document);
                 var dutyHours = sumDutyHours();
-                var totalHours = teachingHours + dutyHours;
+                var odelHours = sumOdelHours();
+                var totalHours = teachingHours + dutyHours + odelHours;
                 var totalAmount = totalHours * ratePerHour;
 
                 document.getElementById('summary-teaching-hours').textContent = formatNumber(teachingHours, 1);
                 document.getElementById('summary-duty-hours').textContent = formatNumber(dutyHours, 1);
+                var odelSummaryEl = document.getElementById('summary-odel-hours');
+                if (odelSummaryEl) odelSummaryEl.textContent = formatNumber(odelHours, 1);
                 document.getElementById('summary-total-hours').textContent = formatNumber(totalHours, 1);
                 document.getElementById('summary-total-hours-mobile').textContent = formatNumber(totalHours, 1);
                 document.getElementById('summary-total').textContent = 'MWK ' + formatNumber(totalAmount, 2);
@@ -533,7 +703,42 @@
                     if (hoursInvalid || descInvalid) dutyInvalid = true;
                 });
 
-                var canContinue = (anyConfirmedSession || anyDuty) && !missingClassCount && !dutyInvalid;
+                var odelRows = document.querySelectorAll('[data-odel-row]');
+                var anyOdel = odelRows.length > 0;
+
+                var odelInvalid = false;
+                odelRows.forEach(function (row) {
+                    var hoursInput = row.querySelector('.odel-hours');
+                    var dateInput = row.querySelector('.odel-date');
+                    var moduleCodeInput = row.querySelector('.odel-module-code');
+                    var moduleNameInput = row.querySelector('.odel-module-name');
+                    var classCodeInput = row.querySelector('.odel-class-code');
+                    var semesterSelect = row.querySelector('.odel-semester');
+                    var hoursError = row.querySelector('.odel-hours-error');
+                    var dateError = row.querySelector('.odel-date-error');
+                    var moduleCodeError = row.querySelector('.odel-module-code-error');
+                    var moduleNameError = row.querySelector('.odel-module-name-error');
+                    var classCodeError = row.querySelector('.odel-class-code-error');
+                    var semesterError = row.querySelector('.odel-semester-error');
+
+                    var hoursInvalid = !(parseFloat(hoursInput.value) > 0);
+                    var dateInvalid = dateInput.value.trim() === '';
+                    var moduleCodeInvalid = moduleCodeInput.value.trim() === '';
+                    var moduleNameInvalid = moduleNameInput.value.trim() === '';
+                    var classCodeInvalid = classCodeInput.value.trim() === '';
+                    var semesterInvalid = semesterSelect.value === '';
+
+                    hoursError.classList.toggle('hidden', !hoursInvalid);
+                    dateError.classList.toggle('hidden', !dateInvalid);
+                    moduleCodeError.classList.toggle('hidden', !moduleCodeInvalid);
+                    moduleNameError.classList.toggle('hidden', !moduleNameInvalid);
+                    classCodeError.classList.toggle('hidden', !classCodeInvalid);
+                    semesterError.classList.toggle('hidden', !semesterInvalid);
+
+                    if (hoursInvalid || dateInvalid || moduleCodeInvalid || moduleNameInvalid || classCodeInvalid || semesterInvalid) odelInvalid = true;
+                });
+
+                var canContinue = (anyConfirmedSession || anyDuty || anyOdel) && !missingClassCount && !dutyInvalid && !odelInvalid;
 
                 document.querySelectorAll('.continue-btn').forEach(function (btn) {
                     btn.disabled = !canContinue;
@@ -558,6 +763,73 @@
             function toggleDutyEmptyState() {
                 var any = document.querySelectorAll('[data-duty-row]').length > 0;
                 document.getElementById('duty-empty-state').classList.toggle('hidden', any);
+            }
+
+            function renumberOdel() {
+                document.querySelectorAll('[data-odel-row]').forEach(function (row, index) {
+                    row.querySelector('.odel-number').textContent = index + 1;
+                });
+            }
+
+            function toggleOdelEmptyState() {
+                var emptyEl = document.getElementById('odel-empty-state');
+                if (!emptyEl) return;
+                var any = document.querySelectorAll('[data-odel-row]').length > 0;
+                emptyEl.classList.toggle('hidden', any);
+            }
+
+            function wireOdelRow(row) {
+                row.querySelector('.odel-date').addEventListener('change', function () {
+                    validateForm();
+                    markDirty();
+                });
+                row.querySelector('.odel-hours').addEventListener('input', function () {
+                    recalc();
+                    validateForm();
+                    markDirty();
+                });
+                row.querySelector('.odel-module-code').addEventListener('input', function () {
+                    validateForm();
+                    markDirty();
+                });
+                row.querySelector('.odel-module-name').addEventListener('input', function () {
+                    validateForm();
+                    markDirty();
+                });
+                row.querySelector('.odel-class-code').addEventListener('input', function () {
+                    validateForm();
+                    markDirty();
+                });
+                row.querySelector('.odel-semester').addEventListener('change', function () {
+                    validateForm();
+                    markDirty();
+                });
+                row.querySelector('.odel-description').addEventListener('input', markDirty);
+                row.querySelector('.odel-remove').addEventListener('click', function () {
+                    row.remove();
+                    renumberOdel();
+                    toggleOdelEmptyState();
+                    recalc();
+                    validateForm();
+                    markDirty();
+                });
+            }
+
+            function addOdelRow() {
+                odelCount++;
+                odelClientCounter++;
+                var template = document.getElementById('odel-row-template');
+                var fragment = template.content.cloneNode(true);
+                var row = fragment.querySelector('[data-odel-row]');
+                row.querySelector('.odel-number').textContent = odelCount;
+                row.dataset.clientId = 'oc' + odelClientCounter;
+
+                wireOdelRow(row);
+
+                document.getElementById('odel-rows').appendChild(fragment);
+                toggleOdelEmptyState();
+                recalc();
+                validateForm();
             }
 
             function checkDutyOverlap(row, dateValue) {
@@ -675,6 +947,12 @@
 
             document.querySelectorAll('[data-duty-row]').forEach(wireDutyRow);
             renumberDuties();
+
+            var addOdelBtn = document.getElementById('add-odel-btn');
+            if (addOdelBtn) addOdelBtn.addEventListener('click', addOdelRow);
+
+            document.querySelectorAll('[data-odel-row]').forEach(wireOdelRow);
+            renumberOdel();
 
             document.querySelectorAll('.session-checkbox').forEach(function (cb) {
                 cb.addEventListener('change', function () {
@@ -897,10 +1175,26 @@
                     });
                 });
 
+                var odelSessions = [];
+                document.querySelectorAll('[data-odel-row]').forEach(function (row) {
+                    odelSessions.push({
+                        client_id: row.dataset.clientId || null,
+                        id: row.dataset.odelId ? parseInt(row.dataset.odelId, 10) : null,
+                        date: row.querySelector('.odel-date').value || null,
+                        hours: row.querySelector('.odel-hours').value || null,
+                        module_code: row.querySelector('.odel-module-code').value || null,
+                        module_name: row.querySelector('.odel-module-name').value || null,
+                        class_code: row.querySelector('.odel-class-code').value || null,
+                        semester_id: row.querySelector('.odel-semester').value || null,
+                        description: row.querySelector('.odel-description').value,
+                    });
+                });
+
                 return {
                     sessions: sessions,
                     student_counts: studentCounts,
                     duties: duties,
+                    odel_sessions: odelSessions,
                     lecturer_note: lecturerNoteInput ? lecturerNoteInput.value : null,
                 };
             }
@@ -911,6 +1205,15 @@
                     if (!a.client_id) return;
                     var row = document.querySelector('[data-duty-row][data-client-id="' + a.client_id + '"]');
                     if (row) row.dataset.dutyId = a.id;
+                });
+            }
+
+            function applyOdelAssignments(assignments) {
+                if (!assignments) return;
+                assignments.forEach(function (a) {
+                    if (!a.client_id) return;
+                    var row = document.querySelector('[data-odel-row][data-client-id="' + a.client_id + '"]');
+                    if (row) row.dataset.odelId = a.id;
                 });
             }
 
@@ -968,6 +1271,7 @@
                     dirty = false;
                     consecutiveFailures = 0;
                     applyDutyAssignments(data.duties);
+                    applyOdelAssignments(data.odel_sessions);
                     setSaveStatus('saved', formatSavedTime(new Date()));
                     if (pendingResave) {
                         pendingResave = false;

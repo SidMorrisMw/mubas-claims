@@ -2,8 +2,10 @@
 
 namespace App\Services;
 
+use App\Enums\ActivityType;
 use App\Enums\SessionSource;
 use App\Models\Claim;
+use App\Models\Semester;
 
 /**
  * Persists one autosave tick from the claim confirmation page. Sessions
@@ -21,22 +23,24 @@ class ClaimAutosaveService
      *     sessions?: array<int, array{id: int, confirmed: bool, note: ?string}>,
      *     student_counts?: array<string, int|string|null>,
      *     duties?: array<int, array{client_id: ?string, id: ?int, type: ?string, hours: mixed, description: ?string, date: ?string, script_count: ?int, evidence_path: ?string, evidence_filename: ?string}>,
+     *     odel_sessions?: array<int, array{client_id: ?string, id: ?int, date: ?string, hours: mixed, module_code: ?string, module_name: ?string, class_code: ?string, semester_id: ?int, description: ?string}>,
      *     lecturer_note?: ?string,
      * }  $payload
-     * @return array<int, array{client_id: ?string, id: int}> duty id assignments, so the client can attach real ids to newly-created rows
+     * @return array{duties: array<int, array{client_id: ?string, id: int}>, odel_sessions: array<int, array{client_id: ?string, id: int}>} id assignments, so the client can attach real ids to newly-created rows
      */
     public function save(Claim $claim, array $payload): array
     {
         $this->saveSessions($claim, $payload['sessions'] ?? []);
         $this->saveStudentCounts($claim, $payload['student_counts'] ?? []);
         $dutyAssignments = $this->saveDuties($claim, $payload['duties'] ?? []);
+        $odelAssignments = $this->saveOdelSessions($claim, $payload['odel_sessions'] ?? []);
 
         $claim->lecturer_note = $payload['lecturer_note'] ?? null;
         $claim->save();
 
         $claim->recalculateTotals();
 
-        return $dutyAssignments;
+        return ['duties' => $dutyAssignments, 'odel_sessions' => $odelAssignments];
     }
 
     /**
@@ -133,6 +137,81 @@ class ClaimAutosaveService
             }
 
             $assignments[] = ['client_id' => $duty['client_id'] ?? null, 'id' => $id];
+        }
+
+        return $assignments;
+    }
+
+    /**
+     * ODeL sessions are still source=manual, distinguished from an ordinary
+     * duty by is_odel. Gated on the lecturer's HOD-set teaches_odel flag
+     * here, not just in the UI — a payload can be posted directly, so
+     * nothing is trusted from it if the flag isn't (or is no longer) set.
+     * A lecturer who loses the flag mid-draft simply can't add or edit
+     * these rows further; existing ones are left untouched rather than
+     * deleted out from under them.
+     *
+     * @param  array<int, array{client_id: ?string, id: ?int, date: ?string, hours: mixed, module_code: ?string, module_name: ?string, class_code: ?string, semester_id: ?int, description: ?string}>  $odelSessions
+     * @return array<int, array{client_id: ?string, id: int}>
+     */
+    protected function saveOdelSessions(Claim $claim, array $odelSessions): array
+    {
+        if (! $claim->lecturer->teaches_odel) {
+            return [];
+        }
+
+        $keptIds = collect($odelSessions)->pluck('id')->filter()->values();
+
+        $query = $claim->sessions()->where('source', SessionSource::Manual)->where('is_odel', true);
+
+        if ($keptIds->isNotEmpty()) {
+            $query->whereNotIn('id', $keptIds);
+        }
+
+        $query->delete();
+
+        $existing = $claim->sessions()
+            ->where('source', SessionSource::Manual)
+            ->where('is_odel', true)
+            ->whereIn('id', $keptIds)
+            ->get()
+            ->keyBy('id');
+
+        $semesterIds = collect($odelSessions)->pluck('semester_id')->filter()->unique()->values();
+        $semesters = Semester::whereIn('external_id', $semesterIds)->get()->keyBy(fn (Semester $s) => (string) $s->external_id);
+
+        $assignments = [];
+
+        foreach ($odelSessions as $entry) {
+            $semesterId = filled($entry['semester_id'] ?? null) ? $entry['semester_id'] : null;
+            $semester = $semesterId ? $semesters->get((string) $semesterId) : null;
+
+            $attributes = [
+                'activity_type' => ActivityType::Other,
+                'hours' => ($entry['hours'] ?? null) !== null && $entry['hours'] !== '' ? $entry['hours'] : 0,
+                'description' => $entry['description'] ?? null,
+                'session_date' => $entry['date'] ?: null,
+                'module_code' => $entry['module_code'] ?: null,
+                'module_name' => $entry['module_name'] ?: null,
+                'class_code' => $entry['class_code'] ?: null,
+                'semester_id' => $semesterId,
+                'semester_name' => $semester?->fullLabel(),
+            ];
+
+            $id = ! empty($entry['id']) ? $entry['id'] : null;
+
+            if ($id && $existing->has($id)) {
+                $existing->get($id)->update($attributes);
+            } else {
+                $session = $claim->sessions()->create($attributes + [
+                    'source' => SessionSource::Manual,
+                    'is_odel' => true,
+                    'confirmed' => true,
+                ]);
+                $id = $session->id;
+            }
+
+            $assignments[] = ['client_id' => $entry['client_id'] ?? null, 'id' => $id];
         }
 
         return $assignments;

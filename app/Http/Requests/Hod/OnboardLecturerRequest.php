@@ -29,6 +29,7 @@ class OnboardLecturerRequest extends FormRequest
             'name' => ['required_without:timetable_username', 'nullable', 'string', 'max:255'],
             'email' => ['required', 'email', 'max:255', 'unique:users,email'],
             'qualification' => ['required', Rule::enum(Qualification::class)],
+            'teaches_odel' => ['sometimes', 'boolean'],
         ];
     }
 }
