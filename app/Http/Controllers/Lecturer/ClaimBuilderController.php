@@ -165,9 +165,8 @@ class ClaimBuilderController extends Controller
             ])
             ->values();
 
-        $manualSessions = $claim->sessions->where('source', SessionSource::Manual);
-        $duties = $manualSessions->where('is_odel', false)->sortBy('id')->values();
-        $odelSessions = $manualSessions->where('is_odel', true)->sortBy('id')->values();
+        $duties = $claim->duties();
+        $odelSessions = $claim->odelSessions();
 
         $sessionsByWeek = $this->expander->groupByWeek($timetableSessions);
         $classes = $this->expander->distinctClasses($timetableSessions);

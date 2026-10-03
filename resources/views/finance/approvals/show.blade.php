@@ -21,8 +21,14 @@
     <div class="bg-[#f7f9fd] border border-gray-100 rounded-xl px-5 py-4">
         <p class="text-sm text-gray-700">
             Timetable shows <strong class="text-gray-900">{{ $hoursFmt($data->scheduledHours) }} hours</strong> scheduled in this period.
-            This claim has <strong class="text-gray-900">{{ $hoursFmt($data->teachingHours) }} teaching hours</strong>
-            and <strong class="text-gray-900">{{ $hoursFmt($data->dutyHours) }} duty hours</strong>.
+            @if ($data->odelSessions->isNotEmpty())
+                This claim has <strong class="text-gray-900">{{ $hoursFmt($data->teachingHours) }} teaching hours</strong>,
+                <strong class="text-gray-900">{{ $hoursFmt($data->dutyHours) }} duty hours</strong>
+                and <strong class="text-gray-900">{{ $hoursFmt($data->odelHours) }} ODeL hours</strong>.
+            @else
+                This claim has <strong class="text-gray-900">{{ $hoursFmt($data->teachingHours) }} teaching hours</strong>
+                and <strong class="text-gray-900">{{ $hoursFmt($data->dutyHours) }} duty hours</strong>.
+            @endif
         </p>
     </div>
 

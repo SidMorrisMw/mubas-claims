@@ -32,6 +32,7 @@ final readonly class ClaimReviewData
         public float $scheduledHours,
         public float $teachingHours,
         public float $dutyHours,
+        public float $odelHours,
         public Collection $decidedApprovals,
     ) {}
 }

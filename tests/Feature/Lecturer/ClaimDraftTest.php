@@ -183,6 +183,77 @@ class ClaimDraftTest extends TestCase
         $this->assertEquals($expectedHours, (float) $claim->total_hours);
     }
 
+    public function test_autosave_persists_odel_sessions_over_http_for_a_teaches_odel_lecturer(): void
+    {
+        $user = $this->makeLecturer();
+        $user->update(['teaches_odel' => true]);
+        $this->fakeMondaySession();
+
+        Semester::create([
+            'external_id' => 4, 'name' => 'Semester , 2025/2026', 'start_date' => '2025-01-01',
+            'end_date' => '2025-06-30', 'status' => 'active', 'semester_number' => 2,
+        ]);
+
+        $period = 'monthly|2025-09-01|2025-09-30|September 2025';
+        $this->actingAs($user)->get(route('lecturer.claims.sessions', ['period' => $period]))->assertOk();
+
+        $claim = Claim::first();
+
+        $response = $this->actingAs($user)->postJson(route('lecturer.claims.autosave', $claim), [
+            'odel_sessions' => [
+                [
+                    'client_id' => 'oc1', 'id' => null, 'date' => '2025-09-20', 'hours' => 4,
+                    'module_code' => 'CIS-DMS-321', 'module_name' => 'Database Management Systems',
+                    'class_code' => 'BIS2', 'semester_id' => 4, 'description' => 'Weekend block session',
+                ],
+            ],
+        ]);
+
+        $response->assertOk();
+        $response->assertJsonStructure(['saved_at', 'total_hours', 'total_amount', 'duties', 'odel_sessions']);
+        $this->assertCount(1, $response->json('odel_sessions'));
+        $this->assertSame('oc1', $response->json('odel_sessions.0.client_id'));
+
+        $odelSession = $claim->sessions()->where('is_odel', true)->sole();
+        $this->assertSame('CIS-DMS-321', $odelSession->module_code);
+        $this->assertSame('BIS2', $odelSession->class_code);
+        $this->assertSame('Semester 2 (2025/2026)', $odelSession->semester_name);
+
+        $claim->refresh();
+        $expectedHours = (float) $claim->sessions()->where('source', SessionSource::Timetable)->where('confirmed', true)->sum('hours') + 4;
+        $this->assertEquals($expectedHours, (float) $claim->total_hours);
+    }
+
+    /**
+     * Defense in depth at the HTTP layer too, not only the service: a
+     * payload posted straight to the autosave endpoint must still be
+     * refused for a lecturer the HOD hasn't flagged teaches_odel.
+     */
+    public function test_autosave_over_http_ignores_odel_sessions_for_a_lecturer_not_flagged_teaches_odel(): void
+    {
+        $user = $this->makeLecturer();
+        $this->fakeMondaySession();
+
+        $period = 'monthly|2025-09-01|2025-09-30|September 2025';
+        $this->actingAs($user)->get(route('lecturer.claims.sessions', ['period' => $period]))->assertOk();
+
+        $claim = Claim::first();
+
+        $response = $this->actingAs($user)->postJson(route('lecturer.claims.autosave', $claim), [
+            'odel_sessions' => [
+                [
+                    'client_id' => 'oc1', 'id' => null, 'date' => '2025-09-20', 'hours' => 4,
+                    'module_code' => 'CIS-DMS-321', 'module_name' => 'Database Management Systems',
+                    'class_code' => 'BIS2', 'semester_id' => 3, 'description' => 'Weekend block session',
+                ],
+            ],
+        ]);
+
+        $response->assertOk();
+        $this->assertSame([], $response->json('odel_sessions'));
+        $this->assertSame(0, $claim->sessions()->where('is_odel', true)->count());
+    }
+
     public function test_resuming_a_draft_whose_timetable_changed_flags_drift_and_refresh_preserves_confirmed_state(): void
     {
         $user = $this->makeLecturer();

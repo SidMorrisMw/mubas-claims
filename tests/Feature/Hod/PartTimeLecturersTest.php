@@ -172,6 +172,47 @@ class PartTimeLecturersTest extends TestCase
         $response->assertForbidden();
     }
 
+    public function test_a_hod_can_flag_an_already_onboarded_lecturer_as_teaching_odel(): void
+    {
+        $hod = $this->makeHod('CS');
+        $lecturer = User::factory()->create([
+            'role' => UserRole::Lecturer, 'department_code' => 'CS', 'teaches_odel' => false,
+        ]);
+
+        $response = $this->actingAs($hod)->patch(route('hod.lecturers.teachesOdel.update', $lecturer), [
+            'teaches_odel' => '1',
+        ]);
+
+        $response->assertRedirect(route('hod.lecturers.show', $lecturer));
+        $this->assertTrue($lecturer->fresh()->teaches_odel);
+    }
+
+    public function test_a_hod_can_unflag_a_lecturer_no_longer_teaching_odel(): void
+    {
+        $hod = $this->makeHod('CS');
+        $lecturer = User::factory()->create([
+            'role' => UserRole::Lecturer, 'department_code' => 'CS', 'teaches_odel' => true,
+        ]);
+
+        // Unchecking a checkbox omits it from the request entirely.
+        $this->actingAs($hod)->patch(route('hod.lecturers.teachesOdel.update', $lecturer), []);
+
+        $this->assertFalse($lecturer->fresh()->teaches_odel);
+    }
+
+    public function test_a_hod_cannot_toggle_teaches_odel_for_a_lecturer_in_another_department(): void
+    {
+        $hod = $this->makeHod('CS');
+        $lecturer = User::factory()->create(['role' => UserRole::Lecturer, 'department_code' => 'IS']);
+
+        $response = $this->actingAs($hod)->patch(route('hod.lecturers.teachesOdel.update', $lecturer), [
+            'teaches_odel' => '1',
+        ]);
+
+        $response->assertForbidden();
+        $this->assertFalse($lecturer->fresh()->teaches_odel);
+    }
+
     public function test_the_onboarded_list_shows_lecturers_this_hod_onboarded(): void
     {
         $hod = $this->makeHod('CS');
