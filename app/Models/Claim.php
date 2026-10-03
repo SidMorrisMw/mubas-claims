@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Enums\ApprovalStage;
 use App\Enums\ClaimStatus;
 use App\Enums\Qualification;
+use App\Enums\SessionSource;
 use App\Exceptions\NoApplicableRateException;
 use App\Observers\ClaimObserver;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
@@ -13,6 +14,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Collection;
 
 #[ObservedBy(ClaimObserver::class)]
 #[Fillable([
@@ -51,6 +53,37 @@ class Claim extends Model
     public function approvals(): HasMany
     {
         return $this->hasMany(ClaimApproval::class);
+    }
+
+    /**
+     * Manually entered duties (marking, invigilation, consultation, other),
+     * excluding ODeL sessions. Requires sessions to already be loaded.
+     *
+     * @return Collection<int, ClaimSession>
+     */
+    public function duties(): Collection
+    {
+        return $this->sessions
+            ->where('source', SessionSource::Manual)
+            ->where('is_odel', false)
+            ->sortBy('id')
+            ->values();
+    }
+
+    /**
+     * Manually entered ODeL contact sessions. Only ever non-empty for a
+     * lecturer the HOD has flagged teaches_odel. Requires sessions to
+     * already be loaded.
+     *
+     * @return Collection<int, ClaimSession>
+     */
+    public function odelSessions(): Collection
+    {
+        return $this->sessions
+            ->where('source', SessionSource::Manual)
+            ->where('is_odel', true)
+            ->sortBy('id')
+            ->values();
     }
 
     public function scopeDraft(Builder $query): Builder

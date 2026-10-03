@@ -145,6 +145,42 @@ class LecturerOnboardingTest extends TestCase
         Mail::assertSent(LecturerInviteMail::class);
     }
 
+    public function test_checking_teaches_odel_on_the_onboarding_form_sets_the_flag(): void
+    {
+        Mail::fake();
+        $hod = $this->makeHod('CS');
+
+        $this->actingAs($hod)->post(route('hod.lecturers.onboard.store'), [
+            'name' => 'Odel Banda',
+            'email' => 'odel.banda@example.com',
+            'qualification' => 'PhD',
+            'teaches_odel' => '1',
+        ]);
+
+        $lecturer = User::where('email', 'odel.banda@example.com')->first();
+        $this->assertTrue($lecturer->teaches_odel);
+    }
+
+    /**
+     * An unchecked checkbox is simply absent from the submitted form —
+     * this is the normal case (most lecturers never teach ODeL), so it
+     * must default to false without the HOD having to do anything.
+     */
+    public function test_leaving_teaches_odel_unchecked_defaults_to_false(): void
+    {
+        Mail::fake();
+        $hod = $this->makeHod('CS');
+
+        $this->actingAs($hod)->post(route('hod.lecturers.onboard.store'), [
+            'name' => 'Plain Banda',
+            'email' => 'plain.banda@example.com',
+            'qualification' => 'PhD',
+        ]);
+
+        $lecturer = User::where('email', 'plain.banda@example.com')->first();
+        $this->assertFalse($lecturer->teaches_odel);
+    }
+
     public function test_a_hod_cannot_onboard_into_another_department(): void
     {
         Mail::fake();

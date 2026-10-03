@@ -282,7 +282,14 @@
                     recurring weekly pattern, so these are entered manually like
                     extra duties rather than fit into the week-grouped timetable
                     structure above. Only rendered for a lecturer the HOD has
-                    flagged as teaching ODeL. --}}
+                    flagged as teaching ODeL.
+
+                    One row per session, laid out as a compact table on desktop
+                    (a shared header names each column, so the per-field labels
+                    below are only needed on mobile where there's no header to
+                    read them from) and stacked fields on mobile. Same input
+                    elements at every width, just repositioned by the grid, so
+                    there's no separate mobile/desktop copy to keep in sync. --}}
                     <section class="bg-white rounded-xl border border-gray-100">
                         <div class="px-5 sm:px-6 py-4 border-b border-gray-100 flex items-center justify-between gap-3">
                             <div>
@@ -294,69 +301,73 @@
                             </button>
                         </div>
 
+                        <div class="hidden lg:grid lg:grid-cols-[1.4fr_0.6fr_1.3fr_0.9fr_1.1fr_36px] lg:gap-2 px-5 sm:px-6 pt-4 text-xs font-semibold text-gray-500 uppercase tracking-wide">
+                            <span>Date</span>
+                            <span>Hours</span>
+                            <span>Module code</span>
+                            <span>Class</span>
+                            <span>Semester</span>
+                            <span></span>
+                        </div>
+
                         <div id="odel-rows" class="divide-y divide-gray-100">
                             <div id="odel-empty-state" class="p-6 sm:p-8 text-center {{ $odelSessions->isNotEmpty() ? 'hidden' : '' }}">
                                 <p class="text-sm text-gray-500">No ODeL sessions added yet.</p>
                             </div>
 
                             @foreach ($odelSessions as $odel)
-                                <div class="odel-row p-4 sm:p-5 space-y-3" data-odel-row data-odel-id="{{ $odel->id }}" data-client-id="odel-server-{{ $odel->id }}">
-                                    <div class="flex items-start justify-between gap-3">
-                                        <span class="text-sm font-semibold text-gray-900">ODeL session <span class="odel-number"></span></span>
-                                        <button type="button" class="odel-remove min-h-11 min-w-11 flex items-center justify-center text-gray-400 hover:text-red-600 transition cursor-pointer" aria-label="Remove ODeL session">
-                                            <span class="material-symbols-outlined text-xl">delete</span>
-                                        </button>
-                                    </div>
-
-                                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                                        <div class="space-y-1.5">
-                                            <label class="text-sm text-gray-700 block">Date</label>
+                                <div class="odel-row p-4 sm:p-5 lg:py-3 space-y-3 lg:space-y-2" data-odel-row data-odel-id="{{ $odel->id }}" data-client-id="odel-server-{{ $odel->id }}">
+                                    <div class="flex flex-col gap-3 lg:grid lg:grid-cols-[1.4fr_0.6fr_1.3fr_0.9fr_1.1fr_36px] lg:gap-2 lg:items-start">
+                                        <div>
+                                            <label class="text-sm text-gray-700 block mb-1 lg:sr-only">Date</label>
                                             <input type="date" value="{{ optional($odel->session_date)->toDateString() }}" class="odel-date w-full min-h-11 bg-[#eef1f8] border border-transparent rounded-md px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-[#1c1669]/25 transition">
                                             <p class="odel-date-error hidden text-sm text-red-600 mt-1">Enter the session date</p>
                                         </div>
 
-                                        <div class="space-y-1.5">
-                                            <label class="text-sm text-gray-700 block">Hours</label>
-                                            <input type="number" min="0.5" step="0.5" inputmode="decimal" value="{{ rtrim(rtrim((string) $odel->hours, '0'), '.') ?: '0' }}" class="odel-hours w-full min-h-11 bg-[#eef1f8] border border-transparent rounded-md px-3.5 py-2.5 text-sm placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-[#1c1669]/25 transition" placeholder="e.g. 3">
+                                        <div>
+                                            <label class="text-sm text-gray-700 block mb-1 lg:sr-only">Hours</label>
+                                            <input type="number" min="0.5" step="0.5" inputmode="decimal" value="{{ rtrim(rtrim((string) $odel->hours, '0'), '.') ?: '0' }}" class="odel-hours w-full min-h-11 bg-[#eef1f8] border border-transparent rounded-md px-2 lg:px-2 py-2.5 text-sm placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-[#1c1669]/25 transition" placeholder="3">
                                             <p class="odel-hours-error hidden text-sm text-red-600 mt-1">Enter the hours worked</p>
                                         </div>
-                                    </div>
 
-                                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                                        <div class="space-y-1.5">
-                                            <label class="text-sm text-gray-700 block">Module code</label>
-                                            <input type="text" value="{{ $odel->module_code }}" class="odel-module-code w-full min-h-11 bg-[#eef1f8] border border-transparent rounded-md px-3.5 py-2.5 text-sm placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-[#1c1669]/25 transition" placeholder="e.g. CIS-DMS-321">
+                                        <div>
+                                            <label class="text-sm text-gray-700 block mb-1 lg:sr-only">Module code</label>
+                                            <input type="text" value="{{ $odel->module_code }}" class="odel-module-code w-full min-h-11 bg-[#eef1f8] border border-transparent rounded-md px-2.5 lg:px-2 py-2.5 text-sm placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-[#1c1669]/25 transition" placeholder="CIS-DMS-321">
                                             <p class="odel-module-code-error hidden text-sm text-red-600 mt-1">Enter the module code</p>
                                         </div>
 
-                                        <div class="space-y-1.5">
-                                            <label class="text-sm text-gray-700 block">Module name</label>
-                                            <input type="text" value="{{ $odel->module_name }}" class="odel-module-name w-full min-h-11 bg-[#eef1f8] border border-transparent rounded-md px-3.5 py-2.5 text-sm placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-[#1c1669]/25 transition" placeholder="e.g. Database Management Systems">
-                                            <p class="odel-module-name-error hidden text-sm text-red-600 mt-1">Enter the module name</p>
-                                        </div>
-                                    </div>
-
-                                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                                        <div class="space-y-1.5">
-                                            <label class="text-sm text-gray-700 block">Class or programme</label>
-                                            <input type="text" value="{{ $odel->class_code }}" class="odel-class-code w-full min-h-11 bg-[#eef1f8] border border-transparent rounded-md px-3.5 py-2.5 text-sm placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-[#1c1669]/25 transition" placeholder="e.g. BIS2">
+                                        <div>
+                                            <label class="text-sm text-gray-700 block mb-1 lg:sr-only">Class or programme</label>
+                                            <input type="text" value="{{ $odel->class_code }}" class="odel-class-code w-full min-h-11 bg-[#eef1f8] border border-transparent rounded-md px-2.5 lg:px-2 py-2.5 text-sm placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-[#1c1669]/25 transition" placeholder="BIS2">
                                             <p class="odel-class-code-error hidden text-sm text-red-600 mt-1">Enter the class or programme</p>
                                         </div>
 
-                                        <div class="space-y-1.5">
-                                            <label class="text-sm text-gray-700 block">Semester</label>
-                                            <select class="odel-semester w-full min-h-11 bg-[#eef1f8] border border-transparent rounded-md px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-[#1c1669]/25 transition">
+                                        <div>
+                                            <label class="text-sm text-gray-700 block mb-1 lg:sr-only">Semester</label>
+                                            <select class="odel-semester w-full min-h-11 bg-[#eef1f8] border border-transparent rounded-md px-2.5 lg:px-2 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-[#1c1669]/25 transition">
                                                 <option value="" {{ $odel->semester_id ? '' : 'selected' }}>Select semester</option>
                                                 @foreach ($odelSemesters as $semester)
-                                                    <option value="{{ $semester->external_id }}" {{ (string) $odel->semester_id === (string) $semester->external_id ? 'selected' : '' }}>{{ $semester->pickerLabel() }}</option>
+                                                    <option value="{{ $semester->external_id }}" {{ (string) $odel->semester_id === (string) $semester->external_id ? 'selected' : '' }}>{{ $semester->shortLabel() }}</option>
                                                 @endforeach
                                             </select>
                                             <p class="odel-semester-error hidden text-sm text-red-600 mt-1">Select a semester</p>
                                         </div>
+
+                                        <div class="flex justify-end lg:justify-center lg:pt-1 order-first lg:order-none">
+                                            <button type="button" class="odel-remove min-h-11 min-w-11 flex items-center justify-center text-gray-400 hover:text-red-600 transition cursor-pointer" aria-label="Remove ODeL session">
+                                                <span class="material-symbols-outlined text-xl">delete</span>
+                                            </button>
+                                        </div>
                                     </div>
 
-                                    <div class="space-y-1.5">
-                                        <label class="text-sm text-gray-700 block">Description <span class="text-gray-400 font-normal">(optional)</span></label>
+                                    <div>
+                                        <label class="text-sm text-gray-700 block mb-1">Module name</label>
+                                        <input type="text" value="{{ $odel->module_name }}" class="odel-module-name w-full min-h-11 bg-[#eef1f8] border border-transparent rounded-md px-3.5 py-2.5 text-sm placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-[#1c1669]/25 transition" placeholder="e.g. Database Management Systems">
+                                        <p class="odel-module-name-error hidden text-sm text-red-600 mt-1">Enter the module name</p>
+                                    </div>
+
+                                    <div>
+                                        <label class="text-sm text-gray-700 block mb-1">Description <span class="text-gray-400 font-normal">(optional)</span></label>
                                         <input type="text" value="{{ $odel->description }}" class="odel-description w-full min-h-11 bg-[#eef1f8] border border-transparent rounded-md px-3.5 py-2.5 text-sm placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-[#1c1669]/25 transition" placeholder="e.g. Weekend block session, Blantyre centre">
                                     </div>
                                 </div>
@@ -434,63 +445,58 @@
 
                 @if ($teachesOdel)
                     <template id="odel-row-template">
-                        <div class="odel-row p-4 sm:p-5 space-y-3" data-odel-row>
-                            <div class="flex items-start justify-between gap-3">
-                                <span class="text-sm font-semibold text-gray-900">ODeL session <span class="odel-number"></span></span>
-                                <button type="button" class="odel-remove min-h-11 min-w-11 flex items-center justify-center text-gray-400 hover:text-red-600 transition cursor-pointer" aria-label="Remove ODeL session">
-                                    <span class="material-symbols-outlined text-xl">delete</span>
-                                </button>
-                            </div>
-
-                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                                <div class="space-y-1.5">
-                                    <label class="text-sm text-gray-700 block">Date</label>
+                        <div class="odel-row p-4 sm:p-5 lg:py-3 space-y-3 lg:space-y-2" data-odel-row>
+                            <div class="flex flex-col gap-3 lg:grid lg:grid-cols-[1.4fr_0.6fr_1.3fr_0.9fr_1.1fr_36px] lg:gap-2 lg:items-start">
+                                <div>
+                                    <label class="text-sm text-gray-700 block mb-1 lg:sr-only">Date</label>
                                     <input type="date" class="odel-date w-full min-h-11 bg-[#eef1f8] border border-transparent rounded-md px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-[#1c1669]/25 transition">
                                     <p class="odel-date-error hidden text-sm text-red-600 mt-1">Enter the session date</p>
                                 </div>
 
-                                <div class="space-y-1.5">
-                                    <label class="text-sm text-gray-700 block">Hours</label>
-                                    <input type="number" min="0.5" step="0.5" inputmode="decimal" class="odel-hours w-full min-h-11 bg-[#eef1f8] border border-transparent rounded-md px-3.5 py-2.5 text-sm placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-[#1c1669]/25 transition" placeholder="e.g. 3">
+                                <div>
+                                    <label class="text-sm text-gray-700 block mb-1 lg:sr-only">Hours</label>
+                                    <input type="number" min="0.5" step="0.5" inputmode="decimal" class="odel-hours w-full min-h-11 bg-[#eef1f8] border border-transparent rounded-md px-2 lg:px-2 py-2.5 text-sm placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-[#1c1669]/25 transition" placeholder="3">
                                     <p class="odel-hours-error hidden text-sm text-red-600 mt-1">Enter the hours worked</p>
                                 </div>
-                            </div>
 
-                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                                <div class="space-y-1.5">
-                                    <label class="text-sm text-gray-700 block">Module code</label>
-                                    <input type="text" class="odel-module-code w-full min-h-11 bg-[#eef1f8] border border-transparent rounded-md px-3.5 py-2.5 text-sm placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-[#1c1669]/25 transition" placeholder="e.g. CIS-DMS-321">
+                                <div>
+                                    <label class="text-sm text-gray-700 block mb-1 lg:sr-only">Module code</label>
+                                    <input type="text" class="odel-module-code w-full min-h-11 bg-[#eef1f8] border border-transparent rounded-md px-2.5 lg:px-2 py-2.5 text-sm placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-[#1c1669]/25 transition" placeholder="CIS-DMS-321">
                                     <p class="odel-module-code-error hidden text-sm text-red-600 mt-1">Enter the module code</p>
                                 </div>
 
-                                <div class="space-y-1.5">
-                                    <label class="text-sm text-gray-700 block">Module name</label>
-                                    <input type="text" class="odel-module-name w-full min-h-11 bg-[#eef1f8] border border-transparent rounded-md px-3.5 py-2.5 text-sm placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-[#1c1669]/25 transition" placeholder="e.g. Database Management Systems">
-                                    <p class="odel-module-name-error hidden text-sm text-red-600 mt-1">Enter the module name</p>
-                                </div>
-                            </div>
-
-                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                                <div class="space-y-1.5">
-                                    <label class="text-sm text-gray-700 block">Class or programme</label>
-                                    <input type="text" class="odel-class-code w-full min-h-11 bg-[#eef1f8] border border-transparent rounded-md px-3.5 py-2.5 text-sm placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-[#1c1669]/25 transition" placeholder="e.g. BIS2">
+                                <div>
+                                    <label class="text-sm text-gray-700 block mb-1 lg:sr-only">Class or programme</label>
+                                    <input type="text" class="odel-class-code w-full min-h-11 bg-[#eef1f8] border border-transparent rounded-md px-2.5 lg:px-2 py-2.5 text-sm placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-[#1c1669]/25 transition" placeholder="BIS2">
                                     <p class="odel-class-code-error hidden text-sm text-red-600 mt-1">Enter the class or programme</p>
                                 </div>
 
-                                <div class="space-y-1.5">
-                                    <label class="text-sm text-gray-700 block">Semester</label>
-                                    <select class="odel-semester w-full min-h-11 bg-[#eef1f8] border border-transparent rounded-md px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-[#1c1669]/25 transition">
+                                <div>
+                                    <label class="text-sm text-gray-700 block mb-1 lg:sr-only">Semester</label>
+                                    <select class="odel-semester w-full min-h-11 bg-[#eef1f8] border border-transparent rounded-md px-2.5 lg:px-2 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-[#1c1669]/25 transition">
                                         <option value="" selected>Select semester</option>
                                         @foreach ($odelSemesters as $semester)
-                                            <option value="{{ $semester->external_id }}">{{ $semester->pickerLabel() }}</option>
+                                            <option value="{{ $semester->external_id }}">{{ $semester->shortLabel() }}</option>
                                         @endforeach
                                     </select>
                                     <p class="odel-semester-error hidden text-sm text-red-600 mt-1">Select a semester</p>
                                 </div>
+
+                                <div class="flex justify-end lg:justify-center lg:pt-1 order-first lg:order-none">
+                                    <button type="button" class="odel-remove min-h-11 min-w-11 flex items-center justify-center text-gray-400 hover:text-red-600 transition cursor-pointer" aria-label="Remove ODeL session">
+                                        <span class="material-symbols-outlined text-xl">delete</span>
+                                    </button>
+                                </div>
                             </div>
 
-                            <div class="space-y-1.5">
-                                <label class="text-sm text-gray-700 block">Description <span class="text-gray-400 font-normal">(optional)</span></label>
+                            <div>
+                                <label class="text-sm text-gray-700 block mb-1">Module name</label>
+                                <input type="text" class="odel-module-name w-full min-h-11 bg-[#eef1f8] border border-transparent rounded-md px-3.5 py-2.5 text-sm placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-[#1c1669]/25 transition" placeholder="e.g. Database Management Systems">
+                                <p class="odel-module-name-error hidden text-sm text-red-600 mt-1">Enter the module name</p>
+                            </div>
+
+                            <div>
+                                <label class="text-sm text-gray-700 block mb-1">Description <span class="text-gray-400 font-normal">(optional)</span></label>
                                 <input type="text" class="odel-description w-full min-h-11 bg-[#eef1f8] border border-transparent rounded-md px-3.5 py-2.5 text-sm placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-[#1c1669]/25 transition" placeholder="e.g. Weekend block session, Blantyre centre">
                             </div>
                         </div>
@@ -548,9 +554,7 @@
             var autosaveUrl = @json(route('lecturer.claims.autosave', $claim));
             var removeSessionUrlTemplate = @json(route('lecturer.claims.destroySession', [$claim->id, '__SESSION__']));
             var summaryUrl = @json(route('lecturer.claims.summary', $claim));
-            var dutyCount = 0;
             var dutyClientCounter = 0;
-            var odelCount = 0;
             var odelClientCounter = 0;
 
             // ---- autosave state -------------------------------------------------
@@ -765,12 +769,6 @@
                 document.getElementById('duty-empty-state').classList.toggle('hidden', any);
             }
 
-            function renumberOdel() {
-                document.querySelectorAll('[data-odel-row]').forEach(function (row, index) {
-                    row.querySelector('.odel-number').textContent = index + 1;
-                });
-            }
-
             function toggleOdelEmptyState() {
                 var emptyEl = document.getElementById('odel-empty-state');
                 if (!emptyEl) return;
@@ -807,7 +805,6 @@
                 row.querySelector('.odel-description').addEventListener('input', markDirty);
                 row.querySelector('.odel-remove').addEventListener('click', function () {
                     row.remove();
-                    renumberOdel();
                     toggleOdelEmptyState();
                     recalc();
                     validateForm();
@@ -816,12 +813,10 @@
             }
 
             function addOdelRow() {
-                odelCount++;
                 odelClientCounter++;
                 var template = document.getElementById('odel-row-template');
                 var fragment = template.content.cloneNode(true);
                 var row = fragment.querySelector('[data-odel-row]');
-                row.querySelector('.odel-number').textContent = odelCount;
                 row.dataset.clientId = 'oc' + odelClientCounter;
 
                 wireOdelRow(row);
@@ -927,17 +922,16 @@
             }
 
             function addDutyRow() {
-                dutyCount++;
                 dutyClientCounter++;
                 var template = document.getElementById('duty-row-template');
                 var fragment = template.content.cloneNode(true);
                 var row = fragment.querySelector('[data-duty-row]');
-                row.querySelector('.duty-number').textContent = dutyCount;
                 row.dataset.clientId = 'c' + dutyClientCounter;
 
                 wireDutyRow(row);
 
                 document.getElementById('duty-rows').appendChild(fragment);
+                renumberDuties();
                 toggleDutyEmptyState();
                 recalc();
                 validateForm();
@@ -952,7 +946,6 @@
             if (addOdelBtn) addOdelBtn.addEventListener('click', addOdelRow);
 
             document.querySelectorAll('[data-odel-row]').forEach(wireOdelRow);
-            renumberOdel();
 
             document.querySelectorAll('.session-checkbox').forEach(function (cb) {
                 cb.addEventListener('change', function () {

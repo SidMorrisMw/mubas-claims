@@ -8,8 +8,10 @@ use App\Models\Semester;
 use App\Models\TimetableLecturer;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 
 class ClaimBuilderTest extends TestCase
@@ -62,7 +64,7 @@ class ClaimBuilderTest extends TestCase
         ]);
 
         $admin = User::factory()->admin()->create();
-        \App\Models\HourlyRate::create([
+        HourlyRate::create([
             'qualification' => 'Bachelors',
             'rate_per_hour' => 8000,
             'effective_from' => '2025-01-01',
@@ -303,12 +305,103 @@ class ClaimBuilderTest extends TestCase
         $response->assertSee('Total hours');
     }
 
+    public function test_a_lecturer_flagged_teaches_odel_sees_the_odel_section(): void
+    {
+        $user = User::factory()->create([
+            'role' => UserRole::Lecturer,
+            'timetable_username' => 'enkhoma',
+            'qualification' => 'Bachelors',
+            'teaches_odel' => true,
+        ]);
+
+        $admin = User::factory()->admin()->create();
+        HourlyRate::create([
+            'qualification' => 'Bachelors', 'rate_per_hour' => 8000,
+            'effective_from' => '2025-01-01', 'created_by' => $admin->id,
+        ]);
+
+        TimetableLecturer::create([
+            'username' => 'enkhoma',
+            'modules' => [['module_code' => 'CS101', 'class_code' => 'BSE1', 'semester_id' => 3]],
+        ]);
+
+        Semester::create([
+            'external_id' => 3, 'name' => 'Semester 1', 'start_date' => '2025-08-01',
+            'end_date' => '2025-12-15', 'status' => 'active', 'semester_number' => 1,
+        ]);
+
+        Http::fake([
+            'https://timetable.test/api/v1/class-timetable/BSE1/3' => Http::response([
+                'data' => [
+                    ['lecturer' => 'enkhoma', 'day' => 'Monday', 'time' => '07:30 - 09:20', 'module_code' => 'CS101', 'name' => 'Intro to SE', 'room' => 'NT-4'],
+                ],
+            ]),
+        ]);
+
+        $period = 'monthly|2025-09-01|2025-09-30|September 2025';
+
+        $response = $this->actingAs($user)->get(route('lecturer.claims.sessions', ['period' => $period]));
+
+        $response->assertOk();
+        $response->assertSee('ODeL sessions');
+        $response->assertSee('Add ODeL session', false);
+        $response->assertSee('id="add-odel-btn"', false);
+        // The semester dropdown is populated from the one existing semester.
+        $response->assertSee('Semester 1', false);
+    }
+
+    /**
+     * Most lecturers never teach ODeL — this is the default case, and the
+     * section must not exist on the page at all, not just be hidden.
+     */
+    public function test_a_lecturer_not_flagged_teaches_odel_never_sees_the_odel_section(): void
+    {
+        $user = User::factory()->create([
+            'role' => UserRole::Lecturer,
+            'timetable_username' => 'enkhoma',
+            'qualification' => 'Bachelors',
+            'teaches_odel' => false,
+        ]);
+
+        $admin = User::factory()->admin()->create();
+        HourlyRate::create([
+            'qualification' => 'Bachelors', 'rate_per_hour' => 8000,
+            'effective_from' => '2025-01-01', 'created_by' => $admin->id,
+        ]);
+
+        TimetableLecturer::create([
+            'username' => 'enkhoma',
+            'modules' => [['module_code' => 'CS101', 'class_code' => 'BSE1', 'semester_id' => 3]],
+        ]);
+
+        Semester::create(['external_id' => 3, 'name' => 'Semester 1', 'start_date' => '2025-08-01', 'end_date' => '2025-12-15', 'status' => 'active']);
+
+        Http::fake([
+            'https://timetable.test/api/v1/class-timetable/BSE1/3' => Http::response([
+                'data' => [
+                    ['lecturer' => 'enkhoma', 'day' => 'Monday', 'time' => '07:30 - 09:20', 'module_code' => 'CS101', 'name' => 'Intro to SE', 'room' => 'NT-4'],
+                ],
+            ]),
+        ]);
+
+        $period = 'monthly|2025-09-01|2025-09-30|September 2025';
+
+        $response = $this->actingAs($user)->get(route('lecturer.claims.sessions', ['period' => $period]));
+
+        $response->assertOk();
+        $response->assertDontSee('ODeL sessions');
+        $response->assertDontSee('id="add-odel-btn"', false);
+        // The template element itself must not render — the JS that would
+        // clone it is dead code with no button or markup to ever trigger it.
+        $response->assertDontSee('id="odel-row-template"', false);
+    }
+
     public function test_roster_import_matches_a_summary_csv_against_the_lecturers_classes(): void
     {
         $user = User::factory()->create(['role' => UserRole::Lecturer, 'timetable_username' => 'enkhoma']);
 
         $csv = "class_code,students\nBSE1,45\nBCS3,60\n";
-        $file = \Illuminate\Http\UploadedFile::fake()->createWithContent('roster.csv', $csv);
+        $file = UploadedFile::fake()->createWithContent('roster.csv', $csv);
 
         $response = $this->actingAs($user)->postJson(route('lecturer.claims.rosterImport'), [
             'file' => $file,
@@ -324,11 +417,11 @@ class ClaimBuilderTest extends TestCase
 
     public function test_evidence_upload_stores_the_file_and_returns_its_path(): void
     {
-        \Illuminate\Support\Facades\Storage::fake('local');
+        Storage::fake('local');
 
         $user = User::factory()->create(['role' => UserRole::Lecturer, 'timetable_username' => 'enkhoma']);
 
-        $file = \Illuminate\Http\UploadedFile::fake()->create('evidence.pdf', 100, 'application/pdf');
+        $file = UploadedFile::fake()->create('evidence.pdf', 100, 'application/pdf');
 
         $response = $this->actingAs($user)->postJson(route('lecturer.claims.uploadEvidence'), [
             'evidence' => $file,
@@ -336,14 +429,14 @@ class ClaimBuilderTest extends TestCase
 
         $response->assertOk();
         $response->assertJsonStructure(['path', 'filename']);
-        \Illuminate\Support\Facades\Storage::disk('local')->assertExists($response->json('path'));
+        Storage::disk('local')->assertExists($response->json('path'));
     }
 
     public function test_evidence_upload_rejects_a_disallowed_file_type(): void
     {
         $user = User::factory()->create(['role' => UserRole::Lecturer, 'timetable_username' => 'enkhoma']);
 
-        $file = \Illuminate\Http\UploadedFile::fake()->create('evidence.docx', 100, 'application/msword');
+        $file = UploadedFile::fake()->create('evidence.docx', 100, 'application/msword');
 
         $response = $this->actingAs($user)->postJson(route('lecturer.claims.uploadEvidence'), [
             'evidence' => $file,

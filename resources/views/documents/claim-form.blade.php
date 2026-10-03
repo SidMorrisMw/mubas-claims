@@ -248,7 +248,7 @@
         @foreach ($data->weekPages as $pageIndex => $weeks)
             <div class="week-page {{ $pageIndex > 0 ? 'continued' : '' }}">
                 @if ($pageIndex > 0)
-                    <p class="continued-marker">(continued) &mdash; Claim {{ $data->claim->reference }}</p>
+                    <p class="continued-marker">(continued), Claim {{ $data->claim->reference }}</p>
                 @endif
 
                 <table class="grid week-grid">
@@ -276,8 +276,18 @@
                     @if ($loop->last)
                         @foreach ($data->summary->duties as $duty)
                             <tr class="duty-row">
-                                <td class="date-cell">{{ $duty->activity_type->label() }}{{ $duty->description ? ' — '.$duty->description : '' }}</td>
+                                <td class="date-cell">{{ $duty->activity_type->label() }}{{ $duty->description ? ', '.$duty->description : '' }}</td>
                                 <td>{{ rtrim(rtrim(number_format((float) $duty->hours, 2), '0'), '.') }}</td>
+                                @for ($i = 1; $i < count($weeks); $i++)
+                                    <td colspan="2">&nbsp;</td>
+                                @endfor
+                            </tr>
+                        @endforeach
+
+                        @foreach ($data->summary->odelSessions as $odel)
+                            <tr class="duty-row odel-row">
+                                <td class="date-cell">ODeL: {{ $odel->module_name ?: $odel->module_code ?: 'Module not set' }}{{ $odel->module_code && $odel->module_name ? ' ('.$odel->module_code.')' : '' }}{{ $odel->class_code ? ', '.$odel->class_code : '' }}{{ $odel->description ? ', '.$odel->description : '' }}</td>
+                                <td>{{ rtrim(rtrim(number_format((float) $odel->hours, 2), '0'), '.') }}</td>
                                 @for ($i = 1; $i < count($weeks); $i++)
                                     <td colspan="2">&nbsp;</td>
                                 @endfor
@@ -392,7 +402,7 @@
 
     <footer class="doc-footer">
         This is a system-generated document and does not require a physical signature.
-        Claim reference: {{ $data->claim->reference }} — verify via the MUBAS Payment Claims system.
+        Claim reference: {{ $data->claim->reference }}. Verify via the MUBAS Payment Claims system.
     </footer>
 
 </body>
