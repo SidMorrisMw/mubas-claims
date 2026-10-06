@@ -52,6 +52,9 @@
                             <p class="text-xs text-gray-500">
                                 You {{ $decision->decision->value === 'approved' ? 'marked this as paid' : 'rejected this' }} {{ $decision->decided_at?->diffForHumans() }}
                             </p>
+                            @if ($decision->payment_reference)
+                                <p class="text-xs text-gray-500">Payment ref {{ $decision->payment_reference }}</p>
+                            @endif
                             @if ($decision->comment)
                                 <p class="text-xs text-gray-500 italic break-words">&ldquo;{{ $decision->comment }}&rdquo;</p>
                             @endif
@@ -71,6 +74,7 @@
                             <th class="px-4 py-3 font-medium">Period</th>
                             <th class="px-4 py-3 font-medium text-right">Total</th>
                             <th class="px-4 py-3 font-medium">Your decision</th>
+                            <th class="px-4 py-3 font-medium">Payment ref</th>
                             <th class="px-4 py-3 font-medium">Comment</th>
                             <th class="px-5 sm:px-6 py-3 font-medium">Status now</th>
                         </tr>
@@ -91,6 +95,7 @@
                                         <span class="text-gray-500"> &middot; {{ $decision->decided_at?->format('d M Y') }}</span>
                                     @endif
                                 </td>
+                                <td class="px-4 py-3.5 text-gray-600 whitespace-nowrap">{{ $decision?->payment_reference ?? '—' }}</td>
                                 <td class="px-4 py-3.5 text-gray-600 max-w-xs break-words whitespace-normal">{{ $decision?->comment ?? '—' }}</td>
                                 <td class="px-5 sm:px-6 py-3.5">
                                     <span class="inline-block {{ $badge['class'] }} text-xs font-semibold px-2.5 py-1 rounded-full">{{ $badge['label'] }}</span>

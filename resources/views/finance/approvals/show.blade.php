@@ -185,7 +185,7 @@
                                     <div class="min-w-0">
                                         <span class="inline-block bg-indigo-50 text-[#1c1669] text-xs font-semibold px-2 py-0.5 rounded-full">ODeL</span>
                                         <p class="text-sm font-medium text-gray-900 mt-1 break-words">{{ $odel->module_name ?? $odel->module_code ?? 'Module not set' }}</p>
-                                        <p class="text-xs text-gray-500 mt-0.5">{{ $odel->module_code }}{{ $odel->class_code ? ' · '.$odel->class_code : '' }}{{ $odel->semester_name ? ' · '.$odel->semester_name : '' }}</p>
+                                        <p class="text-xs text-gray-500 mt-0.5">{{ $odel->module_code }}{{ $odel->class_code ? ' · '.$odel->class_code : '' }}</p>
                                     </div>
                                     <p class="text-sm font-medium text-gray-700 shrink-0 whitespace-nowrap">{{ $odel->hours }} hrs</p>
                                 </div>
@@ -281,6 +281,13 @@
                 <form method="POST" action="{{ route('finance.approvals.approve', $claim) }}" class="space-y-3">
                     @csrf
                     <div>
+                        <label for="approve-payment-reference" class="text-sm text-gray-700 block mb-1.5">Payment transaction ID or voucher number <span class="text-red-500">*</span></label>
+                        <input type="text" id="approve-payment-reference" name="payment_reference" value="{{ old('payment_reference') }}" maxlength="100" required class="w-full bg-[#eef1f8] border border-transparent rounded-md px-3.5 py-2.5 text-sm placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-[#1c1669]/25 transition" placeholder="e.g. PV-2026-0142">
+                        @error('payment_reference', 'approve')
+                            <p class="text-sm text-red-600 mt-1.5">{{ $message }}</p>
+                        @enderror
+                    </div>
+                    <div>
                         <label for="approve-comment" class="text-sm text-gray-700 block mb-1.5">Comment <span class="text-gray-400 font-normal">(optional)</span></label>
                         <textarea id="approve-comment" name="comment" rows="2" class="w-full bg-[#eef1f8] border border-transparent rounded-md px-3.5 py-2.5 text-sm placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-[#1c1669]/25 transition"></textarea>
                     </div>
@@ -321,13 +328,13 @@
                 var lastFocused = null;
 
                 function focusableEls() {
-                    return modal.querySelectorAll('button, a[href], textarea');
+                    return modal.querySelectorAll('button, a[href], textarea, input[type=text]');
                 }
 
                 function openModal() {
                     lastFocused = document.activeElement;
                     modal.classList.remove('hidden');
-                    var firstField = modal.querySelector('textarea');
+                    var firstField = modal.querySelector('input[type=text], textarea');
                     (firstField || cancelBtn).focus();
                     document.addEventListener('keydown', onKeydown);
                 }
@@ -370,6 +377,9 @@
             }
 
             var approveForm = wireModal('open-approve-modal', 'approve-modal', 'cancel-approve-modal');
+            @if ($errors->approve->any())
+                document.getElementById('open-approve-modal').click();
+            @endif
             approveForm.addEventListener('submit', function () {
                 document.getElementById('confirm-approve-btn').disabled = true;
                 document.getElementById('confirm-approve-btn').textContent = 'Recording payment…';

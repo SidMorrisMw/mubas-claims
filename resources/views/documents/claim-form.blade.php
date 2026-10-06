@@ -112,6 +112,25 @@
         margin-bottom: 4px;
     }
 
+    .odel-block {
+        page-break-inside: avoid;
+    }
+
+    .odel-heading {
+        margin-top: 12px;
+    }
+
+    table.odel-grid th {
+        background: #eee;
+        text-align: left;
+    }
+
+    table.odel-grid td:last-child,
+    table.odel-grid th:last-child {
+        text-align: center;
+        white-space: nowrap;
+    }
+
     .duty-row td.date-cell {
         font-weight: bold;
     }
@@ -140,11 +159,13 @@
 
     .signature-name {
         font-weight: bold;
+        margin: 4px 0 2px;
     }
 
     .signature-meta {
         font-size: 9.5pt;
         color: #333;
+        margin: 1px 0;
     }
 
     .empty-note {
@@ -176,7 +197,8 @@
     }
 
     footer.doc-footer {
-        margin-top: 24px;
+        page-break-inside: avoid;
+        margin-top: 16px;
         padding-top: 8px;
         border-top: 1px solid #999;
         font-size: 8.5pt;
@@ -283,20 +305,32 @@
                                 @endfor
                             </tr>
                         @endforeach
-
-                        @foreach ($data->summary->odelSessions as $odel)
-                            <tr class="duty-row odel-row">
-                                <td class="date-cell">ODeL: {{ $odel->module_name ?: $odel->module_code ?: 'Module not set' }}{{ $odel->module_code && $odel->module_name ? ' ('.$odel->module_code.')' : '' }}{{ $odel->class_code ? ', '.$odel->class_code : '' }}{{ $odel->description ? ', '.$odel->description : '' }}</td>
-                                <td>{{ rtrim(rtrim(number_format((float) $odel->hours, 2), '0'), '.') }}</td>
-                                @for ($i = 1; $i < count($weeks); $i++)
-                                    <td colspan="2">&nbsp;</td>
-                                @endfor
-                            </tr>
-                        @endforeach
                     @endif
                 </table>
             </div>
         @endforeach
+
+        @if ($data->summary->odelSessions->isNotEmpty())
+            <div class="odel-block">
+            <p class="section-heading odel-heading">ODeL sessions</p>
+            <table class="grid odel-grid">
+                <tr>
+                    <th>Date</th>
+                    <th>Module</th>
+                    <th>Class</th>
+                    <th>No. of Hours</th>
+                </tr>
+                @foreach ($data->summary->odelSessions->sortBy(fn ($odel) => $odel->session_date?->timestamp ?? PHP_INT_MAX) as $odel)
+                    <tr>
+                        <td class="date-cell">{{ $odel->session_date?->format('d/m/Y') ?? '—' }}</td>
+                        <td>{{ $odel->module_name ?: $odel->module_code ?: 'Module not set' }}{{ $odel->module_code && $odel->module_name ? ' ('.$odel->module_code.')' : '' }}</td>
+                        <td>{{ $odel->class_code ?: '—' }}</td>
+                        <td>{{ rtrim(rtrim(number_format((float) $odel->hours, 2), '0'), '.') }}</td>
+                    </tr>
+                @endforeach
+            </table>
+            </div>
+        @endif
     </div>
 
     <div class="field-line">
@@ -337,6 +371,9 @@
                     {{ $data->hodApproval->decision->value === 'approved' ? 'Approved' : 'Rejected' }}
                     &middot; Head of Department &middot; {{ $data->hodApproval->decided_at?->format('d/m/Y') }}
                 </p>
+                @if ($data->hodApproval->reference)
+                    <p class="signature-meta">Approval ref {{ $data->hodApproval->reference }}</p>
+                @endif
                 @if ($data->hodApproval->comment)
                     <p class="approval-comment">&ldquo;{{ $data->hodApproval->comment }}&rdquo;</p>
                 @endif
@@ -362,6 +399,9 @@
                     {{ $data->deanApproval->decision->value === 'approved' ? 'Approved' : 'Rejected' }}
                     &middot; Executive Dean &middot; {{ $data->deanApproval->decided_at?->format('d/m/Y') }}
                 </p>
+                @if ($data->deanApproval->reference)
+                    <p class="signature-meta">Approval ref {{ $data->deanApproval->reference }}</p>
+                @endif
                 @if ($data->deanApproval->comment)
                     <p class="approval-comment">&ldquo;{{ $data->deanApproval->comment }}&rdquo;</p>
                 @endif
@@ -391,6 +431,9 @@
                         &middot; {{ $data->financeApproval->decided_at?->format('d/m/Y') }}
                     @endif
                 </p>
+                @if ($data->financeApproval->payment_reference)
+                    <p class="signature-meta">Payment ref {{ $data->financeApproval->payment_reference }}</p>
+                @endif
                 @if ($data->financeApproval->comment)
                     <p class="approval-comment">&ldquo;{{ $data->financeApproval->comment }}&rdquo;</p>
                 @endif

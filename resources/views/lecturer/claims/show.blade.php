@@ -16,14 +16,15 @@
     <div class="bg-white rounded-xl p-5 sm:p-6 border border-gray-100 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
             <h1 class="text-lg font-bold text-gray-900">{{ $claim->reference ?? 'Claim #'.$claim->id }}</h1>
-            <span class="inline-block {{ $statusCopy['class'] }} text-xs font-semibold px-2.5 py-1 rounded-full mt-1.5">{{ $statusCopy['label'] }}</span>
-            @if ($claim->status->value === 'paid' && $claim->paid_at)
-                <p class="text-xs text-gray-500 mt-1.5">Paid on {{ $claim->paid_at->format('d M Y') }}</p>
+            @if ($claim->status->value !== 'paid')
+                <span class="inline-block {{ $statusCopy['class'] }} text-xs font-semibold px-2.5 py-1 rounded-full mt-1.5">{{ $statusCopy['label'] }}</span>
             @endif
         </div>
         <div class="flex gap-2 shrink-0">
             <a href="{{ route('claims.document', $claim) }}" class="min-h-11 inline-flex items-center justify-center bg-white border border-gray-200 hover:bg-gray-50 text-gray-700 text-sm font-medium px-4 rounded-md transition">Download PDF</a>
-            <a href="{{ route('lecturer.dashboard') }}" class="min-h-11 inline-flex items-center justify-center bg-white border border-gray-200 hover:bg-gray-50 text-gray-700 text-sm font-medium px-4 rounded-md transition">Back to dashboard</a>
+            @if ($claim->status->value !== 'paid')
+                <a href="{{ route('lecturer.dashboard') }}" class="min-h-11 inline-flex items-center justify-center bg-white border border-gray-200 hover:bg-gray-50 text-gray-700 text-sm font-medium px-4 rounded-md transition">Back to dashboard</a>
+            @endif
         </div>
     </div>
 

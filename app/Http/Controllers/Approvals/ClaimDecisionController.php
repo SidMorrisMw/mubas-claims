@@ -35,7 +35,7 @@ class ClaimDecisionController extends Controller
         $user = $request->user();
         $stage = $this->stageFor($user);
 
-        $decided = $this->decisions->approve($claim, $user, $stage, $request->validated('comment'));
+        $decided = $this->decisions->approve($claim, $user, $stage, $request->validated('comment'), $request->validated('payment_reference'));
         $this->decisions->notifyOnApproval($decided, $stage);
 
         return redirect()->route($this->queueRoute($user))->with('claim_approved', $decided->id);
@@ -79,7 +79,7 @@ class ClaimDecisionController extends Controller
             ->values()
             ->all();
 
-        $result = $this->bulkApprovals->approve($user, $stage, $claimIds);
+        $result = $this->bulkApprovals->approve($user, $stage, $claimIds, $request->validated('payment_reference'));
 
         return redirect()->route($this->queueRoute($user))->with('bulk_approval_result', [
             'succeeded' => $result->succeeded->count(),

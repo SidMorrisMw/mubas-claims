@@ -11,6 +11,7 @@ use App\Models\ClaimApproval;
 use App\Models\Department;
 use App\Models\School;
 use App\Models\User;
+use App\Services\ApprovalReferenceGenerator;
 use App\Services\ClaimDecisionService;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -181,6 +182,58 @@ class ClaimDecisionTest extends TestCase
         Mail::assertSent(ClaimRejectedMail::class, fn ($mail) => $mail->hasTo($claim->lecturer->email));
     }
 
+    public function test_approving_generates_and_persists_a_unique_approval_reference(): void
+    {
+        $hod = $this->makeHod('CS');
+        $claim = $this->makeSubmittedClaim('CS');
+
+        $this->actingAs($hod)->post(route('hod.approvals.approve', $claim), ['comment' => 'Looks good']);
+
+        $hodApproval = ClaimApproval::where('claim_id', $claim->id)->where('stage', 'hod')->first();
+        $this->assertMatchesRegularExpression('/^APR-\d{4}-\d{2}-\d{4}$/', $hodApproval->reference);
+    }
+
+    public function test_rejecting_generates_and_persists_a_unique_approval_reference(): void
+    {
+        $hod = $this->makeHod('CS');
+        $claim = $this->makeSubmittedClaim('CS');
+
+        $this->actingAs($hod)->post(route('hod.approvals.reject', $claim), ['comment' => 'Please fix the dates.']);
+
+        $hodApproval = ClaimApproval::where('claim_id', $claim->id)->where('stage', 'hod')->first();
+        $this->assertMatchesRegularExpression('/^APR-\d{4}-\d{2}-\d{4}$/', $hodApproval->reference);
+    }
+
+    /**
+     * Mirrors ClaimSubmissionTest's concurrent-submission test for
+     * ClaimReferenceGenerator: forces the generator to hand back a
+     * reference that is already taken, twice, simulating a genuine race,
+     * then a fresh one, and confirms the retry succeeds instead of the
+     * approval failing.
+     */
+    public function test_approval_reference_retries_on_a_collision_instead_of_failing(): void
+    {
+        $hod = $this->makeHod('CS');
+        $firstClaim = $this->makeSubmittedClaim('CS');
+
+        // Through the service, not HTTP: the router caches the controller (and
+        // its injected generator) per route, so a mock bound after a first
+        // request would be ignored by the second one.
+        app(ClaimDecisionService::class)->approve($firstClaim, $hod, ApprovalStage::Hod, 'First');
+        $takenReference = ClaimApproval::where('claim_id', $firstClaim->id)->where('stage', 'hod')->first()->reference;
+
+        $this->mock(ApprovalReferenceGenerator::class, function ($mock) use ($takenReference) {
+            $mock->shouldReceive('generate')->andReturn($takenReference, $takenReference, 'APR-2026-99-9999');
+        });
+
+        $secondClaim = $this->makeSubmittedClaim('CS');
+        $this->actingAs($hod)->post(route('hod.approvals.approve', $secondClaim), ['comment' => 'Second']);
+
+        $secondReference = ClaimApproval::where('claim_id', $secondClaim->id)->where('stage', 'hod')->first()->reference;
+        $this->assertSame('APR-2026-99-9999', $secondReference);
+        $this->assertSame(1, ClaimApproval::where('reference', $takenReference)->count());
+    }
+
     public function test_uploading_a_signature_stores_it_and_replacing_it_removes_the_old_file(): void
     {
         Storage::fake('local');
@@ -219,6 +272,20 @@ class ClaimDecisionTest extends TestCase
         $response->assertSee('Approved by '.$hod->name);
     }
 
+    public function test_the_hod_sees_the_approval_reference_on_a_decided_claim(): void
+    {
+        $hod = $this->makeHod('CS');
+        $claim = $this->makeSubmittedClaim('CS');
+
+        $this->actingAs($hod)->post(route('hod.approvals.approve', $claim), ['comment' => 'Looks good']);
+
+        $response = $this->actingAs($hod)->get(route('hod.approvals.show', $claim));
+
+        $reference = ClaimApproval::where('claim_id', $claim->id)->where('stage', 'hod')->first()->reference;
+        $response->assertOk();
+        $response->assertSee('Approval ref '.$reference);
+    }
+
     public function test_a_lecturer_cannot_approve_a_claim(): void
     {
         $lecturer = User::factory()->create(['role' => UserRole::Lecturer]);
@@ -253,7 +320,7 @@ class ClaimDecisionTest extends TestCase
         $hodElsewhere = $this->makeHod('IS');
         $claim = $this->makeSubmittedClaim('CS');
 
-        $service = new ClaimDecisionService;
+        $service = app(ClaimDecisionService::class);
 
         $this->expectException(AuthorizationException::class);
 
@@ -270,7 +337,7 @@ class ClaimDecisionTest extends TestCase
         // approver_id foreign key can never be satisfied.
         $hod->delete();
 
-        $service = new ClaimDecisionService;
+        $service = app(ClaimDecisionService::class);
 
         $thrown = null;
 

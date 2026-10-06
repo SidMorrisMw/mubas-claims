@@ -144,7 +144,8 @@ class OdelClaimReviewTest extends TestCase
 
         $response->assertOk();
         $response->assertSee('ODeL sessions');
-        $response->assertSeeInOrder(['ODeL', 'Database Management Systems', 'CIS-DMS-321', 'BIS2', 'Semester 1 (2026/2027)']);
+        $response->assertSeeInOrder(['ODeL', 'Database Management Systems', 'CIS-DMS-321', 'BIS2']);
+        $response->assertDontSee('Semester 1 (2026/2027)');
         $response->assertSee('Weekend block session');
         $response->assertSee('3.00 hrs', false);
     }

@@ -8,7 +8,7 @@ use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
-#[Fillable(['claim_id', 'approver_id', 'stage', 'decision', 'comment', 'decided_at'])]
+#[Fillable(['claim_id', 'approver_id', 'stage', 'decision', 'comment', 'decided_at', 'reference', 'payment_reference'])]
 class ClaimApproval extends Model
 {
     protected function casts(): array

@@ -9,6 +9,7 @@ use App\Exceptions\ClaimNotEditableException;
 use App\Exceptions\ClaimOverlapException;
 use App\Exceptions\ClaimReferenceGenerationException;
 use App\Exceptions\NoApplicableRateException;
+use App\Exceptions\OdelSessionDateException;
 use App\Mail\ClaimSubmittedMail;
 use App\Models\Claim;
 use App\Models\ClaimApproval;
@@ -38,7 +39,37 @@ class ClaimSubmissionService
     ) {}
 
     /**
-     * @throws ClaimNotEditableException|ClaimOverlapException|NoApplicableRateException|BankDetailsMissingException
+     * ODeL hours are paid, so every ODeL session needs a date that falls
+     * inside the claim period and has already happened. Without this a
+     * claim could be paid for another month, or for a session that hasn't
+     * taken place yet.
+     *
+     * @throws OdelSessionDateException
+     */
+    protected function assertOdelSessionDatesAreValid(Claim $claim): void
+    {
+        $claim->loadMissing('sessions');
+
+        $problems = $claim->odelSessions()
+            ->map(function ($session) use ($claim) {
+                $label = $session->module_code ?: 'An ODeL session';
+
+                return match (true) {
+                    $session->session_date === null => "{$label} has no date.",
+                    $session->session_date->lt($claim->period_start) || $session->session_date->gt($claim->period_end) => "{$label} on {$session->session_date->format('d M Y')} falls outside this claim's period ({$claim->period_start->format('d M')} to {$claim->period_end->format('d M Y')}).",
+                    $session->session_date->gt(today()) => "{$label} on {$session->session_date->format('d M Y')} is in the future.",
+                    default => null,
+                };
+            })
+            ->filter();
+
+        if ($problems->isNotEmpty()) {
+            throw new OdelSessionDateException('Fix your ODeL session dates before submitting: '.$problems->implode(' '));
+        }
+    }
+
+    /**
+     * @throws ClaimNotEditableException|ClaimOverlapException|NoApplicableRateException|BankDetailsMissingException|OdelSessionDateException
      */
     public function submit(Claim $claim, User $lecturer): Claim
     {
@@ -75,6 +106,8 @@ class ClaimSubmissionService
                     conflictingClaimId: $conflicting->id,
                 );
             }
+
+            $this->assertOdelSessionDatesAreValid($freshClaim);
 
             $qualification = $lecturer->qualification
                 ?? throw new NoApplicableRateException("Lecturer #{$lecturer->id} has no qualification set — cannot resolve an hourly rate.");

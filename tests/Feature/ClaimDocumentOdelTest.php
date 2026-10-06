@@ -92,7 +92,17 @@ class ClaimDocumentOdelTest extends TestCase
         $html = $this->renderDocument($claim);
 
         $this->assertStringContainsString('Marking, End of semester marking', $html);
-        $this->assertStringContainsString('ODeL: Database Management Systems (CIS-DMS-321), BIS2, Weekend block session', $html);
+        $this->assertStringContainsString('ODeL sessions', $html);
+        $this->assertStringContainsString('Database Management Systems (CIS-DMS-321)', $html);
+    }
+
+    public function test_the_pdf_shows_the_date_of_each_odel_session(): void
+    {
+        $claim = $this->makeClaim(withOdelSession: true);
+
+        $html = $this->renderDocument($claim);
+
+        $this->assertMatchesRegularExpression('/15\/08\/2026<\/td>\s*<td>Database Management Systems/', $html);
     }
 
     /**

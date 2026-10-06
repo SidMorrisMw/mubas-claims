@@ -18,6 +18,11 @@ class BulkApproveClaimsRequest extends FormRequest
         return [
             'claim_ids' => ['required', 'array', 'min:1'],
             'claim_ids.*' => ['integer'],
+            // One payroll voucher normally covers the whole batch, so
+            // Finance gives a single reference applied to every claim.
+            'payment_reference' => $this->user()?->isFinance()
+                ? ['required', 'string', 'max:100']
+                : ['nullable', 'string', 'max:100'],
         ];
     }
 }

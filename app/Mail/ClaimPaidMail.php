@@ -2,6 +2,7 @@
 
 namespace App\Mail;
 
+use App\Enums\ApprovalStage;
 use App\Models\Claim;
 use Illuminate\Bus\Queueable;
 use Illuminate\Mail\Mailable;
@@ -17,6 +18,12 @@ class ClaimPaidMail extends Mailable
     {
         return $this
             ->subject("Claim {$this->claim->reference} has been paid")
-            ->view('emails.claim-paid');
+            ->view('emails.claim-paid', [
+                'paymentReference' => $this->claim->approvals()
+                    ->where('stage', ApprovalStage::Finance)
+                    ->whereNotNull('payment_reference')
+                    ->latest('decided_at')
+                    ->value('payment_reference'),
+            ]);
     }
 }

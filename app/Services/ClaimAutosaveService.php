@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Enums\ActivityType;
 use App\Enums\SessionSource;
 use App\Models\Claim;
+use App\Models\SchoolClass;
 use App\Models\Semester;
 
 /**
@@ -23,7 +24,7 @@ class ClaimAutosaveService
      *     sessions?: array<int, array{id: int, confirmed: bool, note: ?string}>,
      *     student_counts?: array<string, int|string|null>,
      *     duties?: array<int, array{client_id: ?string, id: ?int, type: ?string, hours: mixed, description: ?string, date: ?string, script_count: ?int, evidence_path: ?string, evidence_filename: ?string}>,
-     *     odel_sessions?: array<int, array{client_id: ?string, id: ?int, date: ?string, hours: mixed, module_code: ?string, module_name: ?string, class_code: ?string, semester_id: ?int, description: ?string}>,
+     *     odel_sessions?: array<int, array{client_id: ?string, id: ?int, date: ?string, hours: mixed, module_code: ?string, module_name: ?string, class_code: ?string, description: ?string}>,
      *     lecturer_note?: ?string,
      * }  $payload
      * @return array{duties: array<int, array{client_id: ?string, id: int}>, odel_sessions: array<int, array{client_id: ?string, id: int}>} id assignments, so the client can attach real ids to newly-created rows
@@ -151,7 +152,7 @@ class ClaimAutosaveService
      * these rows further; existing ones are left untouched rather than
      * deleted out from under them.
      *
-     * @param  array<int, array{client_id: ?string, id: ?int, date: ?string, hours: mixed, module_code: ?string, module_name: ?string, class_code: ?string, semester_id: ?int, description: ?string}>  $odelSessions
+     * @param  array<int, array{client_id: ?string, id: ?int, date: ?string, hours: mixed, module_code: ?string, module_name: ?string, class_code: ?string, description: ?string}>  $odelSessions
      * @return array<int, array{client_id: ?string, id: int}>
      */
     protected function saveOdelSessions(Claim $claim, array $odelSessions): array
@@ -177,25 +178,17 @@ class ClaimAutosaveService
             ->get()
             ->keyBy('id');
 
-        $semesterIds = collect($odelSessions)->pluck('semester_id')->filter()->unique()->values();
-        $semesters = Semester::whereIn('external_id', $semesterIds)->get()->keyBy(fn (Semester $s) => (string) $s->external_id);
-
         $assignments = [];
 
         foreach ($odelSessions as $entry) {
-            $semesterId = filled($entry['semester_id'] ?? null) ? $entry['semester_id'] : null;
-            $semester = $semesterId ? $semesters->get((string) $semesterId) : null;
-
             $attributes = [
                 'activity_type' => ActivityType::Other,
                 'hours' => ($entry['hours'] ?? null) !== null && $entry['hours'] !== '' ? $entry['hours'] : 0,
                 'description' => $entry['description'] ?? null,
                 'session_date' => $entry['date'] ?: null,
-                'module_code' => $entry['module_code'] ?: null,
+                'module_code' => filled($entry['module_code'] ?? null) ? strtoupper(trim($entry['module_code'])) : null,
                 'module_name' => $entry['module_name'] ?: null,
-                'class_code' => $entry['class_code'] ?: null,
-                'semester_id' => $semesterId,
-                'semester_name' => $semester?->fullLabel(),
+                'class_code' => $this->normalizeOdelClassCode($entry['class_code'] ?? null),
             ];
 
             $id = ! empty($entry['id']) ? $entry['id'] : null;
@@ -215,5 +208,26 @@ class ClaimAutosaveService
         }
 
         return $assignments;
+    }
+
+    /**
+     * An ODeL class is its regular class with an O added (BIS2 becomes
+     * BIS2O), whatever case it was typed in. A plain class code that exists
+     * in the synced data gets the O added here as well, so it can't be
+     * saved as the regular class by mistake.
+     */
+    protected function normalizeOdelClassCode(?string $code): ?string
+    {
+        if (! filled($code)) {
+            return null;
+        }
+
+        $code = strtoupper(trim($code));
+
+        if (SchoolClass::whereRaw('upper(code) = ?', [$code])->exists()) {
+            $code .= 'O';
+        }
+
+        return $code;
     }
 }

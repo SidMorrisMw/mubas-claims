@@ -301,12 +301,11 @@
                             </button>
                         </div>
 
-                        <div class="hidden lg:grid lg:grid-cols-[1.4fr_0.6fr_1.3fr_0.9fr_1.1fr_36px] lg:gap-2 px-5 sm:px-6 pt-4 text-xs font-semibold text-gray-500 uppercase tracking-wide">
+                        <div class="hidden lg:grid lg:grid-cols-[1.4fr_0.6fr_1.6fr_1.2fr_36px] lg:gap-2 px-5 sm:px-6 pt-4 text-xs font-semibold text-gray-500 uppercase tracking-wide">
                             <span>Date</span>
                             <span>Hours</span>
                             <span>Module code</span>
                             <span>Class</span>
-                            <span>Semester</span>
                             <span></span>
                         </div>
 
@@ -317,7 +316,7 @@
 
                             @foreach ($odelSessions as $odel)
                                 <div class="odel-row p-4 sm:p-5 lg:py-3 space-y-3 lg:space-y-2" data-odel-row data-odel-id="{{ $odel->id }}" data-client-id="odel-server-{{ $odel->id }}">
-                                    <div class="flex flex-col gap-3 lg:grid lg:grid-cols-[1.4fr_0.6fr_1.3fr_0.9fr_1.1fr_36px] lg:gap-2 lg:items-start">
+                                    <div class="flex flex-col gap-3 lg:grid lg:grid-cols-[1.4fr_0.6fr_1.6fr_1.2fr_36px] lg:gap-2 lg:items-start">
                                         <div>
                                             <label class="text-sm text-gray-700 block mb-1 lg:sr-only">Date</label>
                                             <input type="date" value="{{ optional($odel->session_date)->toDateString() }}" class="odel-date w-full min-h-11 bg-[#eef1f8] border border-transparent rounded-md px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-[#1c1669]/25 transition">
@@ -332,25 +331,14 @@
 
                                         <div>
                                             <label class="text-sm text-gray-700 block mb-1 lg:sr-only">Module code</label>
-                                            <input type="text" value="{{ $odel->module_code }}" class="odel-module-code w-full min-h-11 bg-[#eef1f8] border border-transparent rounded-md px-2.5 lg:px-2 py-2.5 text-sm placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-[#1c1669]/25 transition" placeholder="CIS-DMS-321">
+                                            <input type="text" value="{{ $odel->module_code }}" list="odel-module-list" autocomplete="off" class="odel-module-code w-full min-h-11 bg-[#eef1f8] border border-transparent rounded-md px-2.5 lg:px-2 py-2.5 text-sm placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-[#1c1669]/25 transition" placeholder="Type to search, e.g. CIS-DMS">
                                             <p class="odel-module-code-error hidden text-sm text-red-600 mt-1">Enter the module code</p>
                                         </div>
 
                                         <div>
                                             <label class="text-sm text-gray-700 block mb-1 lg:sr-only">Class or programme</label>
-                                            <input type="text" value="{{ $odel->class_code }}" class="odel-class-code w-full min-h-11 bg-[#eef1f8] border border-transparent rounded-md px-2.5 lg:px-2 py-2.5 text-sm placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-[#1c1669]/25 transition" placeholder="BIS2">
+                                            <input type="text" value="{{ $odel->class_code }}" list="odel-class-list" autocomplete="off" class="odel-class-code w-full min-h-11 bg-[#eef1f8] border border-transparent rounded-md px-2.5 lg:px-2 py-2.5 text-sm placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-[#1c1669]/25 transition" placeholder="e.g. BIS2O">
                                             <p class="odel-class-code-error hidden text-sm text-red-600 mt-1">Enter the class or programme</p>
-                                        </div>
-
-                                        <div>
-                                            <label class="text-sm text-gray-700 block mb-1 lg:sr-only">Semester</label>
-                                            <select class="odel-semester w-full min-h-11 bg-[#eef1f8] border border-transparent rounded-md px-2.5 lg:px-2 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-[#1c1669]/25 transition">
-                                                <option value="" {{ $odel->semester_id ? '' : 'selected' }}>Select semester</option>
-                                                @foreach ($odelSemesters as $semester)
-                                                    <option value="{{ $semester->external_id }}" {{ (string) $odel->semester_id === (string) $semester->external_id ? 'selected' : '' }}>{{ $semester->shortLabel() }}</option>
-                                                @endforeach
-                                            </select>
-                                            <p class="odel-semester-error hidden text-sm text-red-600 mt-1">Select a semester</p>
                                         </div>
 
                                         <div class="flex justify-end lg:justify-center lg:pt-1 order-first lg:order-none">
@@ -444,9 +432,22 @@
                 </template>
 
                 @if ($teachesOdel)
+                    {{-- Suggestions from the synced timetable master data, the lecturer's
+                    own department first. Typing a code that isn't listed still works. --}}
+                    <datalist id="odel-module-list">
+                        @foreach ($odelModules as $module)
+                            <option value="{{ $module->code }}">{{ $module->name }}</option>
+                        @endforeach
+                    </datalist>
+                    <datalist id="odel-class-list">
+                        @foreach ($odelClasses as $class)
+                            <option value="{{ $class }}"></option>
+                        @endforeach
+                    </datalist>
+
                     <template id="odel-row-template">
                         <div class="odel-row p-4 sm:p-5 lg:py-3 space-y-3 lg:space-y-2" data-odel-row>
-                            <div class="flex flex-col gap-3 lg:grid lg:grid-cols-[1.4fr_0.6fr_1.3fr_0.9fr_1.1fr_36px] lg:gap-2 lg:items-start">
+                            <div class="flex flex-col gap-3 lg:grid lg:grid-cols-[1.4fr_0.6fr_1.6fr_1.2fr_36px] lg:gap-2 lg:items-start">
                                 <div>
                                     <label class="text-sm text-gray-700 block mb-1 lg:sr-only">Date</label>
                                     <input type="date" class="odel-date w-full min-h-11 bg-[#eef1f8] border border-transparent rounded-md px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-[#1c1669]/25 transition">
@@ -461,25 +462,14 @@
 
                                 <div>
                                     <label class="text-sm text-gray-700 block mb-1 lg:sr-only">Module code</label>
-                                    <input type="text" class="odel-module-code w-full min-h-11 bg-[#eef1f8] border border-transparent rounded-md px-2.5 lg:px-2 py-2.5 text-sm placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-[#1c1669]/25 transition" placeholder="CIS-DMS-321">
+                                    <input type="text" list="odel-module-list" autocomplete="off" class="odel-module-code w-full min-h-11 bg-[#eef1f8] border border-transparent rounded-md px-2.5 lg:px-2 py-2.5 text-sm placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-[#1c1669]/25 transition" placeholder="Type to search, e.g. CIS-DMS">
                                     <p class="odel-module-code-error hidden text-sm text-red-600 mt-1">Enter the module code</p>
                                 </div>
 
                                 <div>
                                     <label class="text-sm text-gray-700 block mb-1 lg:sr-only">Class or programme</label>
-                                    <input type="text" class="odel-class-code w-full min-h-11 bg-[#eef1f8] border border-transparent rounded-md px-2.5 lg:px-2 py-2.5 text-sm placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-[#1c1669]/25 transition" placeholder="BIS2">
+                                    <input type="text" list="odel-class-list" autocomplete="off" class="odel-class-code w-full min-h-11 bg-[#eef1f8] border border-transparent rounded-md px-2.5 lg:px-2 py-2.5 text-sm placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-[#1c1669]/25 transition" placeholder="e.g. BIS2O">
                                     <p class="odel-class-code-error hidden text-sm text-red-600 mt-1">Enter the class or programme</p>
-                                </div>
-
-                                <div>
-                                    <label class="text-sm text-gray-700 block mb-1 lg:sr-only">Semester</label>
-                                    <select class="odel-semester w-full min-h-11 bg-[#eef1f8] border border-transparent rounded-md px-2.5 lg:px-2 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-[#1c1669]/25 transition">
-                                        <option value="" selected>Select semester</option>
-                                        @foreach ($odelSemesters as $semester)
-                                            <option value="{{ $semester->external_id }}">{{ $semester->shortLabel() }}</option>
-                                        @endforeach
-                                    </select>
-                                    <p class="odel-semester-error hidden text-sm text-red-600 mt-1">Select a semester</p>
                                 </div>
 
                                 <div class="flex justify-end lg:justify-center lg:pt-1 order-first lg:order-none">
@@ -556,6 +546,17 @@
             var summaryUrl = @json(route('lecturer.claims.summary', $claim));
             var dutyClientCounter = 0;
             var odelClientCounter = 0;
+            @if ($teachesOdel)
+            // An ODeL session must fall inside the claim period and can't be in
+            // the future. The server re-checks this on submission.
+            var odelMinDate = @json($claim->period_start->toDateString());
+            var odelMaxDate = @json(min($claim->period_end->toDateString(), today()->toDateString()));
+            var odelPeriodText = @json($claim->period_start->format('d M').' - '.$claim->period_end->format('d M Y'));
+            var odelBaseClasses = @json($odelBaseClasses->values());
+            var odelModuleNames = @json($odelModules->mapWithKeys(fn ($module) => [strtoupper($module->code) => $module->name]));
+            @else
+            var odelMinDate = '', odelMaxDate = '', odelPeriodText = '', odelModuleNames = {}, odelBaseClasses = [];
+            @endif
 
             // ---- autosave state -------------------------------------------------
             var saveTimer = null;
@@ -717,29 +718,29 @@
                     var moduleCodeInput = row.querySelector('.odel-module-code');
                     var moduleNameInput = row.querySelector('.odel-module-name');
                     var classCodeInput = row.querySelector('.odel-class-code');
-                    var semesterSelect = row.querySelector('.odel-semester');
                     var hoursError = row.querySelector('.odel-hours-error');
                     var dateError = row.querySelector('.odel-date-error');
                     var moduleCodeError = row.querySelector('.odel-module-code-error');
                     var moduleNameError = row.querySelector('.odel-module-name-error');
                     var classCodeError = row.querySelector('.odel-class-code-error');
-                    var semesterError = row.querySelector('.odel-semester-error');
 
                     var hoursInvalid = !(parseFloat(hoursInput.value) > 0);
-                    var dateInvalid = dateInput.value.trim() === '';
+                    var dateValue = dateInput.value.trim();
+                    var dateInvalid = dateValue === '' || dateValue < odelMinDate || dateValue > odelMaxDate;
                     var moduleCodeInvalid = moduleCodeInput.value.trim() === '';
                     var moduleNameInvalid = moduleNameInput.value.trim() === '';
                     var classCodeInvalid = classCodeInput.value.trim() === '';
-                    var semesterInvalid = semesterSelect.value === '';
 
                     hoursError.classList.toggle('hidden', !hoursInvalid);
+                    dateError.textContent = dateValue === ''
+                        ? 'Enter the session date'
+                        : 'The date must fall within ' + odelPeriodText + ' and not be in the future';
                     dateError.classList.toggle('hidden', !dateInvalid);
                     moduleCodeError.classList.toggle('hidden', !moduleCodeInvalid);
                     moduleNameError.classList.toggle('hidden', !moduleNameInvalid);
                     classCodeError.classList.toggle('hidden', !classCodeInvalid);
-                    semesterError.classList.toggle('hidden', !semesterInvalid);
 
-                    if (hoursInvalid || dateInvalid || moduleCodeInvalid || moduleNameInvalid || classCodeInvalid || semesterInvalid) odelInvalid = true;
+                    if (hoursInvalid || dateInvalid || moduleCodeInvalid || moduleNameInvalid || classCodeInvalid) odelInvalid = true;
                 });
 
                 var canContinue = (anyConfirmedSession || anyDuty || anyOdel) && !missingClassCount && !dutyInvalid && !odelInvalid;
@@ -776,7 +777,24 @@
                 emptyEl.classList.toggle('hidden', any);
             }
 
+            function fillOdelModuleName(row) {
+                var code = row.querySelector('.odel-module-code').value.trim().toUpperCase();
+                var name = odelModuleNames[code];
+                if (name) row.querySelector('.odel-module-name').value = name;
+            }
+
+            // ODeL classes are the regular class with an O added: BIS2 becomes BIS2O.
+            function normalizeOdelClass(row) {
+                var input = row.querySelector('.odel-class-code');
+                var code = input.value.trim().toUpperCase();
+                if (odelBaseClasses.indexOf(code) !== -1) code += 'O';
+                input.value = code;
+            }
+
             function wireOdelRow(row) {
+                var dateInput = row.querySelector('.odel-date');
+                dateInput.min = odelMinDate;
+                dateInput.max = odelMaxDate;
                 row.querySelector('.odel-date').addEventListener('change', function () {
                     validateForm();
                     markDirty();
@@ -787,6 +805,7 @@
                     markDirty();
                 });
                 row.querySelector('.odel-module-code').addEventListener('input', function () {
+                    fillOdelModuleName(row);
                     validateForm();
                     markDirty();
                 });
@@ -794,11 +813,12 @@
                     validateForm();
                     markDirty();
                 });
-                row.querySelector('.odel-class-code').addEventListener('input', function () {
+                row.querySelector('.odel-class-code').addEventListener('change', function () {
+                    normalizeOdelClass(row);
                     validateForm();
                     markDirty();
                 });
-                row.querySelector('.odel-semester').addEventListener('change', function () {
+                row.querySelector('.odel-class-code').addEventListener('input', function () {
                     validateForm();
                     markDirty();
                 });
@@ -1178,7 +1198,6 @@
                         module_code: row.querySelector('.odel-module-code').value || null,
                         module_name: row.querySelector('.odel-module-name').value || null,
                         class_code: row.querySelector('.odel-class-code').value || null,
-                        semester_id: row.querySelector('.odel-semester').value || null,
                         description: row.querySelector('.odel-description').value,
                     });
                 });

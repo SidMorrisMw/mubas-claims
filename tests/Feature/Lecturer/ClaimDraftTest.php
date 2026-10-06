@@ -189,11 +189,6 @@ class ClaimDraftTest extends TestCase
         $user->update(['teaches_odel' => true]);
         $this->fakeMondaySession();
 
-        Semester::create([
-            'external_id' => 4, 'name' => 'Semester , 2025/2026', 'start_date' => '2025-01-01',
-            'end_date' => '2025-06-30', 'status' => 'active', 'semester_number' => 2,
-        ]);
-
         $period = 'monthly|2025-09-01|2025-09-30|September 2025';
         $this->actingAs($user)->get(route('lecturer.claims.sessions', ['period' => $period]))->assertOk();
 
@@ -204,7 +199,7 @@ class ClaimDraftTest extends TestCase
                 [
                     'client_id' => 'oc1', 'id' => null, 'date' => '2025-09-20', 'hours' => 4,
                     'module_code' => 'CIS-DMS-321', 'module_name' => 'Database Management Systems',
-                    'class_code' => 'BIS2', 'semester_id' => 4, 'description' => 'Weekend block session',
+                    'class_code' => 'BIS2', 'description' => 'Weekend block session',
                 ],
             ],
         ]);
@@ -217,7 +212,7 @@ class ClaimDraftTest extends TestCase
         $odelSession = $claim->sessions()->where('is_odel', true)->sole();
         $this->assertSame('CIS-DMS-321', $odelSession->module_code);
         $this->assertSame('BIS2', $odelSession->class_code);
-        $this->assertSame('Semester 2 (2025/2026)', $odelSession->semester_name);
+        $this->assertNull($odelSession->semester_id);
 
         $claim->refresh();
         $expectedHours = (float) $claim->sessions()->where('source', SessionSource::Timetable)->where('confirmed', true)->sum('hours') + 4;

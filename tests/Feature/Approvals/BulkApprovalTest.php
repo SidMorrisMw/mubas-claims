@@ -249,6 +249,7 @@ class BulkApprovalTest extends TestCase
 
         $this->actingAs($finance)->post(route('finance.approvals.bulkApprove'), [
             'claim_ids' => [$claimA->id, $claimB->id],
+            'payment_reference' => 'PV-2026-0142',
         ]);
 
         $this->assertSame(2, session('bulk_approval_result')['succeeded']);
