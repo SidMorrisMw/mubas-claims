@@ -92,7 +92,7 @@
                         <div class="min-w-0">
                             <span class="inline-block bg-indigo-50 text-[#1c1669] text-xs font-semibold px-2 py-0.5 rounded-full">ODeL</span>
                             <p class="text-sm font-medium text-gray-900 mt-1 break-words">{{ $odel->module_name ?? $odel->module_code ?? 'Module not set' }}</p>
-                            <p class="text-xs text-gray-500 mt-0.5">{{ $odel->module_code }}{{ $odel->class_code ? ' · '.$odel->class_code : '' }}{{ $odel->semester_name ? ' · '.$odel->semester_name : '' }}</p>
+                            <p class="text-xs text-gray-500 mt-0.5">{{ $odel->module_code }}{{ $odel->class_code ? ' · '.$odel->class_code : '' }}</p>
                         </div>
                         <p class="text-sm font-medium text-gray-700 shrink-0 whitespace-nowrap">{{ $odel->hours }} hrs</p>
                     </div>

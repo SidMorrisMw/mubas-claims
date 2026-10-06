@@ -56,7 +56,6 @@ class ClaimDraftController extends Controller
             'odel_sessions.*.module_code' => ['nullable', 'string', 'max:50'],
             'odel_sessions.*.module_name' => ['nullable', 'string', 'max:255'],
             'odel_sessions.*.class_code' => ['nullable', 'string', 'max:50'],
-            'odel_sessions.*.semester_id' => ['nullable', 'integer'],
             'odel_sessions.*.description' => ['nullable', 'string', 'max:1000'],
             'lecturer_note' => ['nullable', 'string', 'max:2000'],
         ]);

@@ -90,7 +90,7 @@ class ClaimDecisionTest extends TestCase
 
         $this->assertNull($claim->paid_at);
 
-        $response = $this->actingAs($finance)->post(route('finance.approvals.approve', $claim), ['comment' => 'Paid via payroll batch 08/2026.']);
+        $response = $this->actingAs($finance)->post(route('finance.approvals.approve', $claim), ['comment' => 'Paid via payroll batch 08/2026.', 'payment_reference' => 'PV-2026-0142']);
 
         $response->assertRedirect(route('finance.approvals'));
 
@@ -112,7 +112,7 @@ class ClaimDecisionTest extends TestCase
         Mail::fake();
         [$finance, , , $claim] = $this->makeDeanApprovedClaim();
 
-        $this->actingAs($finance)->post(route('finance.approvals.approve', $claim));
+        $this->actingAs($finance)->post(route('finance.approvals.approve', $claim), ['payment_reference' => 'PV-2026-0142']);
 
         Mail::assertSent(ClaimPaidMail::class, fn ($mail) => $mail->hasTo($claim->lecturer->email));
     }

@@ -8,6 +8,8 @@ use App\Exceptions\NoApplicableRateException;
 use App\Http\Controllers\Controller;
 use App\Models\ClaimSession;
 use App\Models\HourlyRate;
+use App\Models\Module;
+use App\Models\SchoolClass;
 use App\Models\Semester;
 use App\Services\ClaimDraftService;
 use App\Services\ClaimSessionExpander;
@@ -60,10 +62,22 @@ class ClaimBuilderController extends Controller
         $rateError = null;
         $ratePerHour = null;
         $teachesOdel = $user->teaches_odel;
-        // Reuses the app's one existing "all semesters" query (see
-        // Admin\SemestersController) rather than inventing a second source
-        // of truth for the dropdown.
-        $odelSemesters = $teachesOdel ? Semester::orderByDesc('start_date')->get() : collect();
+        // ODeL isn't in the timetable feed, but the modules and classes it
+        // teaches are in the synced master data, so the form suggests from
+        // that instead of relying on free typing. The lecturer's own
+        // department comes first in the list.
+        $odelModules = $teachesOdel
+            ? Module::query()
+                ->orderByRaw('department_code = ? desc', [$user->department_code])
+                ->orderBy('code')
+                ->get(['code', 'name'])
+            : collect();
+        // An ODeL class is its regular class with an O added (BIS2 becomes
+        // BIS2O). Those codes aren't in the synced data, so they're derived.
+        $odelClasses = $teachesOdel
+            ? SchoolClass::query()->orderBy('code')->pluck('code')->map(fn ($code) => $code.'O')
+            : collect();
+        $odelBaseClasses = $teachesOdel ? SchoolClass::query()->pluck('code')->map(fn ($code) => strtoupper($code)) : collect();
 
         if (! $user->timetable_username) {
             $rateError = "Your account isn't linked to the timetable system yet. Contact your Head of Department.";
@@ -96,7 +110,10 @@ class ClaimBuilderController extends Controller
                 'duties' => collect(),
                 'odelSessions' => collect(),
                 'teachesOdel' => $teachesOdel,
-                'odelSemesters' => $odelSemesters,
+                'odelModules' => $odelModules,
+                'odelClasses' => $odelClasses,
+            'odelBaseClasses' => $odelBaseClasses,
+                'odelBaseClasses' => $odelBaseClasses,
                 'totals' => null,
                 'driftNotice' => false,
             ]);
@@ -116,7 +133,10 @@ class ClaimBuilderController extends Controller
                 'duties' => collect(),
                 'odelSessions' => collect(),
                 'teachesOdel' => $teachesOdel,
-                'odelSemesters' => $odelSemesters,
+                'odelModules' => $odelModules,
+                'odelClasses' => $odelClasses,
+            'odelBaseClasses' => $odelBaseClasses,
+                'odelBaseClasses' => $odelBaseClasses,
                 'totals' => null,
                 'driftNotice' => false,
             ]);
@@ -202,7 +222,9 @@ class ClaimBuilderController extends Controller
             'duties' => $duties,
             'odelSessions' => $odelSessions,
             'teachesOdel' => $teachesOdel,
-            'odelSemesters' => $odelSemesters,
+            'odelModules' => $odelModules,
+            'odelClasses' => $odelClasses,
+            'odelBaseClasses' => $odelBaseClasses,
             'totals' => $totals,
             'driftNotice' => $driftNotice,
         ]);

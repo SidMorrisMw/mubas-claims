@@ -6,6 +6,7 @@ use App\Enums\ApprovalDecision;
 use App\Enums\ApprovalStage;
 use App\Enums\ClaimStatus;
 use App\Enums\UserRole;
+use App\Exceptions\ApprovalReferenceGenerationException;
 use App\Exceptions\ClaimDecisionNotAllowedException;
 use App\Mail\ClaimApprovalOverriddenMail;
 use App\Mail\ClaimApprovedByDeanMail;
@@ -17,6 +18,7 @@ use App\Models\ClaimApproval;
 use App\Models\Department;
 use App\Models\School;
 use App\Models\User;
+use Illuminate\Database\QueryException;
 use Illuminate\Mail\Mailable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
@@ -35,24 +37,39 @@ use Throwable;
  */
 class ClaimDecisionService
 {
+    protected const MAX_REFERENCE_ATTEMPTS = 20;
+
+    public function __construct(protected ApprovalReferenceGenerator $referenceGenerator) {}
+
     /**
      * @throws ClaimDecisionNotAllowedException
      */
-    public function approve(Claim $claim, User $approver, ApprovalStage $stage, ?string $comment): Claim
+    public function approve(Claim $claim, User $approver, ApprovalStage $stage, ?string $comment, ?string $paymentReference = null): Claim
     {
-        return DB::transaction(function () use ($claim, $approver, $stage, $comment) {
+        $paymentReference = filled($paymentReference) ? trim($paymentReference) : null;
+
+        return DB::transaction(function () use ($claim, $approver, $stage, $comment, $paymentReference) {
             $freshClaim = Claim::query()->where('id', $claim->id)->lockForUpdate()->firstOrFail();
 
             Gate::forUser($approver)->authorize('review', $freshClaim);
 
             $pending = $this->pendingApproval($freshClaim, $stage);
 
+            if ($stage === ApprovalStage::Finance && $paymentReference === null) {
+                throw new ClaimDecisionNotAllowedException(
+                    "Claim #{$freshClaim->id} cannot be marked as paid without a payment transaction ID or voucher number."
+                );
+            }
+
             $pending->update([
                 'decision' => ApprovalDecision::Approved,
                 'approver_id' => $approver->id,
                 'decided_at' => now(),
                 'comment' => $comment,
+                'payment_reference' => $stage === ApprovalStage::Finance ? $paymentReference : null,
             ]);
+
+            $this->assignReferenceIfApprovalStage($pending);
 
             $freshClaim->status = $stage->statusAfterApproval();
 
@@ -95,6 +112,8 @@ class ClaimDecisionService
                 'decided_at' => now(),
                 'comment' => $comment,
             ]);
+
+            $this->assignReferenceIfApprovalStage($pending);
 
             $freshClaim->status = ClaimStatus::Rejected;
             $freshClaim->save();
@@ -265,6 +284,41 @@ class ClaimDecisionService
         ]);
 
         return null;
+    }
+
+    /**
+     * HOD and Dean decisions get a unique approval reference, Finance
+     * doesn't, it processes payment rather than approving, see Task 2's
+     * payment transaction ID for Finance's own equivalent.
+     *
+     * @throws ApprovalReferenceGenerationException
+     */
+    protected function assignReferenceIfApprovalStage(ClaimApproval $approval): void
+    {
+        if ($approval->stage === ApprovalStage::Finance) {
+            return;
+        }
+
+        for ($attempt = 0; $attempt < self::MAX_REFERENCE_ATTEMPTS; $attempt++) {
+            $approval->reference = $this->referenceGenerator->generate(now(), $attempt);
+
+            try {
+                $approval->save();
+
+                return;
+            } catch (QueryException $e) {
+                if (! $this->isUniqueConstraintViolation($e)) {
+                    throw $e;
+                }
+            }
+        }
+
+        throw new ApprovalReferenceGenerationException("Could not generate a unique reference for claim approval #{$approval->id}.");
+    }
+
+    protected function isUniqueConstraintViolation(QueryException $e): bool
+    {
+        return $e->getCode() === '23000';
     }
 
     /**

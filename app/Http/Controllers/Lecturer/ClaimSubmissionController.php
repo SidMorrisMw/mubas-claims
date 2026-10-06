@@ -6,6 +6,7 @@ use App\Exceptions\BankDetailsMissingException;
 use App\Exceptions\ClaimNotEditableException;
 use App\Exceptions\ClaimOverlapException;
 use App\Exceptions\NoApplicableRateException;
+use App\Exceptions\OdelSessionDateException;
 use App\Http\Controllers\Controller;
 use App\Models\Claim;
 use App\Services\ClaimSubmissionService;
@@ -28,6 +29,10 @@ class ClaimSubmissionController extends Controller
             return redirect()->route('lecturer.claims.summary', $claim)
                 ->with('submission_error', $e->getMessage())
                 ->with('submission_error_action', ['url' => route('profile.edit'), 'label' => 'Add bank details']);
+        } catch (OdelSessionDateException $e) {
+            return redirect()->route('lecturer.claims.summary', $claim)
+                ->with('submission_error', $e->getMessage())
+                ->with('submission_error_action', ['url' => route('lecturer.claims.sessions', ['period' => $claim->periodKey()]), 'label' => 'Edit your ODeL sessions']);
         } catch (NoApplicableRateException $e) {
             return redirect()->route('lecturer.claims.summary', $claim)->with('submission_error', $e->getMessage());
         } catch (ClaimOverlapException $e) {

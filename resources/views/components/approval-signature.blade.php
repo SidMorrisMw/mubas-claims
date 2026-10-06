@@ -33,6 +33,13 @@
             $roleContext .= $school ? ", {$school->name}" : '';
         }
     }
+
+    // Visible to whoever reviews claims (HOD, Dean, Finance), not the
+    // lecturer and not admin, who has no role in approval.
+    $viewer = auth()->user();
+    $reviewerViewing = $viewer && ($viewer->isHod() || $viewer->isDean() || $viewer->isFinance());
+    $referenceVisible = $approval->reference && $reviewerViewing;
+    $paymentReferenceVisible = $approval->payment_reference && $reviewerViewing;
 @endphp
 
 <div {{ $attributes->merge(['class' => 'border border-gray-100 rounded-lg p-4 bg-[#f7f9fd]']) }}>
@@ -49,6 +56,12 @@
     @endif
     <p class="text-xs text-gray-500 mt-1">{{ $approval->decided_at?->format('d F Y \a\t g:i A') }}</p>
     <p class="text-xs text-gray-500">Claim {{ $approval->claim->reference }}</p>
+    @if ($referenceVisible)
+        <p class="text-xs text-gray-500">Approval ref {{ $approval->reference }}</p>
+    @endif
+    @if ($paymentReferenceVisible)
+        <p class="text-xs text-gray-500">Payment ref {{ $approval->payment_reference }}</p>
+    @endif
     @if ($approval->comment)
         <p class="text-sm text-gray-700 mt-2 italic break-words">&ldquo;{{ $approval->comment }}&rdquo;</p>
     @endif

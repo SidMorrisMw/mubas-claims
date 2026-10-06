@@ -39,7 +39,7 @@ class ClaimBulkApprovalService
     /**
      * @param  array<int, int>  $claimIds
      */
-    public function approve(User $approver, ApprovalStage $stage, array $claimIds): ClaimBulkApprovalResult
+    public function approve(User $approver, ApprovalStage $stage, array $claimIds, ?string $paymentReference = null): ClaimBulkApprovalResult
     {
         $succeeded = collect();
         $failed = collect();
@@ -60,7 +60,7 @@ class ClaimBulkApprovalService
                     );
                 }
 
-                $decided = $this->decisions->approve($claim, $approver, $stage, null);
+                $decided = $this->decisions->approve($claim, $approver, $stage, null, $paymentReference);
                 $this->decisions->notifyOnApproval($decided, $stage);
 
                 $succeeded->push($decided);

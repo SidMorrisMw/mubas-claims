@@ -46,7 +46,7 @@
                 <p class="text-sm text-gray-600 max-w-sm">Nothing is waiting on you right now. Claims will appear here once a Dean approves one.</p>
             </div>
         @else
-            <x-bulk-approval :claims="$claims" :viewed-claim-ids="$viewedClaimIds" :bulk-approve-route="route('finance.approvals.bulkApprove')">
+            <x-bulk-approval :claims="$claims" :viewed-claim-ids="$viewedClaimIds" :bulk-approve-route="route('finance.approvals.bulkApprove')" :requires-payment-reference="true">
                 {{-- Below sm: stacked cards --}}
                 <div class="sm:hidden divide-y divide-gray-100">
                     @foreach ($claims as $claim)

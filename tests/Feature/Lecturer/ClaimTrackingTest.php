@@ -114,7 +114,7 @@ class ClaimTrackingTest extends TestCase
         $response->assertSee('Revise and resubmit', false);
     }
 
-    public function test_a_paid_claim_shows_the_payment_date(): void
+    public function test_a_paid_claim_offers_the_pdf_and_no_status_details(): void
     {
         $lecturer = $this->makeLecturer();
         $hod = User::factory()->create(['role' => UserRole::Hod, 'department_code' => 'CS']);
@@ -142,14 +142,15 @@ class ClaimTrackingTest extends TestCase
         $response = $this->actingAs($lecturer)->get(route('lecturer.claims.show', $claim));
 
         $response->assertOk();
-        $response->assertSee('Paid on 20 Aug 2026');
         $response->assertSee('Download PDF', false);
+        $response->assertDontSee('Paid on');
+        $response->assertDontSee('Back to dashboard');
     }
 
     /**
      * Once paid, the approval process and claim breakdown are settled — the
-     * lecturer's own page collapses to just the reference, paid date and a
-     * PDF download, per the supervisor's Sept 2026 review feedback.
+     * lecturer's own page collapses to just the reference and a PDF
+     * download, per the supervisor's Sept and Oct 2026 review feedback.
      */
     public function test_a_paid_claim_hides_the_timeline_and_claim_breakdown(): void
     {
