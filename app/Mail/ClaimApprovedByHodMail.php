@@ -16,7 +16,7 @@ class ClaimApprovedByHodMail extends Mailable
     public function build(): self
     {
         return $this
-            ->subject("Claim {$this->claim->reference} approved by HOD — awaiting your review")
+            ->subject("Claim {$this->claim->reference} approved by HOD, awaiting your review")
             ->view('emails.claim-approved-by-hod');
     }
 }
