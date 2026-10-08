@@ -16,7 +16,7 @@ class ClaimApprovedByDeanMail extends Mailable
     public function build(): self
     {
         return $this
-            ->subject("Claim {$this->claim->reference} approved by Dean — ready for payment")
+            ->subject("Claim {$this->claim->reference} approved by Dean, ready for payment")
             ->view('emails.claim-approved-by-dean');
     }
 }

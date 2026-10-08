@@ -114,7 +114,24 @@ class ClaimDecisionTest extends TestCase
 
         $this->actingAs($finance)->post(route('finance.approvals.approve', $claim), ['payment_reference' => 'PV-2026-0142']);
 
-        Mail::assertSent(ClaimPaidMail::class, fn ($mail) => $mail->hasTo($claim->lecturer->email));
+        Mail::assertSent(ClaimPaidMail::class, function (ClaimPaidMail $mail) use ($claim) {
+            $mail->assertSeeInHtml('PV-2026-0142');
+
+            return $mail->hasTo($claim->lecturer->email)
+                && $mail->hasSubject("Claim {$claim->reference} has been paid");
+        });
+        Mail::assertSent(ClaimPaidMail::class, 1);
+    }
+
+    public function test_marking_as_paid_still_succeeds_when_the_mailer_throws(): void
+    {
+        Mail::shouldReceive('to')->andThrow(new \RuntimeException('SMTP down'));
+        [$finance, , , $claim] = $this->makeDeanApprovedClaim();
+
+        $response = $this->actingAs($finance)->post(route('finance.approvals.approve', $claim), ['payment_reference' => 'PV-2026-0142']);
+
+        $response->assertRedirect(route('finance.approvals'));
+        $this->assertSame('paid', $claim->fresh()->status->value);
     }
 
     public function test_rejecting_without_a_comment_is_blocked(): void
