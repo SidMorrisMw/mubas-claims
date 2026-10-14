@@ -1,7 +1,7 @@
 <x-app-layout title="Onboard a lecturer">
 
     <div class="bg-white rounded-xl p-5 sm:p-6 border border-gray-100">
-        <p class="text-xs text-gray-500">Head of Department &middot; {{ auth()->user()->department_code ?? '—' }}</p>
+        <p class="text-xs text-gray-500">Head of Department &middot; {{ auth()->user()->department_code ?? 'None' }}</p>
         <h1 class="text-xl font-bold text-gray-900 mt-0.5">Onboard a part-time lecturer</h1>
         <p class="text-sm text-gray-500 mt-1">
             @if ($timetableRecord)

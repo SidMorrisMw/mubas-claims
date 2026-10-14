@@ -10,7 +10,7 @@
 <x-app-layout title="Part-time lecturers">
 
     <div class="bg-white rounded-xl p-5 sm:p-6 border border-gray-100">
-        <p class="text-xs text-gray-500">Head of Department &middot; {{ auth()->user()->department_code ?? '—' }}</p>
+        <p class="text-xs text-gray-500">Head of Department &middot; {{ auth()->user()->department_code ?? 'None' }}</p>
         <h1 class="text-xl font-bold text-gray-900 mt-0.5">Part-time lecturers</h1>
         <p class="text-sm text-gray-500 mt-1">Everyone you've given access to this system.</p>
     </div>
@@ -75,7 +75,7 @@
                                     <p class="font-medium text-gray-900">{{ $lecturer->name }}</p>
                                     <p class="text-xs text-gray-500">{{ $lecturer->email }}</p>
                                 </td>
-                                <td class="px-4 py-3.5 text-gray-600 whitespace-nowrap">{{ $lecturer->qualification?->label() ?? '—' }}</td>
+                                <td class="px-4 py-3.5 text-gray-600 whitespace-nowrap">{{ $lecturer->qualification?->label() ?? '-' }}</td>
                                 <td class="px-4 py-3.5 whitespace-nowrap">
                                     <span class="inline-block {{ $badge['class'] }} text-xs font-semibold px-2.5 py-1 rounded-full">{{ $badge['label'] }}</span>
                                 </td>

@@ -1,4 +1,4 @@
-<x-guest-layout>
+<x-auth-card-layout title="Invite Unavailable">
     <div class="text-center">
         <h1 class="text-lg font-semibold text-gray-900">This invite link isn't available anymore</h1>
         <p class="mt-2 text-sm text-gray-600">
@@ -6,4 +6,4 @@
             of Department and ask them to resend it.
         </p>
     </div>
-</x-guest-layout>
+</x-auth-card-layout>
