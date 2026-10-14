@@ -17,6 +17,7 @@ class LecturerInviteMail extends Mailable
     {
         return $this
             ->subject('You have been added to MUBAS Payment Claims')
-            ->view('emails.lecturer-invite');
+            ->view('emails.lecturer-invite')
+            ->text('emails.lecturer-invite-text');
     }
 }
