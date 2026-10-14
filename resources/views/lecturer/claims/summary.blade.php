@@ -47,7 +47,7 @@
                 <div class="bg-amber-50 border border-amber-100 rounded-xl p-5 space-y-2">
                     <p class="text-sm font-medium text-amber-800">Bank details are missing</p>
                     <p class="text-sm text-amber-700">Add your bank details before this claim can be submitted. That's where it'll be paid.</p>
-                    <a href="{{ route('profile.edit') }}" class="inline-flex items-center min-h-11 text-sm font-semibold text-amber-800 underline">Add bank details</a>
+                    <a href="{{ route('profile.edit') }}#bank-details" class="inline-flex items-center min-h-11 text-sm font-semibold text-amber-800 underline">Add bank details</a>
                 </div>
             @elseif ($data->rateError)
                 <div class="bg-amber-50 border border-amber-100 rounded-xl p-5 space-y-2">

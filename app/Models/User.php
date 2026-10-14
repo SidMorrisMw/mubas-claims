@@ -150,6 +150,15 @@ class User extends Authenticatable
         );
     }
 
+    /**
+     * Only lecturers own claims (every claim route sits behind the
+     * lecturer role), so only they have bank details to keep.
+     */
+    public function canOwnClaims(): bool
+    {
+        return $this->isLecturer();
+    }
+
     public function isLecturer(): bool
     {
         return $this->role === UserRole::Lecturer;

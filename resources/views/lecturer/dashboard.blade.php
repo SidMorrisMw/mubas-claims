@@ -18,6 +18,13 @@
 
 <x-app-layout title="Payment Claims">
 
+    @unless (auth()->user()->hasBankDetails())
+        <div class="bg-amber-50 border border-amber-100 rounded-xl px-4 py-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+            <p class="text-sm text-amber-800">Add your bank details so you can submit claims and get paid.</p>
+            <a href="{{ route('profile.edit') }}#bank-details" class="inline-flex items-center justify-center min-h-11 px-4 bg-[#1c1669] hover:bg-[#15114f] text-white text-sm font-semibold rounded-md transition-colors">Add bank details</a>
+        </div>
+    @endunless
+
     @if (session('timetable_notice'))
         <div class="bg-amber-50 border border-amber-100 text-amber-800 text-sm rounded-xl px-4 py-3">
             {{ session('timetable_notice') }}
