@@ -8,8 +8,8 @@
     <p style="margin: 0 0 16px;">Hello {{ $lecturer->name }},</p>
     <p style="margin: 0;">
         {{ $lecturer->onboardedBy?->name ?? 'Your Head of Department' }} has given you access to MUBAS Payment
-        Claims, where you submit and track part-time teaching payment claims. Set a password and your bank
-        details to finish setting up your account.
+        Claims, where you submit and track part-time teaching payment claims. Set a password to finish
+        setting up your account.
     </p>
 @endsection
 

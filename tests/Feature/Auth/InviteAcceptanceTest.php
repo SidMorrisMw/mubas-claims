@@ -39,10 +39,6 @@ class InviteAcceptanceTest extends TestCase
         return array_merge([
             'password' => 'a-strong-password',
             'password_confirmation' => 'a-strong-password',
-            'bank_name' => 'National Bank of Malawi',
-            'bank_branch' => 'Chichiri',
-            'account_number' => '1234567890',
-            'account_holder_name' => 'Grace Phiri',
         ], $overrides);
     }
 
@@ -54,10 +50,10 @@ class InviteAcceptanceTest extends TestCase
 
         $response->assertOk();
         $response->assertSee('Grace Phiri');
-        $response->assertSee('Bank name');
+        $response->assertDontSee('Bank name');
     }
 
-    public function test_accepting_sets_password_and_bank_details_but_never_qualification(): void
+    public function test_accepting_needs_only_a_password_and_never_sets_qualification(): void
     {
         $lecturer = $this->makeLecturerWithInvite(['qualification' => 'Bachelors']);
         $token = $lecturer->invite_token;
@@ -71,10 +67,7 @@ class InviteAcceptanceTest extends TestCase
 
         $lecturer->refresh();
         $this->assertTrue(Hash::check('a-strong-password', $lecturer->password));
-        $this->assertSame('National Bank of Malawi', $lecturer->bank_name);
-        $this->assertSame('Chichiri', $lecturer->bank_branch);
-        $this->assertSame('1234567890', $lecturer->account_number);
-        $this->assertSame('Grace Phiri', $lecturer->account_holder_name);
+        $this->assertFalse($lecturer->hasBankDetails());
         $this->assertNotNull($lecturer->invite_accepted_at);
 
         // Untouched — set by the HOD at onboarding, never by the lecturer.
@@ -94,7 +87,7 @@ class InviteAcceptanceTest extends TestCase
         $this->assertSame($lecturer->id, Auth::id());
     }
 
-    public function test_the_password_and_bank_details_are_required(): void
+    public function test_the_password_is_required(): void
     {
         $lecturer = $this->makeLecturerWithInvite();
 
@@ -102,7 +95,7 @@ class InviteAcceptanceTest extends TestCase
             'token' => $lecturer->invite_token,
         ]);
 
-        $response->assertSessionHasErrors(['password', 'bank_name', 'bank_branch', 'account_number', 'account_holder_name']);
+        $response->assertSessionHasErrors(['password']);
         $this->assertFalse(Auth::check());
     }
 

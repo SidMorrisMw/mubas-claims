@@ -39,10 +39,6 @@ class InviteAcceptanceController extends Controller
 
         $lecturer->forceFill([
             'password' => Hash::make($request->validated('password')),
-            'bank_name' => $request->validated('bank_name'),
-            'bank_branch' => $request->validated('bank_branch'),
-            'account_number' => $request->validated('account_number'),
-            'account_holder_name' => $request->validated('account_holder_name'),
             'invite_accepted_at' => now(),
         ])->save();
 
