@@ -79,7 +79,7 @@ class ClaimSubmissionService
 
         if (! $lecturer->hasBankDetails()) {
             throw new BankDetailsMissingException(
-                'Add your bank details before submitting a claim — that is where this claim will be paid.'
+                'Add your bank details before submitting a claim. This is where it will be paid.'
             );
         }
 

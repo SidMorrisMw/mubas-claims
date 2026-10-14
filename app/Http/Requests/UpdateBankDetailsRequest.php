@@ -12,6 +12,11 @@ class UpdateBankDetailsRequest extends FormRequest
      */
     protected $errorBag = 'bankDetails';
 
+    public function authorize(): bool
+    {
+        return $this->user()?->canOwnClaims() ?? false;
+    }
+
     /**
      * All four fields are required together — required_with on every
      * field against the other three means "any one present makes all

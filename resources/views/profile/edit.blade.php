@@ -13,11 +13,13 @@
                 </div>
             </div>
 
-            <div class="p-4 sm:p-8 bg-white shadow sm:rounded-lg">
-                <div class="max-w-xl">
-                    @include('profile.partials.update-bank-details-form')
+            @if ($user->canOwnClaims())
+                <div id="bank-details" class="p-4 sm:p-8 bg-white shadow sm:rounded-lg scroll-mt-6">
+                    <div class="max-w-xl">
+                        @include('profile.partials.update-bank-details-form')
+                    </div>
                 </div>
-            </div>
+            @endif
 
             @if ($user->isLecturer() || $user->isHod() || $user->isDean() || $user->isFinance())
                 <div class="p-4 sm:p-8 bg-white shadow sm:rounded-lg">

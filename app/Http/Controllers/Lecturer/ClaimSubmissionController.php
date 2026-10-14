@@ -28,7 +28,7 @@ class ClaimSubmissionController extends Controller
             // being shown where to fix it.
             return redirect()->route('lecturer.claims.summary', $claim)
                 ->with('submission_error', $e->getMessage())
-                ->with('submission_error_action', ['url' => route('profile.edit'), 'label' => 'Add bank details']);
+                ->with('submission_error_action', ['url' => route('profile.edit').'#bank-details', 'label' => 'Add bank details']);
         } catch (OdelSessionDateException $e) {
             return redirect()->route('lecturer.claims.summary', $claim)
                 ->with('submission_error', $e->getMessage())
