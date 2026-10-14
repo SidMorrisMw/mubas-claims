@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Admin\DashboardController as AdminDashboardController;
 use App\Http\Controllers\Admin\PublicHolidaysController as AdminPublicHolidaysController;
 use App\Http\Controllers\Admin\RatesController as AdminRatesController;
 use App\Http\Controllers\Admin\SemestersController as AdminSemestersController;
@@ -128,10 +129,7 @@ Route::middleware(['auth', 'role:finance'])->prefix('finance')->name('finance.')
 });
 
 Route::middleware(['auth', 'role:admin'])->prefix('admin')->name('admin.')->group(function () {
-    Route::view('/', 'placeholder', [
-        'title' => 'Admin',
-        'description' => 'System administration tools are coming soon.',
-    ])->name('dashboard');
+    Route::get('/', [AdminDashboardController::class, 'index'])->name('dashboard');
 
     Route::get('/rates', [AdminRatesController::class, 'index'])->name('rates.index');
     Route::post('/rates', [AdminRatesController::class, 'store'])->name('rates.store');
