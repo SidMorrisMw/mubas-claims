@@ -31,6 +31,9 @@ final readonly class ClaimSummaryData
         public ?string $bankBranch,
         public ?string $accountNumber,
         public ?string $accountHolderName,
+        public int $sessionsNeedingReason = 0,
+        /** Claimed timetable sessions that carry a stored non-teaching override. */
+        public Collection $overriddenSessions = new Collection,
     ) {}
 
     public function hasBankDetails(): bool

@@ -1,7 +1,7 @@
 <?php
 
 use App\Http\Controllers\Admin\DashboardController as AdminDashboardController;
-use App\Http\Controllers\Admin\PublicHolidaysController as AdminPublicHolidaysController;
+use App\Http\Controllers\Admin\NonTeachingPeriodsController as AdminNonTeachingPeriodsController;
 use App\Http\Controllers\Admin\RatesController as AdminRatesController;
 use App\Http\Controllers\Admin\SemestersController as AdminSemestersController;
 use App\Http\Controllers\Approvals\ApprovalsController;
@@ -137,9 +137,9 @@ Route::middleware(['auth', 'role:admin'])->prefix('admin')->name('admin.')->grou
     Route::get('/semesters', [AdminSemestersController::class, 'index'])->name('semesters.index');
     Route::patch('/semesters/{semester}', [AdminSemestersController::class, 'update'])->name('semesters.update');
 
-    Route::get('/holidays', [AdminPublicHolidaysController::class, 'index'])->name('holidays.index');
-    Route::post('/holidays', [AdminPublicHolidaysController::class, 'store'])->name('holidays.store');
-    Route::delete('/holidays/{holiday}', [AdminPublicHolidaysController::class, 'destroy'])->name('holidays.destroy');
+    Route::get('/non-teaching-days', [AdminNonTeachingPeriodsController::class, 'index'])->name('periods.index');
+    Route::post('/non-teaching-days', [AdminNonTeachingPeriodsController::class, 'store'])->name('periods.store');
+    Route::delete('/non-teaching-days/{period}', [AdminNonTeachingPeriodsController::class, 'destroy'])->name('periods.destroy');
 });
 
 Route::middleware('auth')->group(function () {

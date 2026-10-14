@@ -1,10 +1,9 @@
 <?php
 
-// Default public holiday list — the starting point PublicHolidayCalendar
-// returns until an admin adds or removes anything, at which point the
-// effective list moves to storage/app/private/public-holidays.json and
-// this file is no longer consulted. Single dates only (see Phase M notes);
-// midsemester break / study week are a separate, not-yet-decided concern.
+// Public holiday list used only as the import source for the
+// non_teaching_periods table (see the import_public_holidays migration).
+// Admins now maintain these dates, and longer breaks, on the Non-teaching
+// days screen. Changing this file does not change existing rows.
 //
 // Fixed-date Malawian public holidays for 2026. Two are NOT calendar-fixed
 // in the same way as the rest and need admin/HR confirmation before relying

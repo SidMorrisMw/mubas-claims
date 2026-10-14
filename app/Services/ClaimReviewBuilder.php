@@ -101,6 +101,10 @@ class ClaimReviewBuilder
             dutyHours: (float) $duties->sum('hours'),
             odelHours: (float) $odelSessions->sum('hours'),
             decidedApprovals: $decidedApprovals,
+            // Stored values only, never recomputed from the current periods.
+            overriddenSessions: $confirmedSessions
+                ->filter(fn (ClaimSession $s) => filled($s->override_reason))
+                ->values(),
         );
     }
 }

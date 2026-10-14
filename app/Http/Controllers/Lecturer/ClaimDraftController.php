@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Lecturer;
 
 use App\Enums\ClaimStatus;
+use App\Exceptions\NonTeachingOverrideException;
 use App\Http\Controllers\Controller;
 use App\Models\Claim;
 use App\Models\ClaimSession;
@@ -36,6 +37,7 @@ class ClaimDraftController extends Controller
             'sessions.*.id' => ['required', 'integer'],
             'sessions.*.confirmed' => ['required', 'boolean'],
             'sessions.*.note' => ['nullable', 'string', 'max:1000'],
+            'sessions.*.override_reason' => ['nullable', 'string', 'max:255'],
             'student_counts' => ['array'],
             'student_counts.*' => ['nullable', 'integer', 'min:0'],
             'duties' => ['array'],
@@ -60,7 +62,11 @@ class ClaimDraftController extends Controller
             'lecturer_note' => ['nullable', 'string', 'max:2000'],
         ]);
 
-        $assignments = $this->autosave->save($claim, $validated);
+        try {
+            $assignments = $this->autosave->save($claim, $validated);
+        } catch (NonTeachingOverrideException $e) {
+            return response()->json(['message' => $e->getMessage()], 422);
+        }
 
         $claim->refresh();
 

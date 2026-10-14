@@ -9,6 +9,7 @@ use App\Exceptions\ClaimNotEditableException;
 use App\Exceptions\ClaimOverlapException;
 use App\Exceptions\ClaimReferenceGenerationException;
 use App\Exceptions\NoApplicableRateException;
+use App\Exceptions\NonTeachingOverrideException;
 use App\Exceptions\OdelSessionDateException;
 use App\Mail\ClaimSubmittedMail;
 use App\Models\Claim;
@@ -36,6 +37,7 @@ class ClaimSubmissionService
     public function __construct(
         protected ClaimOverlapGuard $overlapGuard,
         protected ClaimReferenceGenerator $referenceGenerator,
+        protected NonTeachingSessionGuard $nonTeaching,
     ) {}
 
     /**
@@ -69,7 +71,7 @@ class ClaimSubmissionService
     }
 
     /**
-     * @throws ClaimNotEditableException|ClaimOverlapException|NoApplicableRateException|BankDetailsMissingException|OdelSessionDateException
+     * @throws ClaimNotEditableException|ClaimOverlapException|NoApplicableRateException|BankDetailsMissingException|OdelSessionDateException|NonTeachingOverrideException
      */
     public function submit(Claim $claim, User $lecturer): Claim
     {
@@ -108,6 +110,7 @@ class ClaimSubmissionService
             }
 
             $this->assertOdelSessionDatesAreValid($freshClaim);
+            $this->nonTeaching->assertSubmittable($freshClaim);
 
             $qualification = $lecturer->qualification
                 ?? throw new NoApplicableRateException("Lecturer #{$lecturer->id} has no qualification set — cannot resolve an hourly rate.");

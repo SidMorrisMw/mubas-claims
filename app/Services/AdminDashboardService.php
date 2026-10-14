@@ -16,7 +16,7 @@ use App\Models\User;
  */
 class AdminDashboardService
 {
-    public function __construct(protected PublicHolidayCalendar $holidays) {}
+    public function __construct(protected NonTeachingPeriods $periods) {}
 
     /**
      * @return array{
@@ -56,7 +56,7 @@ class AdminDashboardService
             'health' => [
                 $this->semesterCheck(),
                 $this->ratesCheck(),
-                $this->holidayCheck(),
+                $this->nonTeachingCheck(),
             ],
         ];
     }
@@ -114,20 +114,19 @@ class AdminDashboardService
     /**
      * @return array{label: string, ok: bool, detail: string, route: string}
      */
-    protected function holidayCheck(): array
+    protected function nonTeachingCheck(): array
     {
-        $today = now()->toDateString();
-
-        $next = collect($this->holidays->all())
-            ->filter(fn (array $h) => $h['date'] >= $today)
-            ->sortBy('date')
-            ->first();
+        $next = $this->periods->nextUpcoming(now());
 
         return [
-            'label' => 'Next public holiday',
+            'label' => 'Next non-teaching day',
             'ok' => $next !== null,
-            'detail' => $next ? $next['name'].', '.date('d M Y', strtotime($next['date'])) : 'None set',
-            'route' => 'admin.holidays.index',
+            'detail' => match (true) {
+                $next === null => 'None set',
+                $next->isSingleDay() => $next->name.', '.$next->start_date->format('d M Y'),
+                default => $next->name.', '.$next->start_date->format('d M').' to '.$next->end_date->format('d M Y'),
+            },
+            'route' => 'admin.periods.index',
         ];
     }
 }

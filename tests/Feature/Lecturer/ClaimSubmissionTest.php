@@ -14,6 +14,7 @@ use App\Models\User;
 use App\Services\ClaimOverlapGuard;
 use App\Services\ClaimReferenceGenerator;
 use App\Services\ClaimSubmissionService;
+use App\Services\NonTeachingSessionGuard;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Http;
@@ -315,7 +316,7 @@ class ClaimSubmissionTest extends TestCase
         $generator = Mockery::mock(ClaimReferenceGenerator::class);
         $generator->shouldReceive('generate')->andReturn('CLM-2026-08-0001');
 
-        $service = new ClaimSubmissionService(new ClaimOverlapGuard, $generator);
+        $service = new ClaimSubmissionService(new ClaimOverlapGuard, $generator, app(NonTeachingSessionGuard::class));
 
         $thrown = null;
 

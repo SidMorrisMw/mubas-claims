@@ -1,6 +1,6 @@
 @php
     $claim = $data->claim;
-    $canSubmit = $data->hasBankDetails() && ! $data->rateError;
+    $canSubmit = $data->hasBankDetails() && ! $data->rateError && $data->sessionsNeedingReason === 0;
 @endphp
 
 <x-app-layout title="Review claim">
@@ -48,6 +48,12 @@
                     <p class="text-sm font-medium text-amber-800">Bank details are missing</p>
                     <p class="text-sm text-amber-700">Add your bank details before this claim can be submitted. That's where it'll be paid.</p>
                     <a href="{{ route('profile.edit') }}#bank-details" class="inline-flex items-center min-h-11 text-sm font-semibold text-amber-800 underline">Add bank details</a>
+                </div>
+            @elseif ($data->sessionsNeedingReason > 0)
+                <div class="bg-amber-50 border border-amber-100 rounded-xl p-5 space-y-2">
+                    <p class="text-sm font-medium text-amber-800">Some sessions need a reason</p>
+                    <p class="text-sm text-amber-700">{{ $data->sessionsNeedingReason }} ticked session{{ $data->sessionsNeedingReason === 1 ? '' : 's' }} fall{{ $data->sessionsNeedingReason === 1 ? 's' : '' }} on a non-teaching day. Add a reason or untick {{ $data->sessionsNeedingReason === 1 ? 'it' : 'them' }}.</p>
+                    <a href="{{ route('lecturer.claims.sessions', ['period' => $claim->periodKey()]) }}" class="inline-flex items-center min-h-11 text-sm font-semibold text-amber-800 underline">Go to your sessions</a>
                 </div>
             @elseif ($data->rateError)
                 <div class="bg-amber-50 border border-amber-100 rounded-xl p-5 space-y-2">

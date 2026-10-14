@@ -34,5 +34,7 @@ final readonly class ClaimReviewData
         public float $dutyHours,
         public float $odelHours,
         public Collection $decidedApprovals,
+        /** Claimed timetable sessions that carry a stored non-teaching override. */
+        public Collection $overriddenSessions = new Collection,
     ) {}
 }

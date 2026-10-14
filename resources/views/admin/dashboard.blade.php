@@ -57,9 +57,9 @@
                 <span class="material-symbols-outlined text-[#1c1669]">calendar_month</span>
                 <span class="text-sm font-semibold text-gray-900">Semesters</span>
             </a>
-            <a href="{{ route('admin.holidays.index') }}" class="bg-white rounded-xl p-5 border border-gray-100 hover:border-[#1c1669]/30 transition-colors flex items-center gap-3 min-h-11">
+            <a href="{{ route('admin.periods.index') }}" class="bg-white rounded-xl p-5 border border-gray-100 hover:border-[#1c1669]/30 transition-colors flex items-center gap-3 min-h-11">
                 <span class="material-symbols-outlined text-[#1c1669]">event_busy</span>
-                <span class="text-sm font-semibold text-gray-900">Public holidays</span>
+                <span class="text-sm font-semibold text-gray-900">Non-teaching days</span>
             </a>
         </div>
     </div>

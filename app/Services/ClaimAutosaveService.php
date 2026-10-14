@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Enums\ActivityType;
 use App\Enums\SessionSource;
+use App\Exceptions\NonTeachingOverrideException;
 use App\Models\Claim;
 use App\Models\SchoolClass;
 use App\Models\Semester;
@@ -19,9 +20,11 @@ use App\Models\Semester;
  */
 class ClaimAutosaveService
 {
+    public function __construct(protected NonTeachingSessionGuard $guard) {}
+
     /**
      * @param  array{
-     *     sessions?: array<int, array{id: int, confirmed: bool, note: ?string}>,
+     *     sessions?: array<int, array{id: int, confirmed: bool, note: ?string, override_reason?: ?string}>,
      *     student_counts?: array<string, int|string|null>,
      *     duties?: array<int, array{client_id: ?string, id: ?int, type: ?string, hours: mixed, description: ?string, date: ?string, script_count: ?int, evidence_path: ?string, evidence_filename: ?string}>,
      *     odel_sessions?: array<int, array{client_id: ?string, id: ?int, date: ?string, hours: mixed, module_code: ?string, module_name: ?string, class_code: ?string, description: ?string}>,
@@ -45,7 +48,12 @@ class ClaimAutosaveService
     }
 
     /**
-     * @param  array<int, array{id: int, confirmed: bool, note: ?string}>  $sessions
+     * Every row's new values are worked out first, so a rejected tick
+     * (an in-period session without a reason) saves nothing.
+     *
+     * @param  array<int, array{id: int, confirmed: bool, note: ?string, override_reason?: ?string}>  $sessions
+     *
+     * @throws NonTeachingOverrideException
      */
     protected function saveSessions(Claim $claim, array $sessions): void
     {
@@ -59,6 +67,8 @@ class ClaimAutosaveService
             ->get()
             ->keyBy('id');
 
+        $updates = [];
+
         foreach ($sessions as $entry) {
             $row = $rows->get($entry['id']);
 
@@ -66,10 +76,14 @@ class ClaimAutosaveService
                 continue;
             }
 
-            $row->update([
-                'confirmed' => (bool) $entry['confirmed'],
-                'lecturer_note' => filled($entry['note'] ?? null) ? $entry['note'] : null,
-            ]);
+            $updates[] = [$row, array_merge(
+                ['lecturer_note' => filled($entry['note'] ?? null) ? $entry['note'] : null],
+                $this->guard->resolveTick($row, (bool) $entry['confirmed'], $entry['override_reason'] ?? $row->override_reason),
+            )];
+        }
+
+        foreach ($updates as [$row, $attributes]) {
+            $row->update($attributes);
         }
     }
 

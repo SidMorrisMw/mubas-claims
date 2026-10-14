@@ -112,8 +112,23 @@
         margin-bottom: 4px;
     }
 
-    .odel-block {
+    .odel-block,
+    .override-block {
         page-break-inside: avoid;
+    }
+
+    .override-heading {
+        margin-top: 12px;
+    }
+
+    table.override-grid th {
+        background: #eee;
+        text-align: left;
+    }
+
+    table.override-grid td:nth-child(3) {
+        text-align: center;
+        white-space: nowrap;
     }
 
     .odel-heading {
@@ -309,6 +324,30 @@
                 </table>
             </div>
         @endforeach
+
+        @if ($data->summary->overriddenSessions->isNotEmpty())
+            <div class="override-block">
+            <p class="section-heading override-heading">Sessions on non-teaching days</p>
+            <table class="grid override-grid">
+                <tr>
+                    <th>Date</th>
+                    <th>Class</th>
+                    <th>No. of Hours</th>
+                    <th>Period</th>
+                    <th>Reason</th>
+                </tr>
+                @foreach ($data->summary->overriddenSessions as $session)
+                    <tr>
+                        <td class="date-cell">{{ $session->session_date?->format('d/m/Y') ?? '-' }}</td>
+                        <td>{{ $session->class_code ?: '-' }}</td>
+                        <td>{{ rtrim(rtrim(number_format((float) $session->hours, 2), '0'), '.') }}</td>
+                        <td>{{ $session->override_period_name }}</td>
+                        <td>{{ $session->override_reason }}</td>
+                    </tr>
+                @endforeach
+            </table>
+            </div>
+        @endif
 
         @if ($data->summary->odelSessions->isNotEmpty())
             <div class="odel-block">

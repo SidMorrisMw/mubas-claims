@@ -87,13 +87,20 @@
                                         // hover tooltip via title, so the badge never wraps.
                                         $semesterFullLabel = $session['semester_name'] ?? ('Semester '.$session['semester_id']);
                                         $semesterShortLabel = $session['semester_short'] ?? $semesterFullLabel;
+                                        // In a non-teaching period: disabled until the lecturer says
+                                        // they taught it and gives a reason. A session already ticked
+                                        // with no reason stays ticked, flagged, so nothing is silently
+                                        // unticked.
+                                        $period = $session['period'];
+                                        $periodLocked = $period && ! $session['confirmed'];
+                                        $periodNeedsReason = $period && $session['confirmed'] && blank($session['override_reason']);
                                     @endphp
 
                                     {{-- Below lg: stacked card. Date/time as heading, everything else labelled. --}}
                                     <div class="lg:hidden p-4 space-y-2" data-session-row="{{ $sessionId }}">
                                         <div class="flex items-start justify-between gap-3">
                                             <label for="{{ $mobileId }}" class="flex items-start gap-3 cursor-pointer">
-                                                <input type="checkbox" id="{{ $mobileId }}" class="session-checkbox mt-0.5 w-5 h-5 accent-[#1c1669] rounded shrink-0" data-session-id="{{ $sessionId }}" data-hours="{{ $session['hours'] }}" data-class-key="{{ $session['class_code'] }}|{{ $session['module_code'] }}" data-session-date="{{ $session['session_date']->toDateString() }}" {{ $session['confirmed'] ? 'checked' : '' }}>
+                                                <input type="checkbox" id="{{ $mobileId }}" class="session-checkbox mt-0.5 w-5 h-5 accent-[#1c1669] rounded shrink-0" data-session-id="{{ $sessionId }}" data-hours="{{ $session['hours'] }}" data-class-key="{{ $session['class_code'] }}|{{ $session['module_code'] }}" data-session-date="{{ $session['session_date']->toDateString() }}" @if ($period) data-period="{{ $period }}" @endif {{ $session['confirmed'] ? 'checked' : '' }} {{ $periodLocked ? 'disabled' : '' }}>
                                                 <span>
                                                     <span class="block text-sm font-semibold text-gray-900">{{ $session['session_date']->format('D, d M') }}</span>
                                                     <span class="block text-sm text-gray-500">{{ $session['time'] ?? 'Time not set' }}</span>
@@ -105,12 +112,21 @@
                                         <p class="text-sm text-gray-600"><span class="text-gray-400">Class:</span> {{ $session['class_code'] ?? '—' }}</p>
                                         <p class="text-sm text-gray-600"><span class="text-gray-400">Room:</span> {{ $session['room'] ?? '—' }}</p>
                                         <p class="text-sm text-gray-600"><span class="text-gray-400">Hours:</span> <span class="font-semibold text-gray-900">{{ $session['hours'] }}</span></p>
-                                        @if ($session['holiday'])
-                                            <p class="text-xs text-amber-700">Public holiday: {{ $session['holiday'] }}</p>
+                                        @if ($period)
+                                            <div class="space-y-1" data-period-block="{{ $sessionId }}">
+                                                <p class="text-xs text-amber-700">Non-teaching day: {{ $period }}. Not counted unless you taught it.</p>
+                                                <button type="button" class="period-open min-h-11 text-xs font-semibold text-[#148bc2] hover:underline cursor-pointer {{ $session['confirmed'] ? 'hidden' : '' }}" data-period-open="{{ $sessionId }}">I taught this session</button>
+                                                <div class="period-reason {{ $session['confirmed'] ? '' : 'hidden' }}" data-reason-for="{{ $sessionId }}">
+                                                    <input type="text" maxlength="255" value="{{ $session['override_reason'] }}" placeholder="Why did you teach on this day?" class="w-full min-h-11 bg-[#eef1f8] border border-transparent rounded-md px-3 py-2 text-sm placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-[#1c1669]/25 transition">
+                                                    <p class="period-reason-error text-xs text-red-600 mt-1 {{ $periodNeedsReason ? '' : 'hidden' }}">Needs a reason or untick</p>
+                                                </div>
+                                            </div>
                                         @endif
+                                        @unless ($period)
                                         <div class="session-note {{ $session['confirmed'] ? 'hidden' : '' }}" data-note-for="{{ $sessionId }}">
                                             <input type="text" value="{{ $session['lecturer_note'] }}" placeholder="Why didn't this run? e.g. public holiday" class="w-full min-h-11 bg-[#eef1f8] border border-transparent rounded-md px-3 py-2 text-sm placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-[#1c1669]/25 transition">
                                         </div>
+                                        @endunless
                                         @if ($session['stale'])
                                             <div class="stale-notice bg-amber-50 border border-amber-100 rounded-md px-3 py-2 mt-1.5 flex items-center justify-between gap-2" data-stale-for="{{ $sessionId }}">
                                                 <p class="text-xs text-amber-800">No longer on your timetable</p>
@@ -133,7 +149,7 @@
                                     --}}
                                     <div class="hidden lg:block min-w-0" data-session-row="{{ $sessionId }}">
                                         <div class="grid grid-cols-[20px_auto_auto_minmax(0,1fr)_auto_auto_auto_44px] items-center gap-x-3 gap-y-1 px-5 lg:px-6 py-3 text-sm min-w-0">
-                                            <input type="checkbox" id="{{ $tableId }}" class="session-checkbox w-5 h-5 accent-[#1c1669] rounded" data-session-id="{{ $sessionId }}" data-hours="{{ $session['hours'] }}" data-class-key="{{ $session['class_code'] }}|{{ $session['module_code'] }}" data-session-date="{{ $session['session_date']->toDateString() }}" {{ $session['confirmed'] ? 'checked' : '' }}>
+                                            <input type="checkbox" id="{{ $tableId }}" class="session-checkbox w-5 h-5 accent-[#1c1669] rounded" data-session-id="{{ $sessionId }}" data-hours="{{ $session['hours'] }}" data-class-key="{{ $session['class_code'] }}|{{ $session['module_code'] }}" data-session-date="{{ $session['session_date']->toDateString() }}" @if ($period) data-period="{{ $period }}" @endif {{ $session['confirmed'] ? 'checked' : '' }} {{ $periodLocked ? 'disabled' : '' }}>
                                             <label for="{{ $tableId }}" class="font-medium text-gray-900 cursor-pointer whitespace-nowrap">{{ $session['session_date']->format('D, d M') }}</label>
                                             <span class="text-gray-600 whitespace-nowrap">{{ $session['time'] ?? 'Not set' }}</span>
                                             <span class="text-gray-700 line-clamp-2 min-w-0" title="{{ $session['module_name'] ?? $session['module_code'] ?? 'Not set' }}">{{ $session['module_name'] ?? $session['module_code'] ?? 'Not set' }}</span>
@@ -142,12 +158,21 @@
                                             <span class="min-w-0"><span class="inline-block bg-blue-50 text-blue-700 text-xs font-semibold px-2.5 py-1 rounded-full" title="{{ $semesterFullLabel }}">{{ $semesterShortLabel }}</span></span>
                                             <span class="text-right font-medium text-gray-900">{{ $session['hours'] }}</span>
                                         </div>
-                                        @if ($session['holiday'])
-                                            <p class="text-xs text-amber-700 px-5 lg:px-6 pb-2 -mt-1">Public holiday: {{ $session['holiday'] }}</p>
+                                        @if ($period)
+                                            <div class="px-5 lg:px-6 pb-3 space-y-1" data-period-block="{{ $sessionId }}">
+                                                <p class="text-xs text-amber-700">Non-teaching day: {{ $period }}. Not counted unless you taught it.</p>
+                                                <button type="button" class="period-open min-h-11 text-xs font-semibold text-[#148bc2] hover:underline cursor-pointer {{ $session['confirmed'] ? 'hidden' : '' }}" data-period-open="{{ $sessionId }}">I taught this session</button>
+                                                <div class="period-reason {{ $session['confirmed'] ? '' : 'hidden' }}" data-reason-for="{{ $sessionId }}">
+                                                    <input type="text" maxlength="255" value="{{ $session['override_reason'] }}" placeholder="Why did you teach on this day?" class="w-full max-w-md min-h-11 bg-[#eef1f8] border border-transparent rounded-md px-3 py-2 text-sm placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-[#1c1669]/25 transition">
+                                                    <p class="period-reason-error text-xs text-red-600 mt-1 {{ $periodNeedsReason ? '' : 'hidden' }}">Needs a reason or untick</p>
+                                                </div>
+                                            </div>
                                         @endif
+                                        @unless ($period)
                                         <div class="session-note {{ $session['confirmed'] ? 'hidden' : '' }} px-5 lg:px-6 pb-3" data-note-for="{{ $sessionId }}">
                                             <input type="text" value="{{ $session['lecturer_note'] }}" placeholder="Why didn't this run? e.g. public holiday" class="w-full max-w-md min-h-11 bg-[#eef1f8] border border-transparent rounded-md px-3 py-2 text-sm placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-[#1c1669]/25 transition">
                                         </div>
+                                        @endunless
                                         @if ($session['stale'])
                                             <div class="stale-notice bg-amber-50 border border-amber-100 rounded-md mx-5 lg:mx-6 mb-3 px-3 py-2 flex items-center justify-between gap-2" data-stale-for="{{ $sessionId }}">
                                                 <p class="text-xs text-amber-800">No longer on your timetable</p>
@@ -623,6 +648,46 @@
                 });
             }
 
+            // A session in a non-teaching period is locked until the lecturer
+            // gives a reason. Typing a reason ticks it (and it counts at once);
+            // clearing the reason, or unticking, clears the override and locks
+            // it again. A session ticked without a reason stays ticked and is
+            // flagged, never silently unticked.
+            function periodReasonInputs(id) {
+                return document.querySelectorAll('[data-reason-for="' + id + '"] input');
+            }
+
+            function setPeriodState(id) {
+                var boxes = document.querySelectorAll('.session-checkbox[data-session-id="' + id + '"]');
+                if (!boxes.length || !boxes[0].dataset.period) return;
+                var checked = boxes[0].checked;
+                var first = periodReasonInputs(id)[0];
+                var reason = first ? first.value.trim() : '';
+
+                boxes.forEach(function (box) { box.disabled = !checked; });
+
+                document.querySelectorAll('[data-reason-for="' + id + '"]').forEach(function (wrap) {
+                    wrap.classList.toggle('hidden', !checked);
+                    var error = wrap.querySelector('.period-reason-error');
+                    if (error) error.classList.toggle('hidden', !(checked && reason === ''));
+                });
+                document.querySelectorAll('[data-period-open="' + id + '"]').forEach(function (btn) {
+                    btn.classList.toggle('hidden', checked);
+                });
+
+                if (!checked) {
+                    periodReasonInputs(id).forEach(function (input) { input.value = ''; });
+                }
+            }
+
+            function allPeriodIds() {
+                var ids = {};
+                document.querySelectorAll('.session-checkbox[data-period]').forEach(function (cb) {
+                    ids[cb.dataset.sessionId] = true;
+                });
+                return Object.keys(ids);
+            }
+
             function syncNoteSiblings(input) {
                 var key = input.closest('[data-note-for]').dataset.noteFor;
                 document.querySelectorAll('[data-note-for="' + key + '"] input').forEach(function (sibling) {
@@ -743,7 +808,14 @@
                     if (hoursInvalid || dateInvalid || moduleCodeInvalid || moduleNameInvalid || classCodeInvalid) odelInvalid = true;
                 });
 
-                var canContinue = (anyConfirmedSession || anyDuty || anyOdel) && !missingClassCount && !dutyInvalid && !odelInvalid;
+                var periodInvalid = false;
+                allPeriodIds().forEach(function (id) {
+                    var box = document.querySelector('.session-checkbox[data-session-id="' + id + '"]');
+                    var input = periodReasonInputs(id)[0];
+                    if (box && box.checked && (!input || input.value.trim() === '')) periodInvalid = true;
+                });
+
+                var canContinue = (anyConfirmedSession || anyDuty || anyOdel) && !missingClassCount && !dutyInvalid && !odelInvalid && !periodInvalid;
 
                 document.querySelectorAll('.continue-btn').forEach(function (btn) {
                     btn.disabled = !canContinue;
@@ -971,6 +1043,7 @@
                 cb.addEventListener('change', function () {
                     syncSiblings(cb);
                     toggleNote(cb);
+                    setPeriodState(cb.dataset.sessionId);
                     refreshClassRows();
                     recalc();
                     validateForm();
@@ -985,10 +1058,53 @@
                 });
             });
 
+            document.querySelectorAll('[data-period-open]').forEach(function (btn) {
+                btn.addEventListener('click', function () {
+                    var id = btn.dataset.periodOpen;
+                    document.querySelectorAll('[data-reason-for="' + id + '"]').forEach(function (wrap) {
+                        wrap.classList.remove('hidden');
+                    });
+                    document.querySelectorAll('[data-period-open="' + id + '"]').forEach(function (b) {
+                        b.classList.add('hidden');
+                    });
+                    var visibleInput = Array.prototype.find.call(periodReasonInputs(id), isVisible);
+                    if (visibleInput) visibleInput.focus();
+                });
+            });
+
+            // Typing a reason ticks the session and it counts at once.
+            // Clearing it unticks the session and clears the override.
+            document.querySelectorAll('[data-reason-for] input').forEach(function (input) {
+                input.addEventListener('input', function () {
+                    var id = input.closest('[data-reason-for]').dataset.reasonFor;
+                    periodReasonInputs(id).forEach(function (sibling) {
+                        if (sibling !== input) sibling.value = input.value;
+                    });
+                    var hasReason = input.value.trim() !== '';
+                    var boxes = document.querySelectorAll('.session-checkbox[data-session-id="' + id + '"]');
+                    boxes.forEach(function (box) {
+                        box.disabled = false;
+                        box.checked = hasReason;
+                    });
+                    if (hasReason) {
+                        document.querySelectorAll('[data-reason-for="' + id + '"] .period-reason-error').forEach(function (e) {
+                            e.classList.add('hidden');
+                        });
+                    } else {
+                        setPeriodState(id);
+                    }
+                    refreshClassRows();
+                    recalc();
+                    validateForm();
+                    markDirty();
+                });
+            });
+
             document.querySelectorAll('[data-week-tick-all]').forEach(function (btn) {
                 btn.addEventListener('click', function () {
                     var block = btn.closest('[data-week-block]');
                     block.querySelectorAll('.session-checkbox').forEach(function (cb) {
+                        if (cb.disabled) return;
                         cb.checked = true;
                         toggleNote(cb);
                     });
@@ -1005,6 +1121,7 @@
                     block.querySelectorAll('.session-checkbox').forEach(function (cb) {
                         cb.checked = false;
                         toggleNote(cb);
+                        setPeriodState(cb.dataset.sessionId);
                     });
                     refreshClassRows();
                     recalc();
@@ -1161,10 +1278,12 @@
                     if (seenSessions[id]) return;
                     seenSessions[id] = true;
                     var noteInput = document.querySelector('[data-note-for="' + id + '"] input');
+                    var reasonInput = periodReasonInputs(id)[0];
                     sessions.push({
                         id: parseInt(id, 10),
                         confirmed: cb.checked,
                         note: noteInput ? noteInput.value : '',
+                        override_reason: reasonInput ? reasonInput.value : null,
                     });
                 });
 
@@ -1275,6 +1394,17 @@
                     body: JSON.stringify(collectPayload()),
                 })
                 .then(function (res) {
+                    if (res.status === 422) {
+                        // The server refused a tick (no reason on a non-teaching
+                        // day). Say why and reload the saved state, rather than
+                        // retrying the same payload forever.
+                        return res.json().then(function (body) {
+                            dirty = false;
+                            window.alert(body.message || 'That change could not be saved.');
+                            window.location.reload();
+                            throw new Error('Rejected');
+                        });
+                    }
                     if (!res.ok) throw new Error('Save failed');
                     return res.json();
                 })

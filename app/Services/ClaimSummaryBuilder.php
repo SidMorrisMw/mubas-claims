@@ -18,7 +18,10 @@ use Illuminate\Support\Collection;
  */
 class ClaimSummaryBuilder
 {
-    public function __construct(protected ClaimSessionExpander $expander) {}
+    public function __construct(
+        protected ClaimSessionExpander $expander,
+        protected NonTeachingSessionGuard $nonTeaching,
+    ) {}
 
     public function build(Claim $claim): ClaimSummaryData
     {
@@ -111,6 +114,11 @@ class ClaimSummaryBuilder
             bankBranch: $bankBranch,
             accountNumber: $accountNumber,
             accountHolderName: $accountHolderName,
+            sessionsNeedingReason: $claim->isEditable() ? $this->nonTeaching->missingReason($claim)->count() : 0,
+            // Stored values only, never recomputed from the current periods.
+            overriddenSessions: $confirmedSessions
+                ->filter(fn (ClaimSession $s) => filled($s->override_reason))
+                ->values(),
         );
     }
 
