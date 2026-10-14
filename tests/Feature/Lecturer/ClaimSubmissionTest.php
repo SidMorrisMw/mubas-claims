@@ -316,7 +316,7 @@ class ClaimSubmissionTest extends TestCase
         $generator = Mockery::mock(ClaimReferenceGenerator::class);
         $generator->shouldReceive('generate')->andReturn('CLM-2026-08-0001');
 
-        $service = new ClaimSubmissionService(new ClaimOverlapGuard, $generator, app(NonTeachingSessionGuard::class));
+        $service = new ClaimSubmissionService(new ClaimOverlapGuard, $generator, app(NonTeachingSessionGuard::class), new \App\Services\ClaimTotalCalculator);
 
         $thrown = null;
 

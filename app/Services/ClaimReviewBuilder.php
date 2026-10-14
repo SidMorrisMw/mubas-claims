@@ -17,7 +17,10 @@ use Illuminate\Support\Collection;
  */
 class ClaimReviewBuilder
 {
-    public function __construct(protected ClaimSessionExpander $expander) {}
+    public function __construct(
+        protected ClaimSessionExpander $expander,
+        protected ClaimTotalCalculator $calculator,
+    ) {}
 
     public function build(Claim $claim): ClaimReviewData
     {
@@ -62,6 +65,10 @@ class ClaimReviewBuilder
             ->sortBy('module_code')
             ->values();
 
+        // Same formula as submission, from the frozen snapshot: a legacy
+        // claim (null snapshot) comes out exactly as it was stored.
+        $totals = $this->calculator->forClaim($claim, $claim->rate_snapshot ?? 0, $this->calculator->scriptsPerHourFor($claim));
+
         $department = $lecturer->department_code
             ? Department::where('code', $lecturer->department_code)->first()
             : null;
@@ -98,9 +105,12 @@ class ClaimReviewBuilder
             totalAmount: (float) $claim->total_amount,
             scheduledHours: $scheduledHours,
             teachingHours: (float) $confirmedSessions->sum('hours'),
-            dutyHours: (float) $duties->sum('hours'),
+            dutyHours: $totals['duty_hours'] + $totals['marking_hours'],
             odelHours: (float) $odelSessions->sum('hours'),
             decidedApprovals: $decidedApprovals,
+            markingHours: $totals['marking_hours'],
+            markingScripts: $totals['marking_scripts'],
+            scriptsPerHour: $totals['scripts_per_hour'],
             // Stored values only, never recomputed from the current periods.
             overriddenSessions: $confirmedSessions
                 ->filter(fn (ClaimSession $s) => filled($s->override_reason))

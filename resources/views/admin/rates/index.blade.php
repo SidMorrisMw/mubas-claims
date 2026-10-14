@@ -28,6 +28,25 @@
         @endforeach
     </div>
 
+    <section class="bg-white rounded-xl border border-gray-100 p-5 sm:p-6">
+        <h2 class="text-sm font-semibold text-gray-900">Marking</h2>
+        <p class="text-sm text-gray-500 mt-0.5">Marking is paid at the same hourly rate as teaching. Hours are a claim's total scripts divided by this number, rounded once to the nearest whole hour. A submitted claim keeps the value it was submitted with.</p>
+
+        <form method="POST" action="{{ route('admin.rates.scriptsPerHour.update') }}" class="mt-4 flex flex-col sm:flex-row sm:items-end gap-3">
+            @csrf
+            @method('PATCH')
+            <div class="space-y-1.5 sm:w-56">
+                <label for="scripts_per_hour" class="text-sm text-gray-700 block">Scripts per hour</label>
+                <input type="number" step="1" min="1" max="500" id="scripts_per_hour" name="scripts_per_hour" value="{{ old('scripts_per_hour', $scriptsPerHour) }}" required
+                    class="w-full min-h-11 bg-[#eef1f8] border border-transparent rounded-md px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-[#1c1669]/25 focus:border-[#1c1669]/40 transition">
+                @error('scripts_per_hour')
+                    <p class="text-sm text-red-600">{{ $message }}</p>
+                @enderror
+            </div>
+            <button type="submit" class="min-h-11 bg-[#1c1669] hover:bg-[#15114f] text-white text-sm font-semibold px-5 rounded-md transition cursor-pointer">Save</button>
+        </form>
+    </section>
+
     <div class="grid grid-cols-1 lg:grid-cols-3 gap-5 items-start">
 
         <section class="bg-white rounded-xl border border-gray-100 lg:col-span-1">

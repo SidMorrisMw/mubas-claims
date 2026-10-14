@@ -32,6 +32,10 @@ final readonly class ClaimSummaryData
         public ?string $accountNumber,
         public ?string $accountHolderName,
         public int $sessionsNeedingReason = 0,
+        /** Derived marking hours, 0 for a legacy claim or one with no marking. */
+        public float $markingHours = 0.0,
+        public int $markingScripts = 0,
+        public ?int $scriptsPerHour = null,
         /** Claimed timetable sessions that carry a stored non-teaching override. */
         public Collection $overriddenSessions = new Collection,
     ) {}

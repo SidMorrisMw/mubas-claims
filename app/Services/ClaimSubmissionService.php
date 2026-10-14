@@ -12,6 +12,7 @@ use App\Exceptions\NoApplicableRateException;
 use App\Exceptions\NonTeachingOverrideException;
 use App\Exceptions\OdelSessionDateException;
 use App\Mail\ClaimSubmittedMail;
+use App\Models\AppSetting;
 use App\Models\Claim;
 use App\Models\ClaimApproval;
 use App\Models\Department;
@@ -38,6 +39,7 @@ class ClaimSubmissionService
         protected ClaimOverlapGuard $overlapGuard,
         protected ClaimReferenceGenerator $referenceGenerator,
         protected NonTeachingSessionGuard $nonTeaching,
+        protected ClaimTotalCalculator $calculator,
     ) {}
 
     /**
@@ -117,19 +119,21 @@ class ClaimSubmissionService
 
             $ratePerHour = HourlyRate::resolveRatePerHourOrFail($qualification, now());
 
-            $freshClaim->loadMissing('sessions');
-            $confirmedHours = (float) $freshClaim->sessions->where('confirmed', true)->sum('hours');
-            $totalAmount = round($confirmedHours * (float) $ratePerHour, 2);
+            // Frozen with the rate, so a later settings change never alters
+            // what this claim was submitted for.
+            $scriptsPerHour = AppSetting::scriptsPerHour();
+            $totals = $this->calculator->forClaim($freshClaim, $ratePerHour, $scriptsPerHour);
 
             $freshClaim->fill([
                 'qualification_snapshot' => $qualification,
                 'rate_snapshot' => $ratePerHour,
+                'scripts_per_hour_snapshot' => $scriptsPerHour,
                 'bank_name_snapshot' => $lecturer->bank_name,
                 'bank_branch_snapshot' => $lecturer->bank_branch,
                 'account_number_snapshot' => $lecturer->account_number,
                 'account_holder_name_snapshot' => $lecturer->account_holder_name,
-                'total_hours' => $confirmedHours,
-                'total_amount' => $totalAmount,
+                'total_hours' => $totals['total_hours'],
+                'total_amount' => $totals['total_amount'],
                 'status' => ClaimStatus::Submitted,
                 'submitted_at' => now(),
             ]);

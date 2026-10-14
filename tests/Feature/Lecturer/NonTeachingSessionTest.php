@@ -380,7 +380,8 @@ class NonTeachingSessionTest extends TestCase
             'source' => SessionSource::Manual,
             'activity_type' => ActivityType::Marking,
             'session_date' => $inside->toDateString(),
-            'hours' => 2,
+            'hours' => 0,
+            'script_count' => 12,
             'description' => 'Marking scripts',
             'confirmed' => true,
         ]);
@@ -394,9 +395,9 @@ class NonTeachingSessionTest extends TestCase
         $this->actingAs($user)->postJson(route('lecturer.claims.autosave', $claim), [
             'sessions' => [],
             'duties' => [[
-                'client_id' => null, 'id' => $duty->id, 'type' => 'marking', 'hours' => 2,
+                'client_id' => null, 'id' => $duty->id, 'type' => 'marking', 'hours' => null,
                 'description' => 'Marking scripts', 'date' => $inside->toDateString(),
-                'script_count' => null, 'evidence_path' => null, 'evidence_filename' => null,
+                'script_count' => 12, 'evidence_path' => null, 'evidence_filename' => null,
             ]],
             'odel_sessions' => [[
                 'client_id' => null, 'id' => $odel->id, 'date' => $inside->toDateString(), 'hours' => 3,

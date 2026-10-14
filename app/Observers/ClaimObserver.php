@@ -20,6 +20,7 @@ class ClaimObserver
         'period_end',
         'qualification_snapshot',
         'rate_snapshot',
+        'scripts_per_hour_snapshot',
         'bank_name_snapshot',
         'bank_branch_snapshot',
         'account_number_snapshot',

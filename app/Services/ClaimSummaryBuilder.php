@@ -21,6 +21,7 @@ class ClaimSummaryBuilder
     public function __construct(
         protected ClaimSessionExpander $expander,
         protected NonTeachingSessionGuard $nonTeaching,
+        protected ClaimTotalCalculator $calculator,
     ) {}
 
     public function build(Claim $claim): ClaimSummaryData
@@ -65,10 +66,7 @@ class ClaimSummaryBuilder
             ->sortBy('module_code')
             ->values();
 
-        $teachingHours = (float) $confirmedSessions->sum('hours');
-        $dutyHours = (float) $duties->sum('hours');
-        $odelHours = (float) $odelSessions->sum('hours');
-        $totalHours = $teachingHours + $dutyHours + $odelHours;
+        $scriptsPerHour = $this->calculator->scriptsPerHourFor($claim);
 
         if ($claim->isEditable()) {
             // Draft or rejected-and-being-revised: rate and bank details
@@ -77,7 +75,9 @@ class ClaimSummaryBuilder
             // are about to be committed, not what a past (possibly
             // rejected) submission happened to freeze.
             [$rateError, $ratePerHour, $qualificationLabel] = $this->resolveLiveRate($claim, $lecturer);
-            $totalAmount = $ratePerHour ? round($totalHours * (float) $ratePerHour, 2) : null;
+            $totals = $this->calculator->forClaim($claim, $ratePerHour ?? 0, $scriptsPerHour);
+            $totalHours = $totals['total_hours'];
+            $totalAmount = $ratePerHour ? $totals['total_amount'] : null;
 
             $bankName = $lecturer->bank_name;
             $bankBranch = $lecturer->bank_branch;
@@ -91,6 +91,7 @@ class ClaimSummaryBuilder
             $qualificationLabel = $claim->qualification_snapshot?->label();
             $totalHours = (float) $claim->total_hours;
             $totalAmount = (float) $claim->total_amount;
+            $totals = $this->calculator->forClaim($claim, $ratePerHour ?? 0, $scriptsPerHour);
 
             $bankName = $claim->bank_name_snapshot;
             $bankBranch = $claim->bank_branch_snapshot;
@@ -110,6 +111,9 @@ class ClaimSummaryBuilder
             rateError: $rateError,
             totalHours: $totalHours,
             totalAmount: $totalAmount,
+            markingHours: $totals['marking_hours'],
+            markingScripts: $totals['marking_scripts'],
+            scriptsPerHour: $scriptsPerHour,
             bankName: $bankName,
             bankBranch: $bankBranch,
             accountNumber: $accountNumber,

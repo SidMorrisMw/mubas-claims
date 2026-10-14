@@ -5,6 +5,8 @@ namespace App\Http\Controllers\Admin;
 use App\Enums\Qualification;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\StoreHourlyRateRequest;
+use App\Http\Requests\Admin\UpdateScriptsPerHourRequest;
+use App\Models\AppSetting;
 use App\Models\HourlyRate;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Facades\Auth;
@@ -30,7 +32,15 @@ class RatesController extends Controller
             'qualifications' => $qualifications,
             'current' => $current,
             'history' => $history,
+            'scriptsPerHour' => AppSetting::scriptsPerHour(),
         ]);
+    }
+
+    public function updateScriptsPerHour(UpdateScriptsPerHourRequest $request): RedirectResponse
+    {
+        AppSetting::set(AppSetting::SCRIPTS_PER_HOUR, (string) $request->validated('scripts_per_hour'), Auth::id());
+
+        return redirect()->route('admin.rates.index')->with('success', 'Scripts per hour updated.');
     }
 
     public function store(StoreHourlyRateRequest $request): RedirectResponse
