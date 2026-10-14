@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Lecturer;
 
 use App\Enums\ClaimStatus;
+use App\Enums\InvigilationType;
 use App\Exceptions\NonTeachingOverrideException;
 use App\Http\Controllers\Controller;
 use App\Models\Claim;
@@ -13,6 +14,7 @@ use App\Services\ClaimSessionExpander;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 
 /**
  * Everything a lecturer does to a draft outside the initial page render:
@@ -44,6 +46,7 @@ class ClaimDraftController extends Controller
             'duties.*.client_id' => ['nullable', 'string'],
             'duties.*.id' => ['nullable', 'integer'],
             'duties.*.type' => ['nullable', 'in:marking,invigilation,consultation,other'],
+            'duties.*.invigilation_type' => ['nullable', Rule::enum(InvigilationType::class)],
             'duties.*.hours' => ['nullable', 'numeric', 'min:0'],
             'duties.*.description' => ['nullable', 'string', 'max:1000'],
             'duties.*.date' => ['nullable', 'date'],

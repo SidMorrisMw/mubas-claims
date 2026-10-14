@@ -313,7 +313,12 @@
                     @if ($loop->last)
                         @foreach ($data->summary->duties as $duty)
                             <tr class="duty-row">
-                                <td class="date-cell">{{ $duty->activity_type->label() }}{{ $duty->description ? ', '.$duty->description : '' }}</td>
+                                @if ($duty->invigilation_type)
+                                    {{-- A dated line with the sitting type as its tag, e.g. "23/05/2026 Deferred". --}}
+                                    <td class="date-cell">{{ $duty->session_date?->format('d/m/Y') }} {{ $duty->invigilation_type->label() }}</td>
+                                @else
+                                    <td class="date-cell">{{ $duty->activity_type->label() }}{{ $duty->description ? ', '.$duty->description : '' }}</td>
+                                @endif
                                 <td>{{ rtrim(rtrim(number_format((float) $duty->hours, 2), '0'), '.') }}</td>
                                 @for ($i = 1; $i < count($weeks); $i++)
                                     <td colspan="2">&nbsp;</td>

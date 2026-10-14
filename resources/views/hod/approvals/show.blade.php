@@ -118,7 +118,7 @@
                         @foreach ($data->duties as $duty)
                             <div class="px-5 sm:px-6 py-3">
                                 <div class="flex items-start justify-between gap-3">
-                                    <p class="text-sm font-medium text-gray-900">{{ $duty->activity_type->label() }}</p>
+                                    <p class="text-sm font-medium text-gray-900">{{ $duty->activity_type->label() }}@if ($duty->invigilation_type) <span class="inline-block bg-indigo-50 text-[#1c1669] text-xs font-semibold px-2 py-0.5 rounded-full ml-1">{{ $duty->invigilation_type->label() }}</span>@endif</p>
                                     <p class="text-sm font-medium text-gray-700 shrink-0 whitespace-nowrap">{{ $duty->hours }} hrs</p>
                                 </div>
                                 @if ($duty->description)

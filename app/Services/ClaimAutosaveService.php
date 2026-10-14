@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Enums\ActivityType;
+use App\Enums\InvigilationType;
 use App\Enums\SessionSource;
 use App\Exceptions\NonTeachingOverrideException;
 use App\Models\Claim;
@@ -26,7 +27,7 @@ class ClaimAutosaveService
      * @param  array{
      *     sessions?: array<int, array{id: int, confirmed: bool, note: ?string, override_reason?: ?string}>,
      *     student_counts?: array<string, int|string|null>,
-     *     duties?: array<int, array{client_id: ?string, id: ?int, type: ?string, hours: mixed, description: ?string, date: ?string, script_count: ?int, evidence_path: ?string, evidence_filename: ?string}>,
+     *     duties?: array<int, array{client_id: ?string, id: ?int, type: ?string, invigilation_type?: ?string, hours: mixed, description: ?string, date: ?string, script_count: ?int, evidence_path: ?string, evidence_filename: ?string}>,
      *     odel_sessions?: array<int, array{client_id: ?string, id: ?int, date: ?string, hours: mixed, module_code: ?string, module_name: ?string, class_code: ?string, description: ?string}>,
      *     lecturer_note?: ?string,
      * }  $payload
@@ -105,7 +106,7 @@ class ClaimAutosaveService
     }
 
     /**
-     * @param  array<int, array{client_id: ?string, id: ?int, type: ?string, hours: mixed, description: ?string, date: ?string, script_count: ?int, evidence_path: ?string, evidence_filename: ?string}>  $duties
+     * @param  array<int, array{client_id: ?string, id: ?int, type: ?string, invigilation_type?: ?string, hours: mixed, description: ?string, date: ?string, script_count: ?int, evidence_path: ?string, evidence_filename: ?string}>  $duties
      * @return array<int, array{client_id: ?string, id: int}>
      */
     protected function saveDuties(Claim $claim, array $duties): array
@@ -129,10 +130,19 @@ class ClaimAutosaveService
         $assignments = [];
 
         foreach ($duties as $duty) {
+            $type = $duty['type'] ?: 'other';
+            $isInvigilation = $type === ActivityType::Invigilation->value;
+
             $attributes = [
-                'activity_type' => $duty['type'] ?: 'other',
+                'activity_type' => $type,
+                // The sitting type is only meaningful for invigilation, so it
+                // is ignored (and cleared) for every other activity type.
+                'invigilation_type' => $isInvigilation
+                    ? InvigilationType::tryFrom((string) ($duty['invigilation_type'] ?? ''))?->value
+                    : null,
                 'hours' => ($duty['hours'] ?? null) !== null && $duty['hours'] !== '' ? $duty['hours'] : 0,
-                'description' => $duty['description'] ?? null,
+                // Invigilation is described by its type, not a free-text note.
+                'description' => $isInvigilation ? null : ($duty['description'] ?? null),
                 'session_date' => $duty['date'] ?: null,
                 'script_count' => $duty['script_count'] ?: null,
                 'evidence_path' => $duty['evidence_path'] ?: null,

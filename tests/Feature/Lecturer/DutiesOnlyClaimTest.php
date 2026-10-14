@@ -175,7 +175,7 @@ class DutiesOnlyClaimTest extends TestCase
         foreach ([10, 10, 10] as $scripts) {
             $this->duty($claim, ['activity_type' => 'marking', 'module_code' => 'CS101', 'script_count' => $scripts]);
         }
-        $this->duty($claim, ['activity_type' => 'invigilation', 'session_date' => '2026-11-10', 'hours' => 3, 'module_name' => 'CS101 final exam']);
+        $this->duty($claim, ['activity_type' => 'invigilation', 'invigilation_type' => 'exam', 'session_date' => '2026-11-10', 'hours' => 3]);
 
         $this->submit($claim)->assertRedirect(route('lecturer.dashboard'));
 
@@ -230,7 +230,7 @@ class DutiesOnlyClaimTest extends TestCase
         $this->submit($claim)->assertSessionHas('submission_error', fn ($m) => str_contains($m, 'add the date'));
 
         $claim->sessions()->delete();
-        $this->duty($claim, ['activity_type' => 'invigilation', 'session_date' => '2026-11-10', 'hours' => 0]);
+        $this->duty($claim, ['activity_type' => 'invigilation', 'invigilation_type' => 'exam', 'session_date' => '2026-11-10', 'hours' => 0]);
 
         $this->submit($claim)->assertSessionHas('submission_error', fn ($m) => str_contains($m, 'enter the hours'));
     }
@@ -248,7 +248,7 @@ class DutiesOnlyClaimTest extends TestCase
     public function test_a_dated_duty_outside_the_claim_period_is_refused(): void
     {
         $claim = $this->novemberDraft();
-        $this->duty($claim, ['activity_type' => 'invigilation', 'session_date' => '2026-10-31', 'hours' => 3]);
+        $this->duty($claim, ['activity_type' => 'invigilation', 'invigilation_type' => 'exam', 'session_date' => '2026-10-31', 'hours' => 3]);
 
         $this->submit($claim)
             ->assertRedirect(route('lecturer.claims.summary', $claim))
@@ -260,7 +260,7 @@ class DutiesOnlyClaimTest extends TestCase
     public function test_a_dated_duty_in_the_future_is_refused(): void
     {
         $claim = $this->novemberDraft();
-        $this->duty($claim, ['activity_type' => 'invigilation', 'session_date' => '2026-11-20', 'hours' => 3]);
+        $this->duty($claim, ['activity_type' => 'invigilation', 'invigilation_type' => 'exam', 'session_date' => '2026-11-20', 'hours' => 3]);
 
         $this->submit($claim)->assertSessionHas('submission_error', fn ($m) => str_contains($m, 'is in the future'));
         $this->assertSame('draft', $claim->fresh()->status->value);

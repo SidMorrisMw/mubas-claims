@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Enums\InvigilationType;
 use Illuminate\Support\Collection;
 
 /**
@@ -18,7 +19,7 @@ class ClaimReadinessChecker
      * @param  Collection<int, array<string, mixed>>  $confirmedSessions
      * @param  Collection<int, array{class_code: string, module_code: string}>  $classes  distinct classes derived from confirmed sessions
      * @param  array<string, int|string|null>  $studentCounts  keyed "{class_code}|{module_code}"
-     * @param  Collection<int, array{hours: mixed, description: mixed, type?: ?string, module_code?: ?string, script_count?: mixed, date?: mixed}>  $duties
+     * @param  Collection<int, array{hours: mixed, description: mixed, type?: ?string, invigilation_type?: ?string, module_code?: ?string, script_count?: mixed, date?: mixed}>  $duties
      * @param  int  $sessionsNeedingReason  ticked sessions in a non-teaching period with no reason
      * @param  float|null  $totalHours  the claim's worked-out total when known; at or below zero means nothing to pay
      * @return array<int, string> human-readable missing requirements; empty means ready
@@ -71,6 +72,10 @@ class ClaimReadinessChecker
 
                 if (blank($duty['date'] ?? null)) {
                     $missing[] = "Duty {$n}: add the date you invigilated.";
+                }
+
+                if (InvigilationType::tryFrom((string) ($duty['invigilation_type'] ?? '')) === null) {
+                    $missing[] = "Duty {$n}: Choose the type of invigilation.";
                 }
 
                 continue;

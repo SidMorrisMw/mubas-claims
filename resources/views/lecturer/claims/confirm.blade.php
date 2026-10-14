@@ -278,7 +278,18 @@
                                     </div>
                                 </div>
 
-                                <div class="space-y-1.5">
+                                <div class="duty-invigilation-field space-y-1.5 {{ $duty->activity_type->value !== 'invigilation' ? 'hidden' : '' }}">
+                                    <label class="text-sm text-gray-700 block">Type of invigilation</label>
+                                    <select class="duty-invigilation-type w-full min-h-11 bg-[#eef1f8] border border-transparent rounded-md px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-[#1c1669]/25 transition">
+                                        <option value="">Choose type</option>
+                                        <option value="exam" {{ ($duty->invigilation_type?->value) === 'exam' ? 'selected' : '' }}>Exam</option>
+                                        <option value="deferred" {{ ($duty->invigilation_type?->value) === 'deferred' ? 'selected' : '' }}>Deferred</option>
+                                        <option value="supplementary" {{ ($duty->invigilation_type?->value) === 'supplementary' ? 'selected' : '' }}>Supplementary</option>
+                                    </select>
+                                    <p class="duty-invigilation-error hidden text-sm text-red-600 mt-1">Choose the type of invigilation</p>
+                                </div>
+
+                                <div class="duty-description-field space-y-1.5 {{ $duty->activity_type->value === 'invigilation' ? 'hidden' : '' }}">
                                     <label class="text-sm text-gray-700 block">Description</label>
                                     <input type="text" value="{{ $duty->description }}" class="duty-description w-full min-h-11 bg-[#eef1f8] border border-transparent rounded-md px-3.5 py-2.5 text-sm placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-[#1c1669]/25 transition" placeholder="e.g. End of semester exam marking, CIS-CCS-121">
                                     <p class="duty-description-error hidden text-sm text-red-600 mt-1">Add a short description</p>
@@ -286,8 +297,9 @@
 
                                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                                     <div class="space-y-1.5">
-                                        <label class="text-sm text-gray-700 block">Date <span class="text-gray-400 font-normal">(optional, helps your HOD verify)</span></label>
+                                        <label class="text-sm text-gray-700 block">Date <span class="duty-date-optional text-gray-400 font-normal">(optional, helps your HOD verify)</span></label>
                                         <input type="date" value="{{ optional($duty->session_date)->toDateString() }}" class="duty-date w-full min-h-11 bg-[#eef1f8] border border-transparent rounded-md px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-[#1c1669]/25 transition">
+                                        <p class="duty-date-error hidden text-sm text-red-600 mt-1">Enter the date you invigilated</p>
                                         <p class="duty-overlap-warning hidden text-sm text-amber-700 bg-amber-50 rounded-md px-3 py-2 mt-1.5">You have a class scheduled at this time.</p>
                                     </div>
 
@@ -434,7 +446,18 @@
                             </div>
                         </div>
 
-                        <div class="space-y-1.5">
+                        <div class="duty-invigilation-field space-y-1.5 hidden">
+                            <label class="text-sm text-gray-700 block">Type of invigilation</label>
+                            <select class="duty-invigilation-type w-full min-h-11 bg-[#eef1f8] border border-transparent rounded-md px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-[#1c1669]/25 transition">
+                                <option value="">Choose type</option>
+                                <option value="exam">Exam</option>
+                                <option value="deferred">Deferred</option>
+                                <option value="supplementary">Supplementary</option>
+                            </select>
+                            <p class="duty-invigilation-error hidden text-sm text-red-600 mt-1">Choose the type of invigilation</p>
+                        </div>
+
+                        <div class="duty-description-field space-y-1.5">
                             <label class="text-sm text-gray-700 block">Description</label>
                             <input type="text" class="duty-description w-full min-h-11 bg-[#eef1f8] border border-transparent rounded-md px-3.5 py-2.5 text-sm placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-[#1c1669]/25 transition" placeholder="e.g. End of semester exam marking, CIS-CCS-121">
                             <p class="duty-description-error hidden text-sm text-red-600 mt-1">Add a short description</p>
@@ -442,8 +465,9 @@
 
                         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                             <div class="space-y-1.5">
-                                <label class="text-sm text-gray-700 block">Date <span class="text-gray-400 font-normal">(optional, helps your HOD verify)</span></label>
+                                <label class="text-sm text-gray-700 block">Date <span class="duty-date-optional text-gray-400 font-normal">(optional, helps your HOD verify)</span></label>
                                 <input type="date" class="duty-date w-full min-h-11 bg-[#eef1f8] border border-transparent rounded-md px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-[#1c1669]/25 transition">
+                                <p class="duty-date-error hidden text-sm text-red-600 mt-1">Enter the date you invigilated</p>
                                 <p class="duty-overlap-warning hidden text-sm text-amber-700 bg-amber-50 rounded-md px-3 py-2 mt-1.5">You have a class scheduled at this time.</p>
                             </div>
 
@@ -770,13 +794,22 @@
                     var hoursError = row.querySelector('.duty-hours-error');
                     var descError = row.querySelector('.duty-description-error');
 
+                    var isInvigilation = row.querySelector('.duty-type').value === 'invigilation';
+                    var dateError = row.querySelector('.duty-date-error');
+                    var typeError = row.querySelector('.duty-invigilation-error');
+
                     var hoursInvalid = !(parseFloat(hoursInput.value) > 0);
-                    var descInvalid = descInput.value.trim() === '';
+                    // Invigilation has no note: it needs a date and a type instead.
+                    var descInvalid = !isInvigilation && descInput.value.trim() === '';
+                    var dateInvalid = isInvigilation && row.querySelector('.duty-date').value.trim() === '';
+                    var typeInvalid = isInvigilation && row.querySelector('.duty-invigilation-type').value === '';
 
                     hoursError.classList.toggle('hidden', !hoursInvalid);
                     descError.classList.toggle('hidden', !descInvalid);
+                    dateError.classList.toggle('hidden', !dateInvalid);
+                    typeError.classList.toggle('hidden', !typeInvalid);
 
-                    if (hoursInvalid || descInvalid) dutyInvalid = true;
+                    if (hoursInvalid || descInvalid || dateInvalid || typeInvalid) dutyInvalid = true;
                 });
 
                 var odelRows = document.querySelectorAll('[data-odel-row]');
@@ -982,11 +1015,27 @@
             function wireDutyRow(row) {
                 var typeSelect = row.querySelector('.duty-type');
                 var scriptsField = row.querySelector('.duty-scripts-field');
-                function syncScriptsVisibility() {
+                var invigilationField = row.querySelector('.duty-invigilation-field');
+                var descriptionField = row.querySelector('.duty-description-field');
+                var dateOptional = row.querySelector('.duty-date-optional');
+                // Each activity type shows only the inputs that belong to it:
+                // scripts for marking, a sitting type (and no note) for
+                // invigilation, whose date is required.
+                function syncTypeFields() {
+                    var isInvigilation = typeSelect.value === 'invigilation';
                     scriptsField.classList.toggle('hidden', typeSelect.value !== 'marking');
+                    invigilationField.classList.toggle('hidden', !isInvigilation);
+                    descriptionField.classList.toggle('hidden', isInvigilation);
+                    dateOptional.classList.toggle('hidden', isInvigilation);
                 }
+                syncTypeFields();
                 typeSelect.addEventListener('change', function () {
-                    syncScriptsVisibility();
+                    syncTypeFields();
+                    validateForm();
+                    markDirty();
+                });
+                row.querySelector('.duty-invigilation-type').addEventListener('change', function () {
+                    validateForm();
                     markDirty();
                 });
 
@@ -1001,6 +1050,7 @@
                 });
                 row.querySelector('.duty-date').addEventListener('change', function (e) {
                     checkDutyOverlap(row, e.target.value);
+                    validateForm();
                     markDirty();
                 });
                 row.querySelector('.duty-scripts').addEventListener('input', markDirty);
@@ -1304,6 +1354,9 @@
                         client_id: row.dataset.clientId || null,
                         id: row.dataset.dutyId ? parseInt(row.dataset.dutyId, 10) : null,
                         type: row.querySelector('.duty-type').value || null,
+                        invigilation_type: row.querySelector('.duty-type').value === 'invigilation'
+                            ? (row.querySelector('.duty-invigilation-type').value || null)
+                            : null,
                         hours: row.querySelector('.duty-hours').value || null,
                         description: row.querySelector('.duty-description').value,
                         date: row.querySelector('.duty-date').value || null,

@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Enums\ApprovalStage;
 use App\Enums\ClaimStatus;
+use App\Enums\InvigilationType;
 use App\Enums\SessionSource;
 use App\Exceptions\BankDetailsMissingException;
 use App\Exceptions\ClaimNotEditableException;
@@ -91,7 +92,8 @@ class ClaimSubmissionService
         $problems = $claim->duties()
             ->filter(fn ($duty) => $duty->session_date !== null)
             ->map(function ($duty) use ($claim) {
-                $label = $duty->activity_type->label().($duty->module_name ? " ({$duty->module_name})" : '');
+                $sitting = InvigilationType::tryFrom((string) $duty->getRawOriginal('invigilation_type'));
+                $label = $sitting ? "{$sitting->label()} invigilation" : $duty->activity_type->label();
                 $date = $duty->session_date;
 
                 return match (true) {
@@ -121,6 +123,8 @@ class ClaimSubmissionService
 
         $duties = $claim->duties()->map(fn ($duty) => [
             'type' => $duty->activity_type->value,
+            // Raw, so a value that is not a known type is reported, not thrown on.
+            'invigilation_type' => $duty->getRawOriginal('invigilation_type'),
             'hours' => $duty->hours,
             'description' => $duty->description,
             'module_code' => $duty->module_code,
