@@ -127,7 +127,6 @@ class ClaimSubmissionService
             'invigilation_type' => $duty->getRawOriginal('invigilation_type'),
             'hours' => $duty->hours,
             'description' => $duty->description,
-            'module_code' => $duty->module_code,
             'script_count' => $duty->script_count,
             'date' => $duty->session_date,
         ]);

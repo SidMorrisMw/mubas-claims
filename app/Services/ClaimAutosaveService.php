@@ -149,6 +149,21 @@ class ClaimAutosaveService
                 'evidence_filename' => $duty['evidence_filename'] ?: null,
             ];
 
+            // Marking is scripts and an optional note: no date, no module and
+            // no typed hours (its hours are worked out for the whole claim).
+            // An old row's typed hours are left alone until scripts replace
+            // them, so the builder can still tell it needs re-entering.
+            if ($type === ActivityType::Marking->value) {
+                $attributes['session_date'] = null;
+                $attributes['module_code'] = null;
+
+                if ((int) ($duty['script_count'] ?? 0) > 0) {
+                    $attributes['hours'] = 0;
+                } else {
+                    unset($attributes['hours']);
+                }
+            }
+
             $id = ! empty($duty['id']) ? $duty['id'] : null;
 
             if ($id && $existing->has($id)) {
@@ -156,6 +171,7 @@ class ClaimAutosaveService
             } else {
                 $session = $claim->sessions()->create($attributes + [
                     'source' => SessionSource::Manual,
+                    'hours' => 0,
                     'confirmed' => true,
                 ]);
                 $id = $session->id;

@@ -48,12 +48,11 @@ class ClaimMarkingTotalsTest extends TestCase
         ]);
     }
 
-    protected function marking(Claim $claim, ?int $scripts, float $hours = 0, string $module = 'CIS121'): void
+    protected function marking(Claim $claim, ?int $scripts, float $hours = 0): void
     {
         $claim->sessions()->create([
             'source' => SessionSource::Manual,
             'activity_type' => ActivityType::Marking,
-            'module_code' => $module,
             'script_count' => $scripts,
             'hours' => $hours,
             'confirmed' => true,

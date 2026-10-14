@@ -193,13 +193,9 @@ class ClaimBuilderController extends Controller
             $studentCounts[$key] = $match['student_count'] ?? null;
         }
 
-        $confirmedSessions = $timetableSessions->filter(fn ($s) => $s['confirmed']);
-        $totals = $this->calculator->calculate(
-            $confirmedSessions,
-            $duties->map(fn ($d) => ['hours' => (float) $d->hours]),
-            (float) $ratePerHour,
-            $odelSessions->map(fn ($d) => ['hours' => (float) $d->hours]),
-        );
+        // The same formula submission uses, so the page can never show a
+        // marking figure the server would not store.
+        $totals = $this->calculator->forClaim($claim, (float) $ratePerHour, $this->calculator->scriptsPerHourFor($claim));
 
         return view('lecturer.claims.confirm', [
             'periodLabel' => $periodLabel,
@@ -216,6 +212,7 @@ class ClaimBuilderController extends Controller
             'odelClasses' => $odelClasses,
             'odelBaseClasses' => $odelBaseClasses,
             'totals' => $totals,
+            'scriptsPerHour' => $totals['scripts_per_hour'],
             'driftNotice' => $driftNotice,
             'fetchFailed' => $fetchFailed,
         ]);

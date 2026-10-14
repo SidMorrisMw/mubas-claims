@@ -252,7 +252,7 @@
                         </div>
 
                         @foreach ($duties as $duty)
-                            <div class="duty-row p-4 sm:p-5 space-y-3" data-duty-row data-duty-id="{{ $duty->id }}" data-client-id="server-{{ $duty->id }}" data-evidence-path="{{ $duty->evidence_path }}" data-evidence-filename="{{ $duty->evidence_filename }}">
+                            <div class="duty-row p-4 sm:p-5 space-y-3" data-duty-row data-duty-id="{{ $duty->id }}" data-client-id="server-{{ $duty->id }}" data-evidence-path="{{ $duty->evidence_path }}" data-evidence-filename="{{ $duty->evidence_filename }}" data-legacy-hours="{{ $duty->activity_type->value === 'marking' && (float) $duty->hours > 0 && ! $duty->script_count ? '1' : '' }}">
                                 <div class="flex items-start justify-between gap-3">
                                     <span class="text-sm font-semibold text-gray-900">Duty <span class="duty-number"></span></span>
                                     <button type="button" class="duty-remove min-h-11 min-w-11 flex items-center justify-center text-gray-400 hover:text-red-600 transition cursor-pointer" aria-label="Remove duty">
@@ -271,7 +271,7 @@
                                         </select>
                                     </div>
 
-                                    <div class="space-y-1.5">
+                                    <div class="duty-hours-field space-y-1.5 {{ $duty->activity_type->value === 'marking' ? 'hidden' : '' }}">
                                         <label class="text-sm text-gray-700 block">Hours</label>
                                         <input type="number" min="0.5" step="0.5" inputmode="decimal" value="{{ rtrim(rtrim((string) $duty->hours, '0'), '.') ?: '0' }}" class="duty-hours w-full min-h-11 bg-[#eef1f8] border border-transparent rounded-md px-3.5 py-2.5 text-sm placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-[#1c1669]/25 transition" placeholder="e.g. 4">
                                         <p class="duty-hours-error hidden text-sm text-red-600 mt-1">Enter the hours worked</p>
@@ -290,13 +290,13 @@
                                 </div>
 
                                 <div class="duty-description-field space-y-1.5 {{ $duty->activity_type->value === 'invigilation' ? 'hidden' : '' }}">
-                                    <label class="text-sm text-gray-700 block">Description</label>
+                                    <label class="duty-description-label text-sm text-gray-700 block">Description</label>
                                     <input type="text" value="{{ $duty->description }}" class="duty-description w-full min-h-11 bg-[#eef1f8] border border-transparent rounded-md px-3.5 py-2.5 text-sm placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-[#1c1669]/25 transition" placeholder="e.g. End of semester exam marking, CIS-CCS-121">
                                     <p class="duty-description-error hidden text-sm text-red-600 mt-1">Add a short description</p>
                                 </div>
 
                                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                                    <div class="space-y-1.5">
+                                    <div class="duty-date-field space-y-1.5 {{ $duty->activity_type->value === 'marking' ? 'hidden' : '' }}">
                                         <label class="text-sm text-gray-700 block">Date <span class="duty-date-optional text-gray-400 font-normal">(optional, helps your HOD verify)</span></label>
                                         <input type="date" value="{{ optional($duty->session_date)->toDateString() }}" class="duty-date w-full min-h-11 bg-[#eef1f8] border border-transparent rounded-md px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-[#1c1669]/25 transition">
                                         <p class="duty-date-error hidden text-sm text-red-600 mt-1">Enter the date you invigilated</p>
@@ -304,8 +304,9 @@
                                     </div>
 
                                     <div class="duty-scripts-field space-y-1.5 {{ $duty->activity_type->value !== 'marking' ? 'hidden' : '' }}">
-                                        <label class="text-sm text-gray-700 block">Number of scripts <span class="text-gray-400 font-normal">(optional)</span></label>
+                                        <label class="text-sm text-gray-700 block">Number of scripts</label>
                                         <input type="number" min="0" step="1" inputmode="numeric" value="{{ $duty->script_count }}" class="duty-scripts w-full min-h-11 bg-[#eef1f8] border border-transparent rounded-md px-3.5 py-2.5 text-sm placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-[#1c1669]/25 transition" placeholder="e.g. 65">
+                                        <p class="duty-scripts-error hidden text-sm text-red-600 mt-1">Enter the number of scripts marked</p>
                                     </div>
                                 </div>
 
@@ -317,6 +318,11 @@
                                 </div>
                             </div>
                         @endforeach
+                    </div>
+
+                    <div id="duty-marking-summary" class="border-t border-gray-100 px-5 sm:px-6 py-3 text-sm text-gray-700 {{ $totals['marking_scripts'] > 0 ? '' : 'hidden' }}">
+                        <span class="text-gray-500">Marking:</span>
+                        <span id="duty-marking-text" class="font-medium">{{ $totals['marking_scripts'] }} scripts / {{ $scriptsPerHour }} per hour = {{ $totals['marking_hours'] }} {{ $totals['marking_hours'] == 1 ? 'hour' : 'hours' }}</span>
                     </div>
                 </section>
 
@@ -439,7 +445,7 @@
                                 </select>
                             </div>
 
-                            <div class="space-y-1.5">
+                            <div class="duty-hours-field space-y-1.5">
                                 <label class="text-sm text-gray-700 block">Hours</label>
                                 <input type="number" min="0.5" step="0.5" inputmode="decimal" class="duty-hours w-full min-h-11 bg-[#eef1f8] border border-transparent rounded-md px-3.5 py-2.5 text-sm placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-[#1c1669]/25 transition" placeholder="e.g. 4">
                                 <p class="duty-hours-error hidden text-sm text-red-600 mt-1">Enter the hours worked</p>
@@ -458,13 +464,13 @@
                         </div>
 
                         <div class="duty-description-field space-y-1.5">
-                            <label class="text-sm text-gray-700 block">Description</label>
+                            <label class="duty-description-label text-sm text-gray-700 block">Description</label>
                             <input type="text" class="duty-description w-full min-h-11 bg-[#eef1f8] border border-transparent rounded-md px-3.5 py-2.5 text-sm placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-[#1c1669]/25 transition" placeholder="e.g. End of semester exam marking, CIS-CCS-121">
                             <p class="duty-description-error hidden text-sm text-red-600 mt-1">Add a short description</p>
                         </div>
 
                         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                            <div class="space-y-1.5">
+                            <div class="duty-date-field space-y-1.5">
                                 <label class="text-sm text-gray-700 block">Date <span class="duty-date-optional text-gray-400 font-normal">(optional, helps your HOD verify)</span></label>
                                 <input type="date" class="duty-date w-full min-h-11 bg-[#eef1f8] border border-transparent rounded-md px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-[#1c1669]/25 transition">
                                 <p class="duty-date-error hidden text-sm text-red-600 mt-1">Enter the date you invigilated</p>
@@ -472,8 +478,9 @@
                             </div>
 
                             <div class="duty-scripts-field space-y-1.5">
-                                <label class="text-sm text-gray-700 block">Number of scripts <span class="text-gray-400 font-normal">(optional)</span></label>
+                                <label class="text-sm text-gray-700 block">Number of scripts</label>
                                 <input type="number" min="0" step="1" inputmode="numeric" class="duty-scripts w-full min-h-11 bg-[#eef1f8] border border-transparent rounded-md px-3.5 py-2.5 text-sm placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-[#1c1669]/25 transition" placeholder="e.g. 65">
+                                <p class="duty-scripts-error hidden text-sm text-red-600 mt-1">Enter the number of scripts marked</p>
                             </div>
                         </div>
 
@@ -578,6 +585,7 @@
                     <div class="space-y-1.5 text-sm text-gray-500 border-t border-gray-100 pt-4">
                         <div class="flex justify-between"><span>Teaching hours</span><span id="summary-teaching-hours" class="font-medium text-gray-700">{{ rtrim(rtrim(number_format($totals['teaching_hours'], 1), '0'), '.') ?: '0' }}</span></div>
                         <div class="flex justify-between"><span>Extra duty hours</span><span id="summary-duty-hours" class="font-medium text-gray-700">{{ rtrim(rtrim(number_format($totals['duty_hours'], 1), '0'), '.') ?: '0' }}</span></div>
+                        <div class="flex justify-between"><span>Marking hours</span><span id="summary-marking-hours" class="font-medium text-gray-700">{{ rtrim(rtrim(number_format($totals['marking_hours'], 1), '0'), '.') ?: '0' }}</span></div>
                         @if ($teachesOdel)
                             <div class="flex justify-between"><span>ODeL hours</span><span id="summary-odel-hours" class="font-medium text-gray-700">{{ rtrim(rtrim(number_format($totals['odel_hours'], 1), '0'), '.') ?: '0' }}</span></div>
                         @endif
@@ -593,6 +601,7 @@
         <script>
         (function () {
             var ratePerHour = {{ (float) $ratePerHour }};
+            var scriptsPerHour = {{ (int) $scriptsPerHour }};
             var csrfToken = document.querySelector('meta[name="csrf-token"]').content;
             var rosterImportUrl = @json(route('lecturer.claims.rosterImport'));
             var evidenceUploadUrl = @json(route('lecturer.claims.uploadEvidence'));
@@ -649,10 +658,29 @@
             function sumDutyHours() {
                 var total = 0;
                 document.querySelectorAll('.duty-hours').forEach(function (input) {
+                    // Marking rows carry no hours of their own.
+                    if (input.closest('[data-duty-row]').querySelector('.duty-type').value === 'marking') return;
                     var v = parseFloat(input.value);
                     if (!isNaN(v) && v > 0) total += v;
                 });
                 return total;
+            }
+
+            function sumMarkingScripts() {
+                var total = 0;
+                document.querySelectorAll('[data-duty-row]').forEach(function (row) {
+                    if (row.querySelector('.duty-type').value !== 'marking') return;
+                    var v = parseInt(row.querySelector('.duty-scripts').value, 10);
+                    if (!isNaN(v) && v > 0) total += v;
+                });
+                return total;
+            }
+
+            // The same rule as App\Services\MarkingHours: the claim's total
+            // scripts over scripts per hour, rounded once, half up.
+            function markingHoursFor(scripts) {
+                if (scripts <= 0) return 0;
+                return Math.floor((2 * scripts + scriptsPerHour) / (2 * scriptsPerHour));
             }
 
             function sumOdelHours() {
@@ -742,9 +770,16 @@
             function recalc() {
                 var teachingHours = sumConfirmedHours(document);
                 var dutyHours = sumDutyHours();
+                var markingScripts = sumMarkingScripts();
+                var markingHours = markingHoursFor(markingScripts);
                 var odelHours = sumOdelHours();
-                var totalHours = teachingHours + dutyHours + odelHours;
+                var totalHours = teachingHours + dutyHours + markingHours + odelHours;
                 var totalAmount = totalHours * ratePerHour;
+
+                document.getElementById('summary-marking-hours').textContent = formatNumber(markingHours, 0);
+                document.getElementById('duty-marking-summary').classList.toggle('hidden', markingScripts === 0);
+                document.getElementById('duty-marking-text').textContent = markingScripts + ' scripts / ' + scriptsPerHour
+                    + ' per hour = ' + markingHours + (markingHours === 1 ? ' hour' : ' hours');
 
                 document.getElementById('summary-teaching-hours').textContent = formatNumber(teachingHours, 1);
                 document.getElementById('summary-duty-hours').textContent = formatNumber(dutyHours, 1);
@@ -794,13 +829,25 @@
                     var hoursError = row.querySelector('.duty-hours-error');
                     var descError = row.querySelector('.duty-description-error');
 
-                    var isInvigilation = row.querySelector('.duty-type').value === 'invigilation';
+                    var dutyType = row.querySelector('.duty-type').value;
+                    var isInvigilation = dutyType === 'invigilation';
+                    var isMarking = dutyType === 'marking';
                     var dateError = row.querySelector('.duty-date-error');
                     var typeError = row.querySelector('.duty-invigilation-error');
+                    var scriptsError = row.querySelector('.duty-scripts-error');
 
-                    var hoursInvalid = !(parseFloat(hoursInput.value) > 0);
+                    // Marking is scripts and an optional note: no hours, no date.
+                    var scriptsValue = parseInt(row.querySelector('.duty-scripts').value, 10);
+                    var scriptsInvalid = isMarking && !(scriptsValue > 0);
+                    var legacy = isMarking && row.dataset.legacyHours === '1' && scriptsInvalid;
+                    scriptsError.textContent = legacy
+                        ? 'Re-enter this marking as a number of scripts'
+                        : 'Enter the number of scripts marked';
+                    scriptsError.classList.toggle('hidden', !scriptsInvalid);
+
+                    var hoursInvalid = !isMarking && !(parseFloat(hoursInput.value) > 0);
                     // Invigilation has no note: it needs a date and a type instead.
-                    var descInvalid = !isInvigilation && descInput.value.trim() === '';
+                    var descInvalid = !isInvigilation && !isMarking && descInput.value.trim() === '';
                     var dateInvalid = isInvigilation && row.querySelector('.duty-date').value.trim() === '';
                     var typeInvalid = isInvigilation && row.querySelector('.duty-invigilation-type').value === '';
 
@@ -809,7 +856,7 @@
                     dateError.classList.toggle('hidden', !dateInvalid);
                     typeError.classList.toggle('hidden', !typeInvalid);
 
-                    if (hoursInvalid || descInvalid || dateInvalid || typeInvalid) dutyInvalid = true;
+                    if (hoursInvalid || descInvalid || dateInvalid || typeInvalid || scriptsInvalid) dutyInvalid = true;
                 });
 
                 var odelRows = document.querySelectorAll('[data-odel-row]');
@@ -1023,14 +1070,20 @@
                 // invigilation, whose date is required.
                 function syncTypeFields() {
                     var isInvigilation = typeSelect.value === 'invigilation';
-                    scriptsField.classList.toggle('hidden', typeSelect.value !== 'marking');
+                    var isMarking = typeSelect.value === 'marking';
+                    scriptsField.classList.toggle('hidden', !isMarking);
                     invigilationField.classList.toggle('hidden', !isInvigilation);
+                    // Marking: a note, no hours and no date. Invigilation: no note.
                     descriptionField.classList.toggle('hidden', isInvigilation);
+                    row.querySelector('.duty-description-label').textContent = isMarking ? 'Note (optional)' : 'Description';
+                    row.querySelector('.duty-hours-field').classList.toggle('hidden', isMarking);
+                    row.querySelector('.duty-date-field').classList.toggle('hidden', isMarking);
                     dateOptional.classList.toggle('hidden', isInvigilation);
                 }
                 syncTypeFields();
                 typeSelect.addEventListener('change', function () {
                     syncTypeFields();
+                    recalc();
                     validateForm();
                     markDirty();
                 });
@@ -1053,7 +1106,11 @@
                     validateForm();
                     markDirty();
                 });
-                row.querySelector('.duty-scripts').addEventListener('input', markDirty);
+                row.querySelector('.duty-scripts').addEventListener('input', function () {
+                    recalc();
+                    validateForm();
+                    markDirty();
+                });
                 row.querySelector('.duty-evidence').addEventListener('change', function (e) {
                     uploadEvidence(row, e.target.files[0]);
                 });
@@ -1357,9 +1414,9 @@
                         invigilation_type: row.querySelector('.duty-type').value === 'invigilation'
                             ? (row.querySelector('.duty-invigilation-type').value || null)
                             : null,
-                        hours: row.querySelector('.duty-hours').value || null,
+                        hours: row.querySelector('.duty-type').value === 'marking' ? null : (row.querySelector('.duty-hours').value || null),
                         description: row.querySelector('.duty-description').value,
-                        date: row.querySelector('.duty-date').value || null,
+                        date: row.querySelector('.duty-type').value === 'marking' ? null : (row.querySelector('.duty-date').value || null),
                         script_count: row.querySelector('.duty-scripts').value || null,
                         evidence_path: row.dataset.evidencePath || null,
                         evidence_filename: row.dataset.evidenceFilename || null,

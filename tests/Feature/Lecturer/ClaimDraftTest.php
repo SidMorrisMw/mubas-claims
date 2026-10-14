@@ -179,7 +179,8 @@ class ClaimDraftTest extends TestCase
         $duty = $claim->sessions()->where('source', SessionSource::Manual)->first();
         $this->assertNotNull($duty);
         $this->assertSame('marking', $duty->activity_type->value);
-        $this->assertSame('3.00', $duty->hours);
+        // Marking carries no hours of its own: its scripts are paid per claim.
+        $this->assertSame('0.00', $duty->hours);
         $this->assertSame('End of semester marking', $duty->description);
         $this->assertSame(20, $duty->script_count);
 

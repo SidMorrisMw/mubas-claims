@@ -19,7 +19,7 @@ class ClaimReadinessChecker
      * @param  Collection<int, array<string, mixed>>  $confirmedSessions
      * @param  Collection<int, array{class_code: string, module_code: string}>  $classes  distinct classes derived from confirmed sessions
      * @param  array<string, int|string|null>  $studentCounts  keyed "{class_code}|{module_code}"
-     * @param  Collection<int, array{hours: mixed, description: mixed, type?: ?string, invigilation_type?: ?string, module_code?: ?string, script_count?: mixed, date?: mixed}>  $duties
+     * @param  Collection<int, array{hours: mixed, description: mixed, type?: ?string, invigilation_type?: ?string, script_count?: mixed, date?: mixed}>  $duties
      * @param  int  $sessionsNeedingReason  ticked sessions in a non-teaching period with no reason
      * @param  float|null  $totalHours  the claim's worked-out total when known; at or below zero means nothing to pay
      * @return array<int, string> human-readable missing requirements; empty means ready
@@ -51,15 +51,14 @@ class ClaimReadinessChecker
             $n = $index + 1;
             $type = $duty['type'] ?? null;
 
-            // Marking is paid from its scripts, so it needs a module and a
-            // script count, not typed hours. Invigilation is dated hours.
+            // Marking is paid from its scripts, never from typed hours. A row
+            // with hours but no scripts is an old one that must be re-entered.
+            // Invigilation is dated hours with a sitting type.
             if ($type === 'marking') {
-                if (blank($duty['module_code'] ?? null)) {
-                    $missing[] = "Duty {$n}: choose the module you marked.";
-                }
-
                 if ((int) ($duty['script_count'] ?? 0) <= 0) {
-                    $missing[] = "Duty {$n}: enter the number of scripts marked.";
+                    $missing[] = (float) ($duty['hours'] ?? 0) > 0
+                        ? "Duty {$n}: Re-enter this marking as a number of scripts."
+                        : "Duty {$n}: enter the number of scripts marked.";
                 }
 
                 continue;

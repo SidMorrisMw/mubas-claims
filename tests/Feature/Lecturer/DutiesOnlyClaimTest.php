@@ -173,7 +173,7 @@ class DutiesOnlyClaimTest extends TestCase
         $claim = $this->novemberDraft();
 
         foreach ([10, 10, 10] as $scripts) {
-            $this->duty($claim, ['activity_type' => 'marking', 'module_code' => 'CS101', 'script_count' => $scripts]);
+            $this->duty($claim, ['activity_type' => 'marking', 'script_count' => $scripts]);
         }
         $this->duty($claim, ['activity_type' => 'invigilation', 'invigilation_type' => 'exam', 'session_date' => '2026-11-10', 'hours' => 3]);
 
@@ -208,15 +208,25 @@ class DutiesOnlyClaimTest extends TestCase
         $this->assertSame('draft', $claim->fresh()->status->value);
     }
 
-    public function test_marking_without_a_module_or_without_scripts_is_refused(): void
+    public function test_marking_needs_no_module(): void
     {
         $claim = $this->novemberDraft();
         $this->duty($claim, ['activity_type' => 'marking', 'script_count' => 20]);
 
-        $this->submit($claim)->assertSessionHas('submission_error', fn ($m) => str_contains($m, 'choose the module'));
+        $this->submit($claim)->assertRedirect(route('lecturer.dashboard'));
+        $this->assertSame('3.00', $claim->fresh()->total_hours);
+    }
+
+    public function test_marking_without_scripts_is_refused_and_typed_hours_do_not_rescue_it(): void
+    {
+        $claim = $this->novemberDraft();
+        $this->duty($claim, ['activity_type' => 'marking', 'hours' => 4]);
+
+        $this->submit($claim)->assertSessionHas('submission_error', fn ($m) => str_contains($m, 'Re-enter this marking as a number of scripts'));
+        $this->assertSame('draft', $claim->fresh()->status->value);
 
         $claim->sessions()->delete();
-        $this->duty($claim, ['activity_type' => 'marking', 'module_code' => 'CS101', 'script_count' => 0, 'hours' => 4]);
+        $this->duty($claim, ['activity_type' => 'marking']);
 
         $this->submit($claim)->assertSessionHas('submission_error', fn ($m) => str_contains($m, 'number of scripts'));
         $this->assertSame('draft', $claim->fresh()->status->value);
@@ -278,7 +288,7 @@ class DutiesOnlyClaimTest extends TestCase
     public function test_marking_and_consultation_need_no_date(): void
     {
         $claim = $this->novemberDraft();
-        $this->duty($claim, ['activity_type' => 'marking', 'module_code' => 'CS101', 'script_count' => 6]);
+        $this->duty($claim, ['activity_type' => 'marking', 'script_count' => 6]);
         $this->duty($claim, ['activity_type' => 'consultation', 'hours' => 1, 'description' => 'Consulting']);
 
         $this->submit($claim)->assertRedirect(route('lecturer.dashboard'));

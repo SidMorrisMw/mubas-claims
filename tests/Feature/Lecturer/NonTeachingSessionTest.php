@@ -380,7 +380,6 @@ class NonTeachingSessionTest extends TestCase
             'source' => SessionSource::Manual,
             'activity_type' => ActivityType::Marking,
             'session_date' => $inside->toDateString(),
-            'module_code' => 'CS101',
             'hours' => 0,
             'script_count' => 12,
             'description' => 'Marking scripts',
