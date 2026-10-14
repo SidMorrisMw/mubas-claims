@@ -64,6 +64,12 @@ class ClaimSessionExpander
             return collect();
         }
 
+        // Nothing can be scheduled once every semester the lecturer teaches
+        // in has ended, so there is no reason to call the timetable API.
+        if ($this->startsAfterEverySemester($username, $periodStart)) {
+            return collect();
+        }
+
         $sessions = $this->client->getLecturerSessions($username, fresh: true);
 
         if ($sessions->isEmpty()) {
@@ -154,10 +160,6 @@ class ClaimSessionExpander
             ->unique()
             ->values();
 
-        if ($semesterIds->isEmpty()) {
-            return collect();
-        }
-
         $semesters = Semester::whereIn('external_id', $semesterIds)->orderBy('start_date')->get();
         $today = Carbon::today();
 
@@ -227,9 +229,80 @@ class ClaimSessionExpander
             }
         }
 
+        // Duties (marking, invigilation) are claimed after teaching has
+        // ended, so every month from the first synced semester up to the
+        // current one is offered, whether or not the lecturer taught in it.
+        $firstSemester = Semester::query()->orderBy('start_date')->first();
+        $firstStart = $firstSemester ? $this->parseDate($firstSemester->start_date) : null;
+
+        if ($firstStart) {
+            $cursor = $firstStart->copy()->startOfMonth();
+
+            while ($cursor->lte($today)) {
+                $monthKey = $cursor->format('Y-m');
+
+                if (! $monthOptions->has($monthKey)) {
+                    $monthEnd = $cursor->copy()->endOfMonth();
+
+                    $monthOptions->put($monthKey, [
+                        'type' => 'monthly',
+                        'label' => $cursor->format('F Y'),
+                        'key' => "monthly|{$cursor->toDateString()}|{$monthEnd->toDateString()}|{$cursor->format('F Y')}",
+                    ]);
+                }
+
+                $cursor->addMonthNoOverflow();
+            }
+        }
+
         return collect()
             ->concat($monthOptions->sortKeys()->values())
             ->concat($semesterOptions->values());
+    }
+
+    /**
+     * Whether a period is in the offered list, matched on type and dates
+     * (the label is display only). Used to hold a NEW draft to the picker.
+     */
+    public function isOffered(?string $username, string $type, CarbonInterface $start, CarbonInterface $end): bool
+    {
+        if (blank($username)) {
+            return false;
+        }
+
+        return $this->availablePeriods($username)->contains(function (array $period) use ($type, $start, $end) {
+            [$periodType, $periodStart, $periodEnd] = array_pad(explode('|', $period['key'], 4), 3, null);
+
+            return $periodType === $type
+                && $periodStart === $start->toDateString()
+                && $periodEnd === $end->toDateString();
+        });
+    }
+
+    /**
+     * True when the lecturer's semesters are known and every one of them
+     * ended before the period starts. Unknown semesters never count as
+     * "ended": with nothing to compare, the fetch is left to run.
+     */
+    protected function startsAfterEverySemester(string $username, CarbonInterface $periodStart): bool
+    {
+        $lecturer = TimetableLecturer::where('username', trim($username))->first();
+
+        $semesterIds = collect($lecturer?->modules ?? [])->pluck('semester_id')->filter()->unique()->values();
+
+        if ($semesterIds->isEmpty()) {
+            return false;
+        }
+
+        $ends = Semester::whereIn('external_id', $semesterIds)->get()
+            ->map(fn ($semester) => $this->parseDate($semester->end_date))
+            ->filter();
+
+        if ($ends->isEmpty()) {
+            return false;
+        }
+
+        return $ends->every(fn (Carbon $end) => $end->lt($periodStart->copy()->startOfDay()));
     }
 
     /**

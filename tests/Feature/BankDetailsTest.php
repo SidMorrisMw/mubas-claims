@@ -168,6 +168,10 @@ class BankDetailsTest extends TestCase
     {
         $lecturer = $this->makeLecturer(withBank: true);
         $claim = $this->makeDraft($lecturer);
+        $claim->sessions()->create([
+            'source' => 'manual', 'activity_type' => 'other', 'hours' => 1,
+            'description' => 'Committee work', 'confirmed' => true,
+        ]);
 
         $this->actingAs($lecturer)->post(route('lecturer.claims.submit', $claim))
             ->assertRedirect(route('lecturer.dashboard'));

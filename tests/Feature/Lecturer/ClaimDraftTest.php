@@ -11,6 +11,7 @@ use App\Models\Semester;
 use App\Models\TimetableLecturer;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Http;
 use Tests\TestCase;
 
@@ -97,26 +98,32 @@ class ClaimDraftTest extends TestCase
 
     public function test_starting_a_period_that_overlaps_an_existing_draft_is_blocked_and_carries_the_draft_along(): void
     {
+        Carbon::setTestNow('2026-10-14 09:00:00');
         $user = $this->makeLecturer();
+        $this->fakeMondaySession();
 
+        // An existing draft on a custom range inside August.
         Claim::create([
             'lecturer_id' => $user->id,
             'period_type' => 'monthly',
-            'period_start' => '2026-08-01',
-            'period_end' => '2026-08-31',
-            'period_label' => 'August 2026',
+            'period_start' => '2026-08-10',
+            'period_end' => '2026-08-20',
+            'period_label' => 'Custom August range',
             'status' => 'draft',
         ]);
 
-        // A semester period that includes August — must be blocked exactly
+        // An offered period that includes it, so it is the overlap guard
+        // that stops it and not the offered-period check. A period that includes August — must be blocked exactly
         // like the overlap guard blocks it for any other non-rejected claim.
-        $period = 'semester|2026-08-02|2026-10-29|Semester 2';
+        $period = 'monthly|2026-08-01|2026-08-31|August 2026';
 
         $response = $this->actingAs($user)->get(route('lecturer.claims.sessions', ['period' => $period]));
 
         $response->assertOk();
         $response->assertSee('already have a claim that overlaps this period', false);
         $this->assertSame(1, Claim::count());
+
+        Carbon::setTestNow();
     }
 
     public function test_autosave_persists_session_confirmation_student_counts_and_duties(): void

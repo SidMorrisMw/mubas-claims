@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Lecturer;
 use App\Enums\SessionSource;
 use App\Exceptions\ClaimOverlapException;
 use App\Exceptions\NoApplicableRateException;
+use App\Exceptions\TimetableRefreshFailedException;
 use App\Http\Controllers\Controller;
 use App\Models\ClaimSession;
 use App\Models\HourlyRate;
@@ -19,6 +20,7 @@ use App\Services\RosterImporter;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Collection;
 use Illuminate\View\View;
 use Throwable;
 
@@ -61,7 +63,7 @@ class ClaimBuilderController extends Controller
         $user = $request->user();
         $rateError = null;
         $ratePerHour = null;
-        $teachesOdel = $user->teaches_odel;
+        $teachesOdel = (bool) $user->teaches_odel;
         // ODeL isn't in the timetable feed, but the modules and classes it
         // teaches are in the synced master data, so the form suggests from
         // that instead of relying on free typing. The lecturer's own
@@ -99,57 +101,44 @@ class ClaimBuilderController extends Controller
         }
 
         if ($rateError) {
-            return view('lecturer.claims.confirm', [
-                'periodLabel' => $periodLabel,
-                'rateError' => $rateError,
-                'ratePerHour' => null,
-                'claim' => null,
-                'sessionsByWeek' => collect(),
-                'classes' => collect(),
-                'studentCounts' => [],
-                'duties' => collect(),
-                'odelSessions' => collect(),
-                'teachesOdel' => $teachesOdel,
-                'odelModules' => $odelModules,
-                'odelClasses' => $odelClasses,
-            'odelBaseClasses' => $odelBaseClasses,
-                'odelBaseClasses' => $odelBaseClasses,
-                'totals' => null,
-                'driftNotice' => false,
-            ]);
+            return $this->blockedView($periodLabel, $rateError, $teachesOdel, $odelModules, $odelClasses, $odelBaseClasses);
+        }
+
+        // The picker is the list of what can be claimed, but only a NEW
+        // draft is held to it: resuming an existing draft or rejected claim
+        // (whatever period key it was created with) is never blocked.
+        $resumable = $this->draftService->findResumable($user, $periodType, $periodStart, $periodEnd);
+
+        if (! $resumable && ! $this->expander->isOffered($user->timetable_username, $periodType, $periodStart, $periodEnd)) {
+            return $this->blockedView($periodLabel, "That period isn't available to claim. Choose a period from the list.", $teachesOdel, $odelModules, $odelClasses, $odelBaseClasses);
         }
 
         try {
             $claim = $this->draftService->startOrResume($user, $periodType, $periodStart, $periodEnd, $periodLabel);
         } catch (ClaimOverlapException) {
-            return view('lecturer.claims.confirm', [
-                'periodLabel' => $periodLabel,
-                'rateError' => 'You already have a claim that overlaps this period. Check your dashboard, or choose a different period.',
-                'ratePerHour' => null,
-                'claim' => null,
-                'sessionsByWeek' => collect(),
-                'classes' => collect(),
-                'studentCounts' => [],
-                'duties' => collect(),
-                'odelSessions' => collect(),
-                'teachesOdel' => $teachesOdel,
-                'odelModules' => $odelModules,
-                'odelClasses' => $odelClasses,
-            'odelBaseClasses' => $odelBaseClasses,
-                'odelBaseClasses' => $odelBaseClasses,
-                'totals' => null,
-                'driftNotice' => false,
-            ]);
+            return $this->blockedView($periodLabel, 'You already have a claim that overlaps this period. Check your dashboard, or choose a different period.', $teachesOdel, $odelModules, $odelClasses, $odelBaseClasses);
         }
 
-        $freshSessions = $this->expander->expand($user->timetable_username, $periodStart, $periodEnd);
-        $alreadySeeded = $claim->sessions()->where('source', SessionSource::Timetable)->exists();
+        // A failed fetch must not take the page down: duties don't need the
+        // timetable, and sessions already on the draft are still shown.
+        $fetchFailed = false;
         $driftNotice = false;
 
-        if (! $alreadySeeded) {
-            $this->draftService->reconcileSessions($claim, $freshSessions);
-        } else {
-            $driftNotice = $this->draftService->hasDrift($claim, $freshSessions);
+        try {
+            $freshSessions = $this->expander->expand($user->timetable_username, $periodStart, $periodEnd);
+        } catch (TimetableRefreshFailedException) {
+            $freshSessions = null;
+            $fetchFailed = true;
+        }
+
+        if ($freshSessions !== null) {
+            $alreadySeeded = $claim->sessions()->where('source', SessionSource::Timetable)->exists();
+
+            if (! $alreadySeeded) {
+                $this->draftService->reconcileSessions($claim, $freshSessions);
+            } else {
+                $driftNotice = $this->draftService->hasDrift($claim, $freshSessions);
+            }
         }
 
         $claim->recalculateTotals();
@@ -228,6 +217,7 @@ class ClaimBuilderController extends Controller
             'odelBaseClasses' => $odelBaseClasses,
             'totals' => $totals,
             'driftNotice' => $driftNotice,
+            'fetchFailed' => $fetchFailed,
         ]);
     }
 
@@ -270,6 +260,32 @@ class ClaimBuilderController extends Controller
         return response()->json([
             'path' => $path,
             'filename' => $request->file('evidence')->getClientOriginalName(),
+        ]);
+    }
+
+    /**
+     * The confirm page in its "can't start this claim" state: a message, no
+     * claim and no builder.
+     */
+    protected function blockedView(string $periodLabel, string $message, bool $teachesOdel, Collection $odelModules, Collection $odelClasses, Collection $odelBaseClasses): View
+    {
+        return view('lecturer.claims.confirm', [
+            'periodLabel' => $periodLabel,
+            'rateError' => $message,
+            'ratePerHour' => null,
+            'claim' => null,
+            'sessionsByWeek' => collect(),
+            'classes' => collect(),
+            'studentCounts' => [],
+            'duties' => collect(),
+            'odelSessions' => collect(),
+            'teachesOdel' => $teachesOdel,
+            'odelModules' => $odelModules,
+            'odelClasses' => $odelClasses,
+            'odelBaseClasses' => $odelBaseClasses,
+            'totals' => null,
+            'driftNotice' => false,
+            'fetchFailed' => false,
         ]);
     }
 

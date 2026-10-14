@@ -4,7 +4,9 @@ namespace App\Http\Controllers\Lecturer;
 
 use App\Exceptions\BankDetailsMissingException;
 use App\Exceptions\ClaimNotEditableException;
+use App\Exceptions\ClaimNotReadyException;
 use App\Exceptions\ClaimOverlapException;
+use App\Exceptions\DutyDateException;
 use App\Exceptions\NoApplicableRateException;
 use App\Exceptions\NonTeachingOverrideException;
 use App\Exceptions\OdelSessionDateException;
@@ -38,6 +40,14 @@ class ClaimSubmissionController extends Controller
             return redirect()->route('lecturer.claims.summary', $claim)
                 ->with('submission_error', $e->getMessage())
                 ->with('submission_error_action', ['url' => route('lecturer.claims.sessions', ['period' => $claim->periodKey()]), 'label' => 'Edit your ODeL sessions']);
+        } catch (DutyDateException $e) {
+            return redirect()->route('lecturer.claims.summary', $claim)
+                ->with('submission_error', $e->getMessage())
+                ->with('submission_error_action', ['url' => route('lecturer.claims.sessions', ['period' => $claim->periodKey()]), 'label' => 'Edit your duties']);
+        } catch (ClaimNotReadyException $e) {
+            return redirect()->route('lecturer.claims.summary', $claim)
+                ->with('submission_error', 'This claim is not ready to submit yet. '.implode(' ', $e->missing))
+                ->with('submission_error_action', ['url' => route('lecturer.claims.sessions', ['period' => $claim->periodKey()]), 'label' => 'Back to your claim']);
         } catch (NoApplicableRateException $e) {
             return redirect()->route('lecturer.claims.summary', $claim)->with('submission_error', $e->getMessage());
         } catch (ClaimOverlapException $e) {

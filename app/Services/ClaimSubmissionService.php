@@ -4,10 +4,13 @@ namespace App\Services;
 
 use App\Enums\ApprovalStage;
 use App\Enums\ClaimStatus;
+use App\Enums\SessionSource;
 use App\Exceptions\BankDetailsMissingException;
 use App\Exceptions\ClaimNotEditableException;
+use App\Exceptions\ClaimNotReadyException;
 use App\Exceptions\ClaimOverlapException;
 use App\Exceptions\ClaimReferenceGenerationException;
+use App\Exceptions\DutyDateException;
 use App\Exceptions\NoApplicableRateException;
 use App\Exceptions\NonTeachingOverrideException;
 use App\Exceptions\OdelSessionDateException;
@@ -40,6 +43,7 @@ class ClaimSubmissionService
         protected ClaimReferenceGenerator $referenceGenerator,
         protected NonTeachingSessionGuard $nonTeaching,
         protected ClaimTotalCalculator $calculator,
+        protected ClaimReadinessChecker $readiness,
     ) {}
 
     /**
@@ -73,7 +77,72 @@ class ClaimSubmissionService
     }
 
     /**
-     * @throws ClaimNotEditableException|ClaimOverlapException|NoApplicableRateException|BankDetailsMissingException|OdelSessionDateException|NonTeachingOverrideException
+     * Any duty that carries a date (invigilation always does, the others
+     * may) must sit inside the claim period and not be in the future, the
+     * same rule as an ODeL session. A duty with no date is left alone here;
+     * whether it needs one is the readiness check's business.
+     *
+     * @throws DutyDateException
+     */
+    protected function assertDutyDatesAreValid(Claim $claim): void
+    {
+        $claim->loadMissing('sessions');
+
+        $problems = $claim->duties()
+            ->filter(fn ($duty) => $duty->session_date !== null)
+            ->map(function ($duty) use ($claim) {
+                $label = $duty->activity_type->label().($duty->module_name ? " ({$duty->module_name})" : '');
+                $date = $duty->session_date;
+
+                return match (true) {
+                    $date->lt($claim->period_start) || $date->gt($claim->period_end) => "{$label} on {$date->format('d M Y')} falls outside this claim's period ({$claim->period_start->format('d M')} to {$claim->period_end->format('d M Y')}).",
+                    $date->gt(today()) => "{$label} on {$date->format('d M Y')} is in the future.",
+                    default => null,
+                };
+            })
+            ->filter();
+
+        if ($problems->isNotEmpty()) {
+            throw new DutyDateException('Fix the dates on your duties before submitting: '.$problems->implode(' '));
+        }
+    }
+
+    /**
+     * The server-side counterpart of the builder's Continue rules, so a
+     * claim posted straight to submit cannot skip them. Student counts are
+     * deliberately not enforced here: they are for the HOD to verify and
+     * have never blocked a submission.
+     *
+     * @throws ClaimNotReadyException
+     */
+    protected function assertReady(Claim $claim, float $totalHours): void
+    {
+        $claim->loadMissing('sessions');
+
+        $duties = $claim->duties()->map(fn ($duty) => [
+            'type' => $duty->activity_type->value,
+            'hours' => $duty->hours,
+            'description' => $duty->description,
+            'module_code' => $duty->module_code,
+            'script_count' => $duty->script_count,
+            'date' => $duty->session_date,
+        ]);
+
+        // ODeL sessions are something to claim too, though they are not duties.
+        $confirmedSessions = $claim->sessions
+            ->where('source', SessionSource::Timetable)
+            ->where('confirmed', true)
+            ->concat($claim->odelSessions());
+
+        $missing = $this->readiness->missingRequirements($confirmedSessions, collect(), [], $duties, 0, $totalHours);
+
+        if ($missing !== []) {
+            throw new ClaimNotReadyException($missing);
+        }
+    }
+
+    /**
+     * @throws ClaimNotEditableException|ClaimOverlapException|NoApplicableRateException|BankDetailsMissingException|OdelSessionDateException|NonTeachingOverrideException|DutyDateException|ClaimNotReadyException
      */
     public function submit(Claim $claim, User $lecturer): Claim
     {
@@ -112,6 +181,7 @@ class ClaimSubmissionService
             }
 
             $this->assertOdelSessionDatesAreValid($freshClaim);
+            $this->assertDutyDatesAreValid($freshClaim);
             $this->nonTeaching->assertSubmittable($freshClaim);
 
             $qualification = $lecturer->qualification
@@ -123,6 +193,8 @@ class ClaimSubmissionService
             // what this claim was submitted for.
             $scriptsPerHour = AppSetting::scriptsPerHour();
             $totals = $this->calculator->forClaim($freshClaim, $ratePerHour, $scriptsPerHour);
+
+            $this->assertReady($freshClaim, $totals['total_hours']);
 
             $freshClaim->fill([
                 'qualification_snapshot' => $qualification,

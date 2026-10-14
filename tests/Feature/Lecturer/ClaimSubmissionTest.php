@@ -169,6 +169,7 @@ class ClaimSubmissionTest extends TestCase
 
         $lecturerA = $this->makeLecturer();
         $claimA = $this->makeDraftClaim($lecturerA, ['period_start' => '2026-08-01', 'period_end' => '2026-08-31']);
+        $claimA->sessions()->create(['source' => 'manual', 'activity_type' => 'other', 'hours' => 1, 'description' => 'Committee work', 'confirmed' => true]);
 
         $this->actingAs($lecturerA)->post(route('lecturer.claims.submit', $claimA))
             ->assertRedirect(route('lecturer.dashboard'));
@@ -184,6 +185,7 @@ class ClaimSubmissionTest extends TestCase
 
         $lecturerB = $this->makeLecturer();
         $claimB = $this->makeDraftClaim($lecturerB, ['period_start' => '2026-09-01', 'period_end' => '2026-09-30']);
+        $claimB->sessions()->create(['source' => 'manual', 'activity_type' => 'other', 'hours' => 1, 'description' => 'Committee work', 'confirmed' => true]);
 
         $this->actingAs($lecturerB)->post(route('lecturer.claims.submit', $claimB))
             ->assertRedirect(route('lecturer.dashboard'));
@@ -300,6 +302,7 @@ class ClaimSubmissionTest extends TestCase
 
         $lecturer = $this->makeLecturer();
         $claim = $this->makeDraftClaim($lecturer);
+        $claim->sessions()->create(['source' => 'manual', 'activity_type' => 'other', 'hours' => 1, 'description' => 'Committee work', 'confirmed' => true]);
 
         // Occupy the only reference this generator will ever produce, so
         // every one of its attempts collides and the retry budget is
@@ -316,7 +319,7 @@ class ClaimSubmissionTest extends TestCase
         $generator = Mockery::mock(ClaimReferenceGenerator::class);
         $generator->shouldReceive('generate')->andReturn('CLM-2026-08-0001');
 
-        $service = new ClaimSubmissionService(new ClaimOverlapGuard, $generator, app(NonTeachingSessionGuard::class), new \App\Services\ClaimTotalCalculator);
+        $service = new ClaimSubmissionService(new ClaimOverlapGuard, $generator, app(NonTeachingSessionGuard::class), new \App\Services\ClaimTotalCalculator, new \App\Services\ClaimReadinessChecker);
 
         $thrown = null;
 

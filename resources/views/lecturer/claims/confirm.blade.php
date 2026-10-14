@@ -27,12 +27,6 @@
             <h2 class="text-lg font-bold text-gray-900">We can't work out a total yet</h2>
             <p class="text-sm text-gray-600">{{ $rateError }}</p>
         </div>
-    @elseif ($sessionsByWeek->isEmpty())
-        <div class="bg-white rounded-xl border border-gray-100 p-8 sm:p-10 flex flex-col items-center text-center gap-3 max-w-lg mx-auto">
-            <span class="material-symbols-outlined text-4xl text-[#1c1669]">event_busy</span>
-            <h2 class="text-lg font-bold text-gray-900">No sessions found for this period</h2>
-            <p class="text-sm text-gray-600">You have no scheduled sessions in this date range. Try a different period, or contact your Head of Department if this looks wrong.</p>
-        </div>
     @else
 
         @if ($driftNotice)
@@ -59,6 +53,18 @@
         <div class="grid grid-cols-1 lg:grid-cols-3 gap-5 items-start pb-28 lg:pb-0">
 
             <div class="min-w-0 lg:col-span-2 space-y-4">
+                @if ($fetchFailed)
+                    <div class="bg-amber-50 border border-amber-100 text-amber-800 text-sm rounded-xl px-4 py-3">
+                        We couldn't reach the timetable system just now, so your sessions could not be updated. Anything already on this claim is kept, and you can still add your duties.
+                    </div>
+                @endif
+
+                @if ($sessionsByWeek->isEmpty())
+                    <div class="bg-white rounded-xl border border-gray-100 px-5 sm:px-6 py-4">
+                        <p class="text-sm text-gray-600">No timetable sessions in this period. Add your marking or invigilation below.</p>
+                    </div>
+                @endif
+
                 @foreach ($sessionsByWeek as $week)
                     @php $weekIndex = $loop->index; $weekHours = collect($week['sessions'])->filter(fn ($s) => $s['confirmed'])->sum('hours'); $weekSessionCount = count($week['sessions']); @endphp
                     <section class="bg-white rounded-xl border border-gray-100 overflow-hidden" data-week-block>
@@ -188,7 +194,7 @@
 
                 {{-- Section 2: Your classes. Student counts are for the HOD's
                      verification only — never part of the payment calculation. --}}
-                <section class="bg-white rounded-xl border border-gray-100">
+                <section class="bg-white rounded-xl border border-gray-100 {{ $classes->isEmpty() ? 'hidden' : '' }}">
                     <div class="px-5 sm:px-6 py-4 border-b border-gray-100">
                         <h2 class="text-sm font-semibold text-gray-900">Your classes</h2>
                         <p class="text-sm text-gray-500 mt-0.5">How many students are in each class? This is for your Head of Department to verify. It doesn't change your total.</p>

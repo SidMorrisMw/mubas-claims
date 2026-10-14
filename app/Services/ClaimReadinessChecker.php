@@ -18,16 +18,19 @@ class ClaimReadinessChecker
      * @param  Collection<int, array<string, mixed>>  $confirmedSessions
      * @param  Collection<int, array{class_code: string, module_code: string}>  $classes  distinct classes derived from confirmed sessions
      * @param  array<string, int|string|null>  $studentCounts  keyed "{class_code}|{module_code}"
-     * @param  Collection<int, array{hours: mixed, description: mixed}>  $duties
+     * @param  Collection<int, array{hours: mixed, description: mixed, type?: ?string, module_code?: ?string, script_count?: mixed, date?: mixed}>  $duties
      * @param  int  $sessionsNeedingReason  ticked sessions in a non-teaching period with no reason
+     * @param  float|null  $totalHours  the claim's worked-out total when known; at or below zero means nothing to pay
      * @return array<int, string> human-readable missing requirements; empty means ready
      */
-    public function missingRequirements(Collection $confirmedSessions, Collection $classes, array $studentCounts, Collection $duties, int $sessionsNeedingReason = 0): array
+    public function missingRequirements(Collection $confirmedSessions, Collection $classes, array $studentCounts, Collection $duties, int $sessionsNeedingReason = 0, ?float $totalHours = null): array
     {
         $missing = [];
 
         if ($confirmedSessions->isEmpty() && $duties->isEmpty()) {
             $missing[] = 'Confirm at least one session, or add a duty.';
+        } elseif ($totalHours !== null && $totalHours <= 0) {
+            $missing[] = 'This claim has no hours to pay yet. Add the hours, scripts or sessions you are claiming for.';
         }
 
         if ($sessionsNeedingReason > 0) {
@@ -45,6 +48,33 @@ class ClaimReadinessChecker
 
         foreach ($duties as $index => $duty) {
             $n = $index + 1;
+            $type = $duty['type'] ?? null;
+
+            // Marking is paid from its scripts, so it needs a module and a
+            // script count, not typed hours. Invigilation is dated hours.
+            if ($type === 'marking') {
+                if (blank($duty['module_code'] ?? null)) {
+                    $missing[] = "Duty {$n}: choose the module you marked.";
+                }
+
+                if ((int) ($duty['script_count'] ?? 0) <= 0) {
+                    $missing[] = "Duty {$n}: enter the number of scripts marked.";
+                }
+
+                continue;
+            }
+
+            if ($type === 'invigilation') {
+                if (empty($duty['hours']) || (float) $duty['hours'] <= 0) {
+                    $missing[] = "Duty {$n}: enter the hours worked.";
+                }
+
+                if (blank($duty['date'] ?? null)) {
+                    $missing[] = "Duty {$n}: add the date you invigilated.";
+                }
+
+                continue;
+            }
 
             if (empty($duty['hours']) || (float) $duty['hours'] <= 0) {
                 $missing[] = "Duty {$n}: enter the hours worked.";
@@ -64,8 +94,8 @@ class ClaimReadinessChecker
      * @param  array<string, int|string|null>  $studentCounts
      * @param  Collection<int, array{hours: mixed, description: mixed}>  $duties
      */
-    public function isReady(Collection $confirmedSessions, Collection $classes, array $studentCounts, Collection $duties, int $sessionsNeedingReason = 0): bool
+    public function isReady(Collection $confirmedSessions, Collection $classes, array $studentCounts, Collection $duties, int $sessionsNeedingReason = 0, ?float $totalHours = null): bool
     {
-        return empty($this->missingRequirements($confirmedSessions, $classes, $studentCounts, $duties, $sessionsNeedingReason));
+        return empty($this->missingRequirements($confirmedSessions, $classes, $studentCounts, $duties, $sessionsNeedingReason, $totalHours));
     }
 }

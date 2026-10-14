@@ -27,6 +27,20 @@ class ClaimDraftService
     ) {}
 
     /**
+     * The draft or rejected claim for exactly this period, if there is one.
+     */
+    public function findResumable(User $lecturer, string $periodType, CarbonInterface $periodStart, CarbonInterface $periodEnd): ?Claim
+    {
+        return Claim::query()
+            ->whereIn('status', [ClaimStatus::Draft, ClaimStatus::Rejected])
+            ->where('lecturer_id', $lecturer->id)
+            ->where('period_type', $periodType)
+            ->whereDate('period_start', $periodStart)
+            ->whereDate('period_end', $periodEnd)
+            ->first();
+    }
+
+    /**
      * A lecturer can hold only one draft per period. Returns the existing
      * draft OR rejected claim for this exact period if one exists —
      * resuming it rather than creating a second one. A rejected claim is
@@ -40,13 +54,7 @@ class ClaimDraftService
      */
     public function startOrResume(User $lecturer, string $periodType, CarbonInterface $periodStart, CarbonInterface $periodEnd, string $periodLabel): Claim
     {
-        $existing = Claim::query()
-            ->whereIn('status', [ClaimStatus::Draft, ClaimStatus::Rejected])
-            ->where('lecturer_id', $lecturer->id)
-            ->where('period_type', $periodType)
-            ->whereDate('period_start', $periodStart)
-            ->whereDate('period_end', $periodEnd)
-            ->first();
+        $existing = $this->findResumable($lecturer, $periodType, $periodStart, $periodEnd);
 
         if ($existing) {
             return $existing;
