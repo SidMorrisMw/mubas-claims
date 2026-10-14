@@ -2,6 +2,7 @@
 
 namespace App\Providers;
 
+use App\Services\NonTeachingPeriods;
 use Illuminate\Auth\Notifications\ResetPassword;
 use Illuminate\Notifications\Messages\MailMessage;
 use Illuminate\Support\Facades\Schema;
@@ -11,7 +12,8 @@ class AppServiceProvider extends ServiceProvider
 {
     public function register(): void
     {
-        //
+        // Loaded once per request, so many session lookups cost one query.
+        $this->app->scoped(NonTeachingPeriods::class);
     }
 
     public function boot(): void

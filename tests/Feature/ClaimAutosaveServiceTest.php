@@ -9,6 +9,7 @@ use App\Models\Claim;
 use App\Models\HourlyRate;
 use App\Models\User;
 use App\Services\ClaimAutosaveService;
+use App\Services\NonTeachingSessionGuard;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -46,7 +47,7 @@ class ClaimAutosaveServiceTest extends TestCase
             'confirmed' => true,
         ]);
 
-        $service = new ClaimAutosaveService;
+        $service = new ClaimAutosaveService(app(NonTeachingSessionGuard::class));
 
         // The immutability observer only blocks past-draft claims — this
         // must go through without exception, and it does update the row.
@@ -88,7 +89,7 @@ class ClaimAutosaveServiceTest extends TestCase
             'period_start' => '2025-09-01', 'period_end' => '2025-09-30', 'status' => 'draft',
         ]);
 
-        $service = new ClaimAutosaveService;
+        $service = new ClaimAutosaveService(app(NonTeachingSessionGuard::class));
 
         $assignments = $service->save($claim, [
             'odel_sessions' => [
@@ -133,7 +134,7 @@ class ClaimAutosaveServiceTest extends TestCase
             'period_start' => '2025-09-01', 'period_end' => '2025-09-30', 'status' => 'draft',
         ]);
 
-        $service = new ClaimAutosaveService;
+        $service = new ClaimAutosaveService(app(NonTeachingSessionGuard::class));
 
         $assignments = $service->save($claim, [
             'odel_sessions' => [

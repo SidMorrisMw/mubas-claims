@@ -19,14 +19,19 @@ class ClaimReadinessChecker
      * @param  Collection<int, array{class_code: string, module_code: string}>  $classes  distinct classes derived from confirmed sessions
      * @param  array<string, int|string|null>  $studentCounts  keyed "{class_code}|{module_code}"
      * @param  Collection<int, array{hours: mixed, description: mixed}>  $duties
+     * @param  int  $sessionsNeedingReason  ticked sessions in a non-teaching period with no reason
      * @return array<int, string> human-readable missing requirements; empty means ready
      */
-    public function missingRequirements(Collection $confirmedSessions, Collection $classes, array $studentCounts, Collection $duties): array
+    public function missingRequirements(Collection $confirmedSessions, Collection $classes, array $studentCounts, Collection $duties, int $sessionsNeedingReason = 0): array
     {
         $missing = [];
 
         if ($confirmedSessions->isEmpty() && $duties->isEmpty()) {
             $missing[] = 'Confirm at least one session, or add a duty.';
+        }
+
+        if ($sessionsNeedingReason > 0) {
+            $missing[] = 'Give a reason for each session on a non-teaching day, or untick it.';
         }
 
         foreach ($classes as $class) {
@@ -59,8 +64,8 @@ class ClaimReadinessChecker
      * @param  array<string, int|string|null>  $studentCounts
      * @param  Collection<int, array{hours: mixed, description: mixed}>  $duties
      */
-    public function isReady(Collection $confirmedSessions, Collection $classes, array $studentCounts, Collection $duties): bool
+    public function isReady(Collection $confirmedSessions, Collection $classes, array $studentCounts, Collection $duties, int $sessionsNeedingReason = 0): bool
     {
-        return empty($this->missingRequirements($confirmedSessions, $classes, $studentCounts, $duties));
+        return empty($this->missingRequirements($confirmedSessions, $classes, $studentCounts, $duties, $sessionsNeedingReason));
     }
 }

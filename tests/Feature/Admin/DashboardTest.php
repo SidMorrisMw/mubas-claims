@@ -8,22 +8,13 @@ use App\Models\HourlyRate;
 use App\Models\Semester;
 use App\Models\User;
 use App\Services\AdminDashboardService;
-use App\Services\PublicHolidayCalendar;
+use App\Models\NonTeachingPeriod;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 
 class DashboardTest extends TestCase
 {
     use RefreshDatabase;
-
-    protected function setUp(): void
-    {
-        parent::setUp();
-
-        Storage::fake('local');
-        config(['holidays.list' => []]);
-    }
 
     protected function claimFor(User $lecturer, string $status): Claim
     {
@@ -91,7 +82,7 @@ class DashboardTest extends TestCase
             ->assertSee('Invites not accepted');
     }
 
-    public function test_setup_health_reflects_the_semester_rates_and_holiday(): void
+    public function test_setup_health_reflects_the_semester_rates_and_next_period(): void
     {
         $admin = User::factory()->admin()->create();
         User::factory()->create(['role' => UserRole::Lecturer, 'qualification' => 'PhD']);
@@ -112,7 +103,7 @@ class DashboardTest extends TestCase
             'created_by' => $admin->id,
         ]);
 
-        app(PublicHolidayCalendar::class)->add('Independence Day', now()->addDays(10)->toDateString());
+        NonTeachingPeriod::create(['name' => 'Independence Day', 'start_date' => now()->addDays(10)->toDateString(), 'end_date' => now()->addDays(10)->toDateString()]);
 
         $health = collect(app(AdminDashboardService::class)->build()['health'])->keyBy('label');
 
@@ -123,8 +114,8 @@ class DashboardTest extends TestCase
         $this->assertFalse($health['Hourly rates']['ok']);
         $this->assertSame('Missing: PhD', $health['Hourly rates']['detail']);
 
-        $this->assertTrue($health['Next public holiday']['ok']);
-        $this->assertStringContainsString('Independence Day', $health['Next public holiday']['detail']);
+        $this->assertTrue($health['Next non-teaching day']['ok']);
+        $this->assertStringContainsString('Independence Day', $health['Next non-teaching day']['detail']);
 
         $this->actingAs($admin)->get(route('admin.dashboard'))
             ->assertOk()
@@ -132,14 +123,14 @@ class DashboardTest extends TestCase
             ->assertSee(route('admin.rates.index'), false);
     }
 
-    public function test_a_past_holiday_does_not_count_as_upcoming(): void
+    public function test_a_past_period_does_not_count_as_upcoming(): void
     {
-        app(PublicHolidayCalendar::class)->add('Old holiday', now()->subDays(5)->toDateString());
+        NonTeachingPeriod::create(['name' => 'Old holiday', 'start_date' => now()->subDays(5)->toDateString(), 'end_date' => now()->subDays(5)->toDateString()]);
 
         $health = collect(app(AdminDashboardService::class)->build()['health'])->keyBy('label');
 
-        $this->assertFalse($health['Next public holiday']['ok']);
-        $this->assertSame('None set', $health['Next public holiday']['detail']);
+        $this->assertFalse($health['Next non-teaching day']['ok']);
+        $this->assertSame('None set', $health['Next non-teaching day']['detail']);
     }
 
     public function test_every_other_role_gets_403(): void

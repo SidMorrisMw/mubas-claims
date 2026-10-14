@@ -6,6 +6,7 @@ use App\Exceptions\BankDetailsMissingException;
 use App\Exceptions\ClaimNotEditableException;
 use App\Exceptions\ClaimOverlapException;
 use App\Exceptions\NoApplicableRateException;
+use App\Exceptions\NonTeachingOverrideException;
 use App\Exceptions\OdelSessionDateException;
 use App\Http\Controllers\Controller;
 use App\Models\Claim;
@@ -29,6 +30,10 @@ class ClaimSubmissionController extends Controller
             return redirect()->route('lecturer.claims.summary', $claim)
                 ->with('submission_error', $e->getMessage())
                 ->with('submission_error_action', ['url' => route('profile.edit').'#bank-details', 'label' => 'Add bank details']);
+        } catch (NonTeachingOverrideException $e) {
+            // Back to the builder, where the sessions that need a reason are.
+            return redirect()->route('lecturer.claims.sessions', ['period' => $claim->periodKey()])
+                ->with('timetable_notice', $e->getMessage());
         } catch (OdelSessionDateException $e) {
             return redirect()->route('lecturer.claims.summary', $claim)
                 ->with('submission_error', $e->getMessage())

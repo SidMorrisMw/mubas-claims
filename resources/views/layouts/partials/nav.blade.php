@@ -47,8 +47,8 @@
     <a href="{{ route('admin.semesters.index') }}" class="{{ request()->routeIs('admin.semesters.*') ? $activeClass : $idleClass }}">
         <span class="material-symbols-outlined text-lg">calendar_month</span> Semesters
     </a>
-    <a href="{{ route('admin.holidays.index') }}" class="{{ request()->routeIs('admin.holidays.*') ? $activeClass : $idleClass }}">
-        <span class="material-symbols-outlined text-lg">event_busy</span> Public holidays
+    <a href="{{ route('admin.periods.index') }}" class="{{ request()->routeIs('admin.periods.*') ? $activeClass : $idleClass }}">
+        <span class="material-symbols-outlined text-lg">event_busy</span> Non-teaching days
     </a>
 @endif
 

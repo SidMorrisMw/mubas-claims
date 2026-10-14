@@ -32,6 +32,8 @@
         </p>
     </div>
 
+    <x-non-teaching-callout :sessions="$data->overriddenSessions" />
+
     <div class="grid grid-cols-1 lg:grid-cols-3 gap-5 items-start">
         <div class="min-w-0 lg:col-span-2 space-y-4">
 
@@ -89,10 +91,16 @@
                                         @unless ($session->confirmed)
                                             <span class="inline-block bg-gray-100 text-gray-500 text-xs font-medium px-2 py-0.5 rounded-full mt-0.5">Not claimed</span>
                                         @endunless
+                                        @if ($session->confirmed && filled($session->override_reason))
+                                            <span class="inline-block bg-amber-50 text-amber-700 text-xs font-medium px-2 py-0.5 rounded-full mt-0.5">Non-teaching day</span>
+                                        @endif
                                     </div>
                                 </div>
                                 @if (! $session->confirmed && $session->lecturer_note)
                                     <p class="text-xs text-gray-500 italic mt-1">&ldquo;{{ $session->lecturer_note }}&rdquo;</p>
+                                @endif
+                                @if ($session->confirmed && filled($session->override_reason))
+                                    <p class="text-xs text-amber-700 mt-1 break-words">{{ $session->override_period_name }}: &ldquo;{{ $session->override_reason }}&rdquo;</p>
                                 @endif
                             </div>
                         @endforeach

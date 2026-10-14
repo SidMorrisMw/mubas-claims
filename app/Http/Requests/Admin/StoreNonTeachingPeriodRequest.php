@@ -4,7 +4,7 @@ namespace App\Http\Requests\Admin;
 
 use Illuminate\Foundation\Http\FormRequest;
 
-class StorePublicHolidayRequest extends FormRequest
+class StoreNonTeachingPeriodRequest extends FormRequest
 {
     public function authorize(): bool
     {
@@ -12,13 +12,16 @@ class StorePublicHolidayRequest extends FormRequest
     }
 
     /**
+     * An empty end date means a single day.
+     *
      * @return array<string, mixed>
      */
     public function rules(): array
     {
         return [
             'name' => ['required', 'string', 'max:255'],
-            'date' => ['required', 'date'],
+            'start_date' => ['required', 'date'],
+            'end_date' => ['nullable', 'date', 'after_or_equal:start_date'],
         ];
     }
 }

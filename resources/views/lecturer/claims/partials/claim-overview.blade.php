@@ -8,6 +8,8 @@
     <p class="text-sm text-gray-500 mt-1">{{ $claim->period_start->format('d M Y') }} &ndash; {{ $claim->period_end->format('d M Y') }}</p>
 </div>
 
+<x-non-teaching-callout :sessions="$data->overriddenSessions" />
+
 <div class="bg-white rounded-xl border border-gray-100 overflow-hidden">
     <div class="px-5 sm:px-6 py-4 border-b border-gray-100">
         <h3 class="text-sm font-semibold text-gray-900">Teaching sessions</h3>
@@ -46,7 +48,12 @@
                             <p class="text-gray-900">{{ $session->session_date?->format('D, d M Y') }} <span class="text-gray-400">&middot;</span> {{ $session->time ?? 'Time not set' }}</p>
                             <p class="text-gray-500 text-xs break-words mt-0.5">{{ $session->module_name ?? $session->module_code ?? 'Not set' }} &middot; {{ $session->class_code ?? '—' }}</p>
                         </div>
-                        <p class="text-gray-700 font-medium shrink-0 whitespace-nowrap">{{ $session->hours }} hrs</p>
+                        <div class="text-right shrink-0">
+                            <p class="text-gray-700 font-medium whitespace-nowrap">{{ $session->hours }} hrs</p>
+                            @if (filled($session->override_reason))
+                                <span class="inline-block bg-amber-50 text-amber-700 text-xs font-medium px-2 py-0.5 rounded-full mt-0.5" title="{{ $session->override_period_name }}: {{ $session->override_reason }}">Non-teaching day</span>
+                            @endif
+                        </div>
                     </div>
                 @endforeach
             </div>
