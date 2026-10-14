@@ -313,6 +313,19 @@ class ClaimSessionExpander
         return $sessions->contains(fn ($session) => $session['session_date']?->toDateString() === $dutyDate);
     }
 
+    /**
+     * The timetable system's own timezone. Its semester timestamps are UTC
+     * instants of local midnight, e.g. 2026-10-29T22:00:00Z is the start of
+     * Friday 30 Oct in Blantyre. Deliberately not config('app.timezone').
+     */
+    protected const TIMETABLE_TIMEZONE = 'Africa/Blantyre';
+
+    /**
+     * A calendar date at midnight in the app's timezone, so it compares
+     * cleanly with claim period dates. A full timestamp is first read in
+     * the timetable's timezone to get the date the university means; a
+     * plain date string is used as it is.
+     */
     protected function parseDate(?string $value): ?Carbon
     {
         if (! $value) {
@@ -320,7 +333,11 @@ class ClaimSessionExpander
         }
 
         try {
-            return Carbon::parse($value)->startOfDay();
+            $date = preg_match('/\d[T ]\d{2}:\d{2}/', $value)
+                ? Carbon::parse($value)->setTimezone(self::TIMETABLE_TIMEZONE)->toDateString()
+                : $value;
+
+            return Carbon::parse($date)->startOfDay();
         } catch (Throwable) {
             return null;
         }
