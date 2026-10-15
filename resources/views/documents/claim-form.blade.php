@@ -7,6 +7,12 @@
         margin: 13mm 16mm;
     }
 
+    @if ($data->density === 'compact')
+    @page {
+        margin: 9mm 16mm;
+    }
+    @endif
+
     body {
         font-family: 'Times New Roman', Times, serif;
         font-size: 10pt;
@@ -44,6 +50,8 @@
     }
 
     img.crest {
+        /* Both set from the image's real proportions (1651 x 1646), so it is never squeezed. */
+        width: 62px;
         height: 62px;
         margin: 0 auto;
         display: block;
@@ -125,7 +133,8 @@
         page-break-inside: avoid;
     }
 
-    table.week-layout > tr > td {
+    table.week-layout td.left,
+    table.week-layout td.right {
         width: 50%;
         vertical-align: top;
         border: none;
@@ -256,6 +265,65 @@
         color: #b91c1c;
     }
 
+    /* Density tiers, chosen from how many rows the form carries. The
+       content always flows from the top; nothing is spaced to fill the
+       page, and nothing goes below 9pt. */
+    body.density-comfortable table.grid th,
+    body.density-comfortable table.grid td {
+        padding: 3px 6px;
+    }
+
+    body.density-comfortable .section {
+        margin: 6px 0;
+    }
+
+    body.density-comfortable .signature-block {
+        margin-top: 10px;
+    }
+
+    body.density-compact {
+        font-size: 9.5pt;
+        line-height: 1.2;
+    }
+
+    body.density-compact table.grid th,
+    body.density-compact table.grid td {
+        padding: 0.5px 4px;
+        font-size: 9pt;
+    }
+
+    body.density-compact table.week-layout td.left,
+    body.density-compact table.week-layout td.right {
+        padding-bottom: 3px;
+    }
+
+    body.density-compact .stamp-banner {
+        padding: 2px;
+        margin: 0 0 3px;
+    }
+
+    body.density-compact footer.doc-footer {
+        margin-top: 2px;
+        padding-top: 2px;
+    }
+
+    body.density-compact .field-line {
+        margin: 2px 0;
+    }
+
+    body.density-compact .section {
+        margin: 3px 0;
+    }
+
+    body.density-compact img.crest {
+        width: 46px;
+        height: 46px;
+    }
+
+    body.density-compact .divider {
+        margin: 2px 0;
+    }
+
     footer.doc-footer {
         page-break-inside: avoid;
         margin-top: 4px;
@@ -267,7 +335,7 @@
     }
 </style>
 </head>
-<body>
+<body class="density-{{ $data->density }}">
 
     {{-- Bank details beside the crest, so the header takes one band. --}}
     <table class="header-row">
@@ -346,7 +414,7 @@
             // one: "Marking" with the derived hours and the scripts in brackets.
             $dutyLines = $summary->duties->map(function ($duty) use ($hoursText) {
                 $label = $duty->invigilation_type
-                    ? trim(($duty->session_date?->format('d/m/Y') ?? '').' '.$duty->invigilation_type->label())
+                    ? $duty->invigilation_type->dutyLabel().($duty->session_date ? ', '.$duty->session_date->format('d/m/Y') : '')
                     : $duty->activity_type->label().($duty->description ? ', '.$duty->description : '');
 
                 return ['label' => $label, 'hours' => $hoursText($duty->hours), 'note' => null];
@@ -467,11 +535,18 @@
     </div>
     @php
         $madeUp = collect([
-            'teaching' => $data->summary->teachingHours(),
+            'Teaching' => $data->summary->teachingHours(),
             'ODeL' => $data->summary->odelHours(),
-            'marking' => $data->summary->markingHours,
-            'invigilation' => $data->summary->invigilationHours(),
-        ])->filter(fn ($hours) => (float) $hours > 0)
+            'Marking' => $data->summary->markingHours,
+        ]);
+
+        // Invigilation by sitting, worded exactly as its duty rows are.
+        $data->summary->duties
+            ->filter(fn ($duty) => $duty->activity_type === \App\Enums\ActivityType::Invigilation)
+            ->groupBy(fn ($duty) => $duty->invigilation_type?->dutyLabel() ?? 'Invigilation')
+            ->each(fn ($group, $label) => $madeUp->put($label, (float) $group->sum('hours')));
+
+        $madeUp = $madeUp->filter(fn ($hours) => (float) $hours > 0)
             ->map(fn ($hours, $label) => $label.' '.$hoursText($hours).((float) $hours === 1.0 ? ' hour' : ' hours'));
     @endphp
     @if ($data->summary->markingDuties->isNotEmpty() && $madeUp->isNotEmpty())

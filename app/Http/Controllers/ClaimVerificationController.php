@@ -29,19 +29,23 @@ class ClaimVerificationController extends Controller
         }
 
         return self::withPrivateHeaders(response()->view('verify.claim', [
+            'crest' => app(ClaimVerification::class)->crestDataUri(),
             'reference' => $claim->reference,
             'period' => $claim->period_label ?: $claim->period_start->format('d M Y').' to '.$claim->period_end->format('d M Y'),
             'status' => ClaimVerification::statusWords($claim->status),
+            'badge' => ClaimVerification::badge($claim->status),
+            'stages' => ClaimVerification::stages($claim->status),
             'paidDate' => $claim->status === ClaimStatus::Paid && $claim->paid_at
                 ? $claim->paid_at->copy()->timezone(ClaimDay::TIMEZONE)->format('d M Y')
                 : null,
+            'checkedAt' => now()->timezone(ClaimDay::TIMEZONE)->format('d M Y, H:i'),
         ]));
     }
 
     /** The one failure page: bad signature, unknown reference and drafts alike. */
     public static function neutral(): Response
     {
-        return self::withPrivateHeaders(response()->view('verify.claim', ['reference' => null], 404));
+        return self::withPrivateHeaders(response()->view('verify.claim', ['reference' => null, 'crest' => app(ClaimVerification::class)->crestDataUri()], 404));
     }
 
     protected static function withPrivateHeaders(Response $response): Response

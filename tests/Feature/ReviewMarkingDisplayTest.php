@@ -260,11 +260,11 @@ class ReviewMarkingDisplayTest extends TestCase
         // One combined line: the hours first, the total scripts once beneath.
         $this->assertSame(1, preg_match_all('/<td class="date-cell">Marking<\/td>\s*<td>5 hours<br><span class="cell-note">\(30 scripts marked\)<\/span><\/td>/', $html));
         $this->assertSame(1, substr_count($html, '30 scripts marked'));
-        $this->assertMatchesRegularExpression('/10\/11\/2026 Deferred<\/td>\s*<td>3<\/td>/', $html);
+        $this->assertMatchesRegularExpression('/Invigilation \(Deferred exam\), 10\/11\/2026<\/td>\s*<td>3<\/td>/', $html);
         $this->assertStringContainsString('Total contact hours of demonstrating/tutorials/lecturing', $html);
         // Zero components are left out of the breakdown.
-        $this->assertStringContainsString('Made up of: marking 5 hours, invigilation 3 hours', $html);
-        $this->assertStringNotContainsString('teaching 0', $html);
+        $this->assertStringContainsString('Made up of: Marking 5 hours, Invigilation (Deferred exam) 3 hours', $html);
+        $this->assertStringNotContainsString('Teaching 0', $html);
         $this->assertStringNotContainsString('ODeL 0', $html);
     }
 

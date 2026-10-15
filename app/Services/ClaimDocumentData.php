@@ -35,5 +35,7 @@ final readonly class ClaimDocumentData
         public ?string $crestDataUri,
         public ?string $stampText,
         public ?string $qrDataUri,
+        /** comfortable, normal or compact: how tightly the form is set for its row count. */
+        public string $density,
     ) {}
 }

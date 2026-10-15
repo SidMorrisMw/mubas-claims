@@ -275,7 +275,7 @@ class InvigilationTypeTest extends TestCase
 
         $html = view('documents.claim-form', ['data' => app(ClaimDocumentBuilder::class)->build($this->claim->fresh())])->render();
 
-        $this->assertMatchesRegularExpression('/10\/11\/2026 Deferred<\/td>\s*<td>3<\/td>/', $html);
+        $this->assertMatchesRegularExpression('/Invigilation \(Deferred exam\), 10\/11\/2026<\/td>\s*<td>3<\/td>/', $html);
         $this->assertStringNotContainsString("\u{2014}", $html);
     }
 

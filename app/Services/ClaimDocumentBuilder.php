@@ -34,6 +34,7 @@ class ClaimDocumentBuilder
         $claim->loadMissing(['lecturer', 'approvals.approver']);
 
         $summary = $this->summaryBuilder->build($claim);
+        $weeks = $this->buildWeeks($summary->confirmedSessions);
 
         $department = $claim->lecturer->department_code
             ? Department::where('code', $claim->lecturer->department_code)->first()
@@ -47,7 +48,7 @@ class ClaimDocumentBuilder
             claim: $claim,
             summary: $summary,
             departmentName: $department?->name,
-            weeks: $this->buildWeeks($summary->confirmedSessions),
+            weeks: $weeks,
             hodApproval: $hodApproval,
             deanApproval: $deanApproval,
             financeApproval: $financeApproval,
@@ -58,7 +59,30 @@ class ClaimDocumentBuilder
             crestDataUri: $this->crestDataUri(),
             stampText: $this->stampText($claim),
             qrDataUri: $this->verification->qrDataUri($claim),
+            density: $this->densityFor($weeks, $summary),
         );
+    }
+
+    /**
+     * How tightly to set the form: by the lines it will carry (week tables
+     * two to a row, then duties and the other tables). Few lines get a
+     * little more room, many get less, and none goes under 9pt.
+     */
+    protected function densityFor(Collection $weeks, ClaimSummaryData $summary): string
+    {
+        $weekLines = $weeks->chunk(2)->sum(fn (Collection $pair) => 2 + $pair->max(fn (array $week) => $week['days']->count()));
+
+        $lines = $weekLines
+            + $summary->duties->count()
+            + ($summary->markingDuties->isNotEmpty() ? 1 : 0)
+            + $summary->odelSessions->count()
+            + $summary->overriddenSessions->count();
+
+        return match (true) {
+            $lines <= 12 => 'comfortable',
+            $lines <= 26 => 'normal',
+            default => 'compact',
+        };
     }
 
     /**
@@ -87,13 +111,7 @@ class ClaimDocumentBuilder
      */
     protected function crestDataUri(): ?string
     {
-        $path = public_path('images/MUBAS new logo.png');
-
-        if (! file_exists($path)) {
-            return null;
-        }
-
-        return 'data:image/png;base64,'.base64_encode(file_get_contents($path));
+        return $this->verification->crestDataUri();
     }
 
     /**

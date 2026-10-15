@@ -28,6 +28,52 @@ class ClaimVerification
         };
     }
 
+    /**
+     * The big badge on the page: a short label and a colour per state.
+     *
+     * @return array{label: string, tone: string}
+     */
+    public static function badge(ClaimStatus $status): array
+    {
+        return match ($status) {
+            ClaimStatus::Submitted => ['label' => 'With HOD', 'tone' => 'blue'],
+            ClaimStatus::HodApproved => ['label' => 'With Dean', 'tone' => 'indigo'],
+            ClaimStatus::DeanApproved => ['label' => 'Approved for payment', 'tone' => 'teal'],
+            ClaimStatus::Paid => ['label' => 'Paid', 'tone' => 'green'],
+            ClaimStatus::Rejected => ['label' => 'Rejected', 'tone' => 'amber'],
+            ClaimStatus::Draft => ['label' => 'Draft', 'tone' => 'grey'],
+        };
+    }
+
+    /**
+     * The progress tracker: each stage and whether the claim has reached
+     * it. Stage names only; no names, amounts or dates.
+     *
+     * @return array<int, array{label: string, reached: bool}>
+     */
+    public static function stages(ClaimStatus $status): array
+    {
+        $reached = match ($status) {
+            ClaimStatus::Submitted, ClaimStatus::Rejected => 1,
+            ClaimStatus::HodApproved => 2,
+            ClaimStatus::DeanApproved => 3,
+            ClaimStatus::Paid => 5,
+            ClaimStatus::Draft => 0,
+        };
+
+        return collect(['Submitted', 'HOD', 'Dean', 'Finance', 'Paid'])
+            ->map(fn (string $label, int $i) => ['label' => $label, 'reached' => $i < $reached])
+            ->all();
+    }
+
+    /** The MUBAS crest as a data URI from the local asset, or null if the file is missing. */
+    public function crestDataUri(): ?string
+    {
+        $path = public_path('images/MUBAS new logo.png');
+
+        return file_exists($path) ? 'data:image/png;base64,'.base64_encode(file_get_contents($path)) : null;
+    }
+
     public function url(Claim $claim): string
     {
         return URL::signedRoute('claims.verify', ['reference' => $claim->reference]);

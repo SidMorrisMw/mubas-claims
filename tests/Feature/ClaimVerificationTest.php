@@ -201,9 +201,9 @@ class ClaimVerificationTest extends TestCase
             $manual + ['activity_type' => 'marking', 'script_count' => 30, 'hours' => 0],
         ]));
 
-        $this->assertStringContainsString('Made up of: teaching 2 hours, marking 5 hours', $html);
+        $this->assertStringContainsString('Made up of: Teaching 2 hours, Marking 5 hours', $html);
         $this->assertStringNotContainsString('ODeL 0', $html);
-        $this->assertStringNotContainsString('invigilation 0', $html);
+        $this->assertStringNotContainsString('Invigilation 0', $html);
     }
 
     public function test_totals_are_the_frozen_figures_and_match_the_listed_days(): void
@@ -387,5 +387,162 @@ class ClaimVerificationTest extends TestCase
         $this->get($url)->assertOk();
 
         $this->assertLessThanOrEqual(1, count(DB::getQueryLog()));
+    }
+
+    // G2: invigilation label, crest, density, verification page
+
+    protected function weeksOfSessions(int $count): array
+    {
+        $sessions = [];
+        $date = Carbon::parse('2026-08-03');
+
+        for ($i = 0; count($sessions) < $count; $i++) {
+            foreach ([0, 1, 3, 4] as $offset) {
+                if (count($sessions) >= $count) {
+                    break;
+                }
+                $d = $date->copy()->addWeeks($i)->addDays($offset);
+                $sessions[] = ['session_date' => $d->toDateString(), 'day' => $d->format('l')];
+            }
+        }
+
+        return $sessions;
+    }
+
+    protected function pdfPages(Claim $claim): int
+    {
+        $data = app(ClaimDocumentBuilder::class)->build($claim);
+        $pdf = \Barryvdh\DomPDF\Facade\Pdf::loadView('documents.claim-form', ['data' => $data])->output();
+
+        return preg_match_all('/\/Type\s*\/Page(?![s])/', $pdf);
+    }
+
+    public function test_invigilation_reads_as_an_explicit_labelled_duty_everywhere(): void
+    {
+        $this->assertSame('Invigilation (Exam)', \App\Enums\InvigilationType::Exam->dutyLabel());
+        $this->assertSame('Invigilation (Deferred exam)', \App\Enums\InvigilationType::Deferred->dutyLabel());
+        $this->assertSame('Invigilation (Supplementary exam)', \App\Enums\InvigilationType::Supplementary->dutyLabel());
+
+        $manual = ['source' => 'manual', 'module_code' => null, 'class_code' => null, 'activity_type' => 'invigilation'];
+        $claim = $this->claim('submitted', [
+            $manual + ['invigilation_type' => 'exam', 'session_date' => '2026-08-20', 'hours' => 2],
+            $manual + ['invigilation_type' => 'supplementary', 'session_date' => '2026-08-25', 'hours' => 1],
+            // "Made up of" is printed for claims that carry marking.
+            ['source' => 'manual', 'module_code' => null, 'class_code' => null, 'activity_type' => 'marking', 'script_count' => 30, 'hours' => 0],
+        ]);
+
+        // The form and the "Made up of" line use the same words.
+        $html = $this->render($claim);
+        $this->assertStringContainsString('Invigilation (Exam), 20/08/2026', $html);
+        $this->assertStringContainsString('Invigilation (Supplementary exam), 25/08/2026', $html);
+        $this->assertStringContainsString('Invigilation (Exam) 2 hours', $html);
+        $this->assertStringContainsString('Invigilation (Supplementary exam) 1 hour', $html);
+
+        // The lecturer's claim page and the three review pages.
+        $this->actingAs($claim->lecturer)->get(route('lecturer.claims.show', $claim))
+            ->assertOk()->assertSee('Invigilation (Exam)')->assertSee('Invigilation (Supplementary exam)');
+
+        \App\Models\Department::firstOrCreate(['code' => 'CS'], ['id' => 1, 'name' => 'Computer Science', 'school_code' => 'SCI']);
+        \App\Models\ClaimApproval::create(['claim_id' => $claim->id, 'approver_id' => null, 'stage' => \App\Enums\ApprovalStage::Hod, 'decision' => null]);
+        $hod = User::factory()->create(['role' => UserRole::Hod, 'department_code' => 'CS']);
+        $this->actingAs($hod)->get(route('hod.approvals.show', $claim))->assertOk()->assertSee('Invigilation (Exam)');
+
+        Claim::whereKey($claim->id)->update(['status' => 'hod_approved']);
+        \App\Models\ClaimApproval::create(['claim_id' => $claim->id, 'approver_id' => null, 'stage' => \App\Enums\ApprovalStage::Dean, 'decision' => null]);
+        $dean = User::factory()->create(['role' => UserRole::Dean, 'school_code' => 'SCI']);
+        $this->actingAs($dean)->get(route('dean.approvals.show', $claim))->assertOk()->assertSee('Invigilation (Exam)');
+
+        Claim::whereKey($claim->id)->update(['status' => 'dean_approved']);
+        \App\Models\ClaimApproval::create(['claim_id' => $claim->id, 'approver_id' => null, 'stage' => \App\Enums\ApprovalStage::Finance, 'decision' => null]);
+        $finance = User::factory()->create(['role' => UserRole::Finance]);
+        $this->actingAs($finance)->get(route('finance.approvals.show', $claim))->assertOk()->assertSee('Invigilation (Supplementary exam)');
+    }
+
+    public function test_the_crest_is_set_from_its_real_proportions(): void
+    {
+        [$width, $height] = getimagesize(public_path('images/MUBAS new logo.png'));
+        $html = $this->render($this->claim('submitted', [['session_date' => '2026-08-03', 'day' => 'Monday']]));
+
+        preg_match('/img\.crest \{[^}]*width: (\d+)px;\s*height: (\d+)px;/s', $html, $m);
+
+        $this->assertNotEmpty($m, 'the crest rule sets both dimensions');
+        $this->assertEqualsWithDelta($width / $height, (int) $m[1] / (int) $m[2], 0.02);
+    }
+
+    public function test_the_density_tier_follows_the_number_of_rows_and_totals_do_not_move(): void
+    {
+        $builder = app(ClaimDocumentBuilder::class);
+
+        $few = $builder->build($this->claim('submitted', $this->weeksOfSessions(3)));
+        $duties = [
+            ['source' => 'manual', 'module_code' => null, 'class_code' => null, 'activity_type' => 'marking', 'script_count' => 30, 'hours' => 0],
+            ['source' => 'manual', 'module_code' => null, 'class_code' => null, 'activity_type' => 'consultation', 'hours' => 2, 'description' => 'Advice'],
+        ];
+        $medium = $builder->build($this->claim('submitted', array_merge($this->weeksOfSessions(16), $duties)));
+        $many = $builder->build($this->claim('submitted', $this->weeksOfSessions(40)));
+
+        $this->assertSame('comfortable', $few->density);
+        $this->assertSame('normal', $medium->density);
+        $this->assertSame('compact', $many->density);
+
+        foreach ([$few, $medium, $many] as $data) {
+            $this->assertEquals(5.0, $data->summary->totalHours);
+            $this->assertEquals(40000.0, $data->summary->totalAmount);
+            $this->assertEquals(8000.0, $data->summary->ratePerHour);
+        }
+
+        $this->assertStringContainsString('<body class="density-compact">', view('documents.claim-form', ['data' => $many])->render());
+    }
+
+    public function test_page_counts_a_typical_claim_is_one_page_and_a_long_one_paginates(): void
+    {
+        $this->assertSame(1, $this->pdfPages($this->claim('paid', $this->weeksOfSessions(3), ['paid_at' => '2026-11-10 09:00:00'])));
+
+        $manual = ['source' => 'manual', 'module_code' => null, 'class_code' => null];
+        $typical = $this->claim('paid', array_merge($this->weeksOfSessions(16), [
+            $manual + ['activity_type' => 'marking', 'script_count' => 30, 'hours' => 0],
+            $manual + ['activity_type' => 'consultation', 'hours' => 2, 'description' => 'Student consultation'],
+        ]), ['paid_at' => '2026-11-10 09:00:00']);
+        $this->assertSame(1, $this->pdfPages($typical));
+
+        // Forty sessions still fit one page at the compact tier; seventy flow onto a second.
+        $this->assertSame(1, $this->pdfPages($this->claim('submitted', $this->weeksOfSessions(40))));
+        $this->assertSame(2, $this->pdfPages($this->claim('submitted', $this->weeksOfSessions(70))));
+    }
+
+    public function test_the_tracker_fills_the_stages_reached_for_each_state(): void
+    {
+        $expect = ['submitted' => 1, 'hod_approved' => 2, 'dean_approved' => 3, 'paid' => 5, 'rejected' => 1];
+        $tone = ['submitted' => 'tone-blue', 'hod_approved' => 'tone-indigo', 'dean_approved' => 'tone-teal', 'paid' => 'tone-green', 'rejected' => 'tone-amber'];
+
+        foreach ($expect as $status => $reached) {
+            $claim = $this->claim($status, [], $status === 'paid' ? ['paid_at' => '2026-11-10 09:00:00'] : []);
+            $html = $this->get($this->signed($claim))->assertOk()->getContent();
+
+            $this->assertSame($reached, substr_count($html, '<li class="done">'), "{$status} stages reached");
+            $this->assertSame(5 - $reached, substr_count($html, '<li class="">'), "{$status} stages still to come");
+            $this->assertStringContainsString($tone[$status], $html);
+            $this->assertStringContainsString('This claim is genuine and recorded', $html);
+            $this->assertStringContainsString('This page confirms the existence and status of the claim only', $html);
+            $this->assertStringContainsString('(Blantyre time)', $html);
+            $this->assertStringContainsString('data:image/png;base64,', $html, 'the crest is embedded');
+            $this->assertStringNotContainsString('<link', $html);
+            $this->assertStringNotContainsString('@import', $html);
+        }
+    }
+
+    public function test_the_redesigned_page_still_leaks_nothing_and_the_failure_has_no_tracker(): void
+    {
+        $claim = $this->claim('paid', [['session_date' => '2026-08-03', 'day' => 'Monday']], ['paid_at' => '2026-11-10 09:00:00']);
+        $html = $this->get($this->signed($claim))->assertOk()->getContent();
+
+        foreach ([self::NAME, self::ACCOUNT, 'National Bank', '40,000', '8,000', 'Computer', 'CS101', 'BSE1', 'Comment'] as $forbidden) {
+            $this->assertStringNotContainsString($forbidden, $html);
+        }
+
+        $failure = $this->get(route('claims.verify', ['reference' => 'CLM-2026-08-9999']))->assertNotFound()->getContent();
+        $this->assertStringContainsString('This claim could not be verified', $failure);
+        $this->assertStringNotContainsString('class="tracker"', $failure);
+        $this->assertStringNotContainsString('Checked', $failure);
     }
 }
