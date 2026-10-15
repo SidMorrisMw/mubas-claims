@@ -27,9 +27,7 @@ class HodDashboardBuilder
         $semesters = $this->semesters->withClaims($this->department($hod));
         $selected = $this->semesters->select($semesters, $semesterId);
 
-        $inSemester = fn (Builder $q) => $selected
-            ? $q->whereDate('claims.period_start', '>=', $selected['start'])->whereDate('claims.period_start', '<=', $selected['end'])
-            : $q->whereRaw('1 = 0');
+        $inSemester = fn (Builder $q) => ClaimSemesters::within($q, $selected);
 
         $statusCounts = array_fill_keys(self::STATUSES, 0);
 

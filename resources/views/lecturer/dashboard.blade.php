@@ -355,7 +355,7 @@
                                             <p class="text-sm text-gray-600"><span class="text-gray-400">Class:</span> {{ $session['class_code'] ?? '—' }}</p>
                                             <p class="text-sm text-gray-600"><span class="text-gray-400">Room:</span> {{ $session['room'] ?? '—' }}</p>
                                             <p class="text-sm text-gray-600"><span class="text-gray-400">Hours:</span> {{ $session['hours'] }}</p>
-                                            <span class="inline-block bg-blue-50 text-blue-700 text-xs font-semibold px-2.5 py-1 rounded-full mt-1 break-words">{{ $session['semester_short'] ?? ('Sem '.$session['semester_id']) }}</span>
+                                            @if (filled($session['semester_name'] ?? null))<span class="inline-block bg-blue-50 text-blue-700 text-xs font-semibold px-2.5 py-1 rounded-full mt-1 break-words">{{ $session['semester_name'] }}</span>@endif
                                         </div>
                                     @endforeach
                                 </div>
@@ -384,7 +384,7 @@
                                                     <td class="min-w-0 px-4 py-3 text-gray-500 break-words">{{ $session['room'] ?? '—' }}</td>
                                                     <td class="min-w-0 px-4 py-3 text-right text-gray-700 break-words">{{ $session['hours'] }}</td>
                                                     <td class="min-w-0 px-5 sm:px-6 py-3">
-                                                        <span class="inline-block max-w-full bg-blue-50 text-blue-700 text-xs font-semibold px-2.5 py-1 rounded-full break-words">{{ $session['semester_short'] ?? ('Sem '.$session['semester_id']) }}</span>
+                                                        @if (filled($session['semester_name'] ?? null))<span class="inline-block max-w-full bg-blue-50 text-blue-700 text-xs font-semibold px-2.5 py-1 rounded-full break-words">{{ $session['semester_name'] }}</span>@endif
                                                     </td>
                                                 </tr>
                                             @endforeach

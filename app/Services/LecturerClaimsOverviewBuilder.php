@@ -25,10 +25,8 @@ class LecturerClaimsOverviewBuilder
         $selected = $this->semesters->select($semesters, null);
 
         $paidInSemester = $selected
-            ? $mine()
+            ? ClaimSemesters::within($mine(), $selected)
                 ->where('claims.status', ClaimStatus::Paid->value)
-                ->whereDate('claims.period_start', '>=', $selected['start'])
-                ->whereDate('claims.period_start', '<=', $selected['end'])
                 ->selectRaw('count(*) as total, sum(claims.total_amount) as amount')
                 ->first()
             : null;

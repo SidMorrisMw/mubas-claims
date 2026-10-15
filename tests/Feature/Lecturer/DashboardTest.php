@@ -93,11 +93,9 @@ class DashboardTest extends TestCase
     }
 
     /**
-     * The timetable badge must show the space-constrained short label
-     * ("Sem 1") — using the fuller label here is what caused it to be cut
-     * off / force the table to scroll sideways.
+     * The timetable badge carries the same label as every other page.
      */
-    public function test_timetable_semester_badge_uses_the_short_label(): void
+    public function test_timetable_semester_badge_uses_the_shared_label(): void
     {
         $user = User::factory()->create(['timetable_username' => 'enkhoma']);
 
@@ -110,7 +108,7 @@ class DashboardTest extends TestCase
 
         Semester::create([
             'external_id' => 3,
-            'name' => 'Semester 1, 2025/2026',
+            'name' => 'Semester , 2025/2026',
             'start_date' => '2025-09-01',
             'semester_number' => 1,
         ]);
@@ -126,8 +124,8 @@ class DashboardTest extends TestCase
         $response = $this->actingAs($user)->get(route('lecturer.dashboard'));
 
         $response->assertOk();
-        $response->assertSee('Sem 1');
-        $response->assertDontSee('Semester 1 (2025/2026)');
+        $response->assertSee('Semester 1 (2025/2026)');
+        $response->assertDontSee('Sem 3');
     }
 
     public function test_dashboard_shows_not_linked_message_when_no_timetable_username(): void

@@ -205,7 +205,7 @@ class ClaimBuilderTest extends TestCase
         $response->assertSee('MWK 8,000.00');
     }
 
-    public function test_session_badge_shows_the_short_semester_label_once_numbered(): void
+    public function test_session_badge_shows_the_shared_semester_label_once_numbered(): void
     {
         $user = User::factory()->create([
             'role' => UserRole::Lecturer,
@@ -250,9 +250,8 @@ class ClaimBuilderTest extends TestCase
         $response = $this->actingAs($user)->get(route('lecturer.claims.sessions', ['period' => $period]));
 
         $response->assertOk();
-        $response->assertSee('Sem 1');
-        // Full detail still available (as a hover tooltip), not just the short form.
         $response->assertSee('Semester 1 (2026/2027)', false);
+        $response->assertDontSee('Sem 1<', false);
     }
 
     public function test_confirmation_ui_renders_your_classes_and_extra_duties_sections(): void

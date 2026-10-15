@@ -147,7 +147,7 @@ class ClaimDraftService
                 'semester_id' => $session['semester_id'],
                 'semester_name' => $session['semester_name'],
                 'hours' => $session['hours'],
-                'confirmed' => $this->periods->forDate($session['session_date']) === null,
+                'confirmed' => $this->periods->forDate($session['session_date']) === null && ($session['window_known'] ?? true),
                 'stale' => false,
             ]);
         }
@@ -161,41 +161,85 @@ class ClaimDraftService
 
     /**
      * Read-only check for whether the claim's persisted timetable sessions
-     * disagree with the lecturer's current timetable — drives the "your
-     * timetable has changed" banner without mutating anything.
-     * reconcileSessions() only ever runs when the lecturer explicitly asks
-     * for it, via the "Refresh sessions" action.
+     * disagree with the lecturer's current timetable. Drives the "your
+     * timetable has changed" banner and never mutates anything.
+     *
+     * Compared on natural fields only: date, module, class, start and end
+     * time, day and room. Never row ids, the stale flag, sync or updated
+     * timestamps or a semester label, so an unchanged timetable cannot
+     * raise it however often it is synced or refreshed.
      *
      * @param  Collection<int, array<string, mixed>>  $freshSessions
      */
     public function hasDrift(Claim $claim, Collection $freshSessions): bool
     {
-        $timetableSessions = $claim->sessions()->where('source', SessionSource::Timetable)->get();
+        $freshKeys = $freshSessions->map(fn (array $session) => $this->occurrenceKey($session))->flip();
 
-        if ($timetableSessions->contains(fn (ClaimSession $session) => $session->stale)) {
-            return true;
-        }
-
-        $existingKeys = $timetableSessions
-            ->map(fn (ClaimSession $session) => $this->occurrenceKey([
-                'session_date' => $session->session_date,
-                'module_code' => $session->module_code,
-                'class_code' => $session->class_code,
-                'time' => $session->time,
-            ]))
+        // A row already flagged as gone, and still gone, was reported by an
+        // earlier refresh: it is kept for the lecturer to drop and is not a
+        // new change. A flagged row that is present again counts normally.
+        $existing = $claim->sessions()->where('source', SessionSource::Timetable)->get()
+            ->reject(fn (ClaimSession $session) => $session->stale && ! $freshKeys->has($this->occurrenceKey($this->fieldsOf($session))))
+            ->map(fn (ClaimSession $session) => $this->signature($this->fieldsOf($session)))
             ->sort()->values()->all();
 
-        $freshKeys = $freshSessions
-            ->map(fn (array $session) => $this->occurrenceKey($session))
+        $fresh = $freshSessions
+            ->map(fn (array $session) => $this->signature($session))
             ->sort()->values()->all();
 
-        return $existingKeys !== $freshKeys;
+        return $existing !== $fresh;
     }
 
     /**
-     * Natural identity for a timetable-sourced occurrence — stable across
-     * reloads, since ClaimSession rows have no other durable link back to
-     * a specific timetable slot.
+     * Ids of the claim's persisted timetable sessions that are no longer on
+     * the timetable right now. This is the only source of the "No longer on
+     * your timetable" flag, so a session still present is never flagged.
+     *
+     * @param  Collection<int, array<string, mixed>>  $freshSessions
+     * @return array<int, int>
+     */
+    public function missingSessionIds(Claim $claim, Collection $freshSessions): array
+    {
+        $freshKeys = $freshSessions->map(fn (array $session) => $this->occurrenceKey($session))->flip();
+
+        return $claim->sessions()->where('source', SessionSource::Timetable)->get()
+            ->filter(fn (ClaimSession $session) => ! $freshKeys->has($this->occurrenceKey($this->fieldsOf($session))))
+            ->pluck('id')
+            ->map(fn ($id) => (int) $id)
+            ->values()
+            ->all();
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    protected function fieldsOf(ClaimSession $session): array
+    {
+        return [
+            'session_date' => $session->session_date,
+            'module_code' => $session->module_code,
+            'class_code' => $session->class_code,
+            'time' => $session->time,
+            'day' => $session->day,
+            'room' => $session->room,
+        ];
+    }
+
+    /** The occurrence key plus the fields that can change without moving the date. */
+    protected function signature(array $session): string
+    {
+        return $this->occurrenceKey($session).'|'.$this->norm($session['day'] ?? null).'|'.$this->norm($session['room'] ?? null);
+    }
+
+    protected function norm(mixed $value): string
+    {
+        return strtolower(trim(preg_replace('/\s+/', ' ', (string) $value)));
+    }
+
+    /**
+     * Natural identity for a timetable-sourced occurrence: date, module,
+     * class and the start-end time, normalised so spacing or case in the
+     * source never reads as a change.
      */
     protected function occurrenceKey(array $session): string
     {
@@ -203,9 +247,9 @@ class ClaimDraftService
 
         return implode('|', [
             $date instanceof CarbonInterface ? $date->toDateString() : (string) $date,
-            $session['module_code'] ?? '',
-            $session['class_code'] ?? '',
-            $session['time'] ?? '',
+            $this->norm($session['module_code'] ?? null),
+            $this->norm($session['class_code'] ?? null),
+            $this->norm($session['time'] ?? null),
         ]);
     }
 }

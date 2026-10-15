@@ -97,8 +97,7 @@
                                         $tableId = "session-{$sessionKey}-table";
                                         // Badge shows the short form ("Sem 2"); full detail is a
                                         // hover tooltip via title, so the badge never wraps.
-                                        $semesterFullLabel = $session['semester_name'] ?? ('Semester '.$session['semester_id']);
-                                        $semesterShortLabel = $session['semester_short'] ?? $semesterFullLabel;
+                                        $semesterLabel = $session['semester_name'] ?? null;
                                         // In a non-teaching period: disabled until the lecturer says
                                         // they taught it and gives a reason. A session already ticked
                                         // with no reason stays ticked, flagged, so nothing is silently
@@ -118,7 +117,7 @@
                                                     <span class="block text-sm text-gray-500">{{ $session['time'] ?? 'Time not set' }}</span>
                                                 </span>
                                             </label>
-                                            <span class="inline-block bg-blue-50 text-blue-700 text-xs font-semibold px-2.5 py-1 rounded-full shrink-0" title="{{ $semesterFullLabel }}">{{ $semesterShortLabel }}</span>
+                                            @if ($semesterLabel)<span class="inline-block bg-blue-50 text-blue-700 text-xs font-semibold px-2.5 py-1 rounded-full shrink-0">{{ $semesterLabel }}</span>@endif
                                         </div>
                                         <p class="text-sm text-gray-600 break-words"><span class="text-gray-400">Module:</span> {{ $session['module_name'] ?? $session['module_code'] ?? 'Not set' }}</p>
                                         <p class="text-sm text-gray-600"><span class="text-gray-400">Class:</span> {{ $session['class_code'] ?? '—' }}</p>
@@ -167,7 +166,7 @@
                                             <span class="text-gray-700 line-clamp-2 min-w-0" title="{{ $session['module_name'] ?? $session['module_code'] ?? 'Not set' }}">{{ $session['module_name'] ?? $session['module_code'] ?? 'Not set' }}</span>
                                             <span class="text-gray-500 whitespace-nowrap">{{ $session['class_code'] ?? '—' }}</span>
                                             <span class="text-gray-500 whitespace-nowrap">{{ $session['room'] ?? '—' }}</span>
-                                            <span class="min-w-0"><span class="inline-block bg-blue-50 text-blue-700 text-xs font-semibold px-2.5 py-1 rounded-full" title="{{ $semesterFullLabel }}">{{ $semesterShortLabel }}</span></span>
+                                            <span class="min-w-0">@if ($semesterLabel)<span class="inline-block bg-blue-50 text-blue-700 text-xs font-semibold px-2.5 py-1 rounded-full">{{ $semesterLabel }}</span>@endif</span>
                                             <span class="text-right font-medium text-gray-900">{{ $session['hours'] }}</span>
                                         </div>
                                         @if ($period)

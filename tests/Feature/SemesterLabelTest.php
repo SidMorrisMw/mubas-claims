@@ -21,7 +21,8 @@ class SemesterLabelTest extends TestCase
     {
         $semester = new Semester(['name' => 'Semester , 2025/2026', 'semester_number' => 2]);
 
-        $this->assertSame('Sem 2', $semester->shortLabel());
+        // One label everywhere: the short form is the same text.
+        $this->assertSame('Semester 2 (2025/2026)', $semester->shortLabel());
         $this->assertSame('Semester 2 (2025/2026)', $semester->fullLabel());
         // cleanName() is unaffected by numbering — it's the raw-identity form.
         $this->assertSame('Semester 2025/2026', $semester->cleanName());

@@ -34,9 +34,7 @@ class DeanOverviewBuilder
         $semesters = $this->semesters->withClaims($this->schoolClaims($codes));
         $selected = $this->semesters->select($semesters, $semesterId);
 
-        $inSemester = fn (Builder $q) => $selected
-            ? $q->whereDate('claims.period_start', '>=', $selected['start'])->whereDate('claims.period_start', '<=', $selected['end'])
-            : $q->whereRaw('1 = 0');
+        $inSemester = fn (Builder $q) => ClaimSemesters::within($q, $selected);
 
         $departments = $this->departmentRows($codes, $names, $inSemester);
         $committed = $this->committed($codes, $names);
@@ -243,8 +241,7 @@ class DeanOverviewBuilder
             ->whereIn('u.department_code', $codes === [] ? [''] : $codes)
             ->where('c.status', '!=', ClaimStatus::Draft->value)
             ->where('s.confirmed', true)
-            ->whereDate('c.period_start', '>=', $semester['start'])
-            ->whereDate('c.period_start', '<=', $semester['end']);
+            ->tap(fn ($q) => ClaimSemesters::within($q, $semester, 'c.id'));
 
         $type = "CASE
             WHEN s.is_odel = 1 THEN 'odel'

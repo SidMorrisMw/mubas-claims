@@ -125,6 +125,7 @@ class ClaimBuilderController extends Controller
         // timetable, and sessions already on the draft are still shown.
         $fetchFailed = false;
         $driftNotice = false;
+        $missingIds = [];
 
         try {
             $freshSessions = $this->expander->expand($user->timetable_username, $periodStart, $periodEnd);
@@ -140,17 +141,20 @@ class ClaimBuilderController extends Controller
                 $this->draftService->reconcileSessions($claim, $freshSessions);
             } else {
                 $driftNotice = $this->draftService->hasDrift($claim, $freshSessions);
+                $missingIds = $this->draftService->missingSessionIds($claim, $freshSessions);
             }
+        } else {
+            // No live timetable to compare with: show what was last recorded.
+            $missingIds = $claim->sessions()->where('source', SessionSource::Timetable)->where('stale', true)->pluck('id')->map(fn ($id) => (int) $id)->all();
         }
 
         $claim->recalculateTotals();
         $claim->load('sessions');
 
-        // Persisted rows only carry semester_name (frozen at seed time) —
-        // the short badge label is resolved fresh here so it still reflects
-        // an admin numbering the semester after the draft was started.
-        $semesterIds = $claim->sessions->where('source', SessionSource::Timetable)->pluck('semester_id')->filter()->unique();
-        $semesters = Semester::whereIn('external_id', $semesterIds)->get()->keyBy(fn ($sem) => (string) $sem->external_id);
+        // Each session's label comes from its own semester reference, mapped
+        // through external_id on every load (never the frozen copy, never a
+        // date). A reference with no semesters row gets no label.
+        $labels = Semester::labelsFor($claim->sessions->where('source', SessionSource::Timetable)->pluck('semester_id'));
 
         $timetableSessions = $claim->sessions
             ->where('source', SessionSource::Timetable)
@@ -165,12 +169,14 @@ class ClaimBuilderController extends Controller
                 'class_code' => $s->class_code,
                 'room' => $s->room,
                 'semester_id' => $s->semester_id,
-                'semester_name' => $s->semester_name,
-                'semester_short' => $semesters->get((string) $s->semester_id)?->shortLabel(),
+                // The live mapping wins; with no row, the label recorded from
+                // this session's own reference when it was added is kept.
+                'semester_name' => $labels->get((string) $s->semester_id) ?? ($s->semester_name ?: null),
+                'semester_short' => $labels->get((string) $s->semester_id) ?? ($s->semester_name ?: null),
                 'hours' => (float) $s->hours,
                 'confirmed' => $s->confirmed,
                 'lecturer_note' => $s->lecturer_note,
-                'stale' => $s->stale,
+                'stale' => in_array((int) $s->id, $missingIds, true),
                 'student_count' => $s->student_count,
                 'period' => $this->periods->forDate($s->session_date)?->name,
                 'override_reason' => $s->override_reason,

@@ -69,12 +69,12 @@ class AdminDashboardService
      */
     protected function semesterCheck(): array
     {
-        $semester = Semester::where('status', 'active')->orderByDesc('start_date')->first();
+        $active = Semester::where('status', 'active')->orderByDesc('start_date')->get();
 
         return [
             'label' => 'Current semester',
-            'ok' => $semester !== null,
-            'detail' => $semester ? $semester->cleanName() : 'None active',
+            'ok' => $active->isNotEmpty(),
+            'detail' => $active->isNotEmpty() ? $active->map->fullLabel()->unique()->implode(', ') : 'None active',
             'route' => 'admin.semesters.index',
         ];
     }

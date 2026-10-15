@@ -53,7 +53,7 @@ class ClaimSessionExpander
      * @return Collection<int, array{
      *     session_date: Carbon, day: ?string, time: ?string, hours: float,
      *     module_code: ?string, module_name: ?string, class_code: ?string,
-     *     room: ?string, semester_id: mixed, semester_name: ?string, semester_short: ?string,
+     *     room: ?string, semester_id: mixed, semester_name: ?string, semester_short: ?string, window_known: bool,
      * }>
      */
     public function expand(string $username, CarbonInterface $periodStart, CarbonInterface $periodEnd): Collection
@@ -86,17 +86,21 @@ class ClaimSessionExpander
             $semesterStart = $semester ? $this->parseDate($semester->start_date) : null;
             $semesterEnd = $semester ? $this->parseDate($semester->end_date) : null;
 
-            if (! $semesterStart || ! $semesterEnd) {
-                Log::warning('Claim builder: skipping session with no resolvable semester window', [
+            // A semester with no row (or no dates) must not make its sessions
+            // vanish: they stay on the timetable, so they are expanded over the
+            // claim period itself, and flagged as having no known window so
+            // they are not ticked by default.
+            $windowKnown = $semesterStart !== null && $semesterEnd !== null;
+
+            if (! $windowKnown) {
+                Log::warning('Claim builder: session has no resolvable semester window, using the claim period', [
                     'username' => $username,
                     'semester_id' => $session['semester_id'],
                 ]);
-
-                continue;
             }
 
-            $windowStart = $periodStart->gt($semesterStart) ? $periodStart->copy() : $semesterStart->copy();
-            $windowEnd = $periodEnd->lt($semesterEnd) ? $periodEnd->copy() : $semesterEnd->copy();
+            $windowStart = $windowKnown && $semesterStart->gt($periodStart) ? $semesterStart->copy() : $periodStart->copy();
+            $windowEnd = $windowKnown && $semesterEnd->lt($periodEnd) ? $semesterEnd->copy() : $periodEnd->copy();
 
             if ($windowStart->gt($windowEnd)) {
                 continue;
@@ -129,6 +133,7 @@ class ClaimSessionExpander
                     'semester_id' => $session['semester_id'],
                     'semester_name' => $session['semester_name'],
                     'semester_short' => $session['semester_short'],
+                    'window_known' => $windowKnown,
                 ]);
 
                 $cursor->addDays(7);
@@ -188,8 +193,10 @@ class ClaimSessionExpander
                 // admin has since assigned it. The API carries the odd stale
                 // semester record with the same name and dates as a real one,
                 // and that must not surface as two identical-looking options.
-                $cleanName = $semester->cleanName();
-                $dedupeKey = "{$cleanName}|{$start->toDateString()}|{$end->toDateString()}";
+                // Two records with the same year and number are one option.
+                $dedupeKey = $semester->semester_number !== null
+                    ? 'n|'.$semester->fullLabel()
+                    : $semester->cleanName().'|'.$start->toDateString().'|'.$end->toDateString();
 
                 $sameYear = $start->year === $end->year;
                 $dateRange = $sameYear

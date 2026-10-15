@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Collection;
 
 #[Fillable(['external_id', 'name', 'start_date', 'end_date', 'academic_year_id', 'status', 'semester_number', 'synced_at'])]
 class Semester extends Model
@@ -40,21 +41,10 @@ class Semester extends Model
     }
 
     /**
-     * Short display label for space-constrained UI (session badges): "Sem 2"
-     * once an admin has mapped this semester's number, otherwise the cleaned
-     * academic-year name. The 2025/2026 -> Semester 2 mapping isn't
-     * derivable from the API — see App\Http\Controllers\Admin\SemestersController.
-     */
-    public function shortLabel(): string
-    {
-        return $this->semester_number !== null
-            ? "Sem {$this->semester_number}"
-            : $this->cleanName();
-    }
-
-    /**
-     * Fuller display label for hover/tooltip detail: "Semester 2 (2025/2026)"
-     * once numbered, otherwise the cleaned academic-year name.
+     * THE semester label, used by every page: "Semester 1 (2026/2027)",
+     * built from this row's admin-set number and its academic year, never
+     * from a raw id and never from a date. An unnumbered row falls back to
+     * its cleaned academic-year name rather than inventing a number.
      */
     public function fullLabel(): string
     {
@@ -65,6 +55,34 @@ class Semester extends Model
         $year = $this->academicYear();
 
         return $year !== '' ? "Semester {$this->semester_number} ({$year})" : "Semester {$this->semester_number}";
+    }
+
+    /** Kept for old callers: badges now carry the same label as everywhere else. */
+    public function shortLabel(): string
+    {
+        return $this->fullLabel();
+    }
+
+    /**
+     * Labels for the semesters a set of timetable or claim-session rows
+     * reference, keyed by the reference (external id as a string). A
+     * reference with no semesters row is simply absent: callers show no
+     * label for it rather than a guess. Two records with the same year and
+     * number produce the same label.
+     *
+     * @param  iterable<int, mixed>  $externalIds
+     * @return Collection<string, string>
+     */
+    public static function labelsFor(iterable $externalIds): Collection
+    {
+        $ids = collect($externalIds)->filter(fn ($id) => $id !== null && $id !== '')->unique()->values();
+
+        if ($ids->isEmpty()) {
+            return collect();
+        }
+
+        return static::query()->whereIn('external_id', $ids)->get()
+            ->mapWithKeys(fn (Semester $semester) => [(string) $semester->external_id => $semester->fullLabel()]);
     }
 
     /**

@@ -7,6 +7,7 @@ use App\Enums\InvigilationType;
 use App\Exceptions\FutureSessionException;
 use App\Exceptions\NonTeachingOverrideException;
 use App\Http\Controllers\Controller;
+use App\Exceptions\TimetableRefreshFailedException;
 use App\Models\Claim;
 use App\Models\ClaimSession;
 use App\Services\ClaimAutosaveService;
@@ -112,7 +113,19 @@ class ClaimDraftController extends Controller
     {
         $this->authorizeEditable($request, $claim);
         abort_unless($session->claim_id === $claim->id, 404);
-        abort_unless($session->stale, 403);
+
+        // Only a session that is really off the timetable right now can be
+        // dropped: its flag, or a live look at the timetable, must say so.
+        if (! $session->stale) {
+            try {
+                $live = $this->expander->expand($request->user()->timetable_username, $claim->period_start, $claim->period_end);
+                $gone = in_array($session->id, $this->draftService->missingSessionIds($claim, $live), true);
+            } catch (TimetableRefreshFailedException) {
+                $gone = false;
+            }
+
+            abort_unless($gone, 403);
+        }
 
         $session->delete();
         $claim->recalculateTotals();

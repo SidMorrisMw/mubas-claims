@@ -10,6 +10,7 @@ use App\Models\Department;
 use App\Models\HourlyRate;
 use App\Models\Module;
 use App\Models\School;
+use App\Models\Semester;
 use App\Models\TimetableLecturer;
 use App\Models\User;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
@@ -53,6 +54,14 @@ class LecturerDashboardService
             $refreshFailed = true;
             $sessions = $this->client->cachedSessionsOnly($lecturerRecord->username);
         }
+
+        // Labels are resolved from each session's own semester reference on
+        // every load, so a cached list never shows an out-of-date or raw label.
+        $labels = Semester::labelsFor($sessions->pluck('semester_id'));
+        $sessions = $sessions->map(fn (array $session) => array_merge($session, [
+            'semester_name' => $labels->get((string) ($session['semester_id'] ?? '')),
+            'semester_short' => $labels->get((string) ($session['semester_id'] ?? '')),
+        ]));
 
         $department = $lecturerRecord->department_code
             ? Department::where('code', $lecturerRecord->department_code)->first()
