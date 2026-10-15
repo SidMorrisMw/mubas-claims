@@ -98,6 +98,13 @@ class User extends Authenticatable
                 return;
             }
 
+            // First-time entry (every changed field was empty before) is not a change worth reporting.
+            $hadValue = array_filter($changed, fn (string $field) => filled($user->getOriginal($field)));
+
+            if ($hadValue === []) {
+                return;
+            }
+
             app(AuditLog::class)->record('user.bank_changed', "Bank details changed for {$user->name}", $user, [
                 'user_id' => $user->id,
                 'fields' => $changed,

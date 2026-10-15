@@ -253,6 +253,35 @@ class BankProtectionTest extends TestCase
         }
     }
 
+    public function test_first_time_entry_of_bank_details_sends_nothing(): void
+    {
+        Mail::fake();
+        $lecturer = $this->lecturer(['bank_name' => null, 'bank_branch' => null, 'account_number' => null, 'account_holder_name' => null]);
+
+        $this->actingAs($lecturer)->patch(route('profile.bankDetails.update'), [
+            'bank_name' => 'National Bank of Malawi', 'bank_branch' => 'Chichiri',
+            'account_number' => self::NUMBER, 'account_holder_name' => self::HOLDER,
+        ])->assertSessionHasNoErrors();
+
+        $this->assertSame(self::NUMBER, $lecturer->fresh()->account_number);
+        Mail::assertNothingSent();
+        $this->assertSame(0, AuditEntry::where('action', 'user.bank_changed')->count());
+    }
+
+    public function test_changing_one_existing_value_still_notifies_even_when_another_was_empty(): void
+    {
+        Mail::fake();
+        $lecturer = $this->lecturer(['account_holder_name' => null]);
+
+        $lecturer->update(['account_number' => '5550001111', 'account_holder_name' => 'New Holder']);
+
+        Mail::assertSent(BankDetailsChangedMail::class, 1);
+        $this->assertEqualsCanonicalizing(
+            ['account_number', 'account_holder_name'],
+            AuditEntry::where('action', 'user.bank_changed')->sole()->meta['fields'],
+        );
+    }
+
     public function test_a_save_that_changes_no_bank_field_sends_nothing(): void
     {
         Mail::fake();
