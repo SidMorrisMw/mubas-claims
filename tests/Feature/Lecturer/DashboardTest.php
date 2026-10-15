@@ -322,7 +322,7 @@ class DashboardTest extends TestCase
         ], $overrides));
     }
 
-    public function test_the_pending_claim_value_card_sums_submitted_hod_approved_and_dean_approved_claims(): void
+    public function test_waiting_for_payment_sums_submitted_hod_approved_and_dean_approved_claims(): void
     {
         $user = $this->makeLinkedLecturerWithNoModules();
 
@@ -337,11 +337,12 @@ class DashboardTest extends TestCase
         $response = $this->actingAs($user)->get(route('lecturer.dashboard'));
 
         $response->assertOk();
+        // The "My claims" summary reports it as waiting for payment.
+        $response->assertSee('Waiting for payment');
         $response->assertSee('MWK 175,000.00');
-        $response->assertSee('Submitted claims still waiting on HOD, Dean or Finance');
     }
 
-    public function test_the_paid_this_year_card_shows_the_total_and_count_for_claims_paid_this_year(): void
+    public function test_the_older_pending_and_paid_this_year_cards_are_gone(): void
     {
         $user = $this->makeLinkedLecturerWithNoModules();
 
@@ -350,33 +351,11 @@ class DashboardTest extends TestCase
         $response = $this->actingAs($user)->get(route('lecturer.dashboard'));
 
         $response->assertOk();
-        $response->assertSee('MWK 512,000.00');
-        $response->assertSee('1 claim paid in '.now()->year);
-    }
-
-    public function test_the_paid_this_year_card_excludes_claims_paid_in_a_previous_year(): void
-    {
-        $user = $this->makeLinkedLecturerWithNoModules();
-
-        $this->makeClaim($user, 'paid', ['total_amount' => 512000, 'paid_at' => now()->subYear()]);
-
-        $response = $this->actingAs($user)->get(route('lecturer.dashboard'));
-
-        $response->assertOk();
-        // The claim itself still appears in the claims list below — only
-        // the "this year" stat card must exclude it.
-        $response->assertSeeInOrder(['Paid this year', 'MWK 0.00', 'Nothing paid out yet this year']);
-    }
-
-    public function test_the_pending_and_paid_cards_show_their_zero_state_captions_when_there_are_no_claims(): void
-    {
-        $user = $this->makeLinkedLecturerWithNoModules();
-
-        $response = $this->actingAs($user)->get(route('lecturer.dashboard'));
-
-        $response->assertOk();
-        $response->assertSee('You have no claims waiting on a decision');
-        $response->assertSee('Nothing paid out yet this year');
+        // The "My claims" summary carries these figures now.
+        $response->assertDontSee('Paid this year');
+        $response->assertDontSee('Claim value pending');
+        $response->assertSee('My claims');
+        $response->assertSee('Paid this semester', false);
     }
 
     public function test_refresh_respects_rate_limit_of_five_per_hour(): void

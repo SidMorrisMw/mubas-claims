@@ -44,7 +44,6 @@ class LecturerDashboardService
         }
 
         $claims = $this->claimsWithRejectionInfo($user, $q, $status);
-        $paidThisYear = $this->paidThisYear($user);
 
         $refreshFailed = false;
 
@@ -72,9 +71,6 @@ class LecturerDashboardService
             sessionsByDay: $this->groupByDay($sessions),
             weeklyHours: (float) $sessions->sum('hours'),
             claims: $claims,
-            pendingClaimValue: $this->pendingClaimValue($user),
-            paidThisYearTotal: $paidThisYear['total'],
-            paidThisYearCount: $paidThisYear['count'],
             departmentName: $department?->name,
             schoolName: $school?->name,
             qualificationLabel: $this->qualificationLabel($user->qualification),
@@ -87,7 +83,6 @@ class LecturerDashboardService
     protected function emptyData(User $user, bool $notLinked = false, bool $noLocalRecord = false, string $q = '', string $status = 'all'): LecturerDashboardData
     {
         $claims = $this->claimsWithRejectionInfo($user, $q, $status);
-        $paidThisYear = $this->paidThisYear($user);
 
         return new LecturerDashboardData(
             user: $user,
@@ -98,9 +93,6 @@ class LecturerDashboardService
             sessionsByDay: collect(),
             weeklyHours: 0.0,
             claims: $claims,
-            pendingClaimValue: $this->pendingClaimValue($user),
-            paidThisYearTotal: $paidThisYear['total'],
-            paidThisYearCount: $paidThisYear['count'],
             departmentName: null,
             schoolName: null,
             qualificationLabel: $this->qualificationLabel($user->qualification),
@@ -108,33 +100,6 @@ class LecturerDashboardService
             modulesAssigned: collect(),
             lastFetchedAt: null,
         );
-    }
-
-    /**
-     * The combined total_amount of every claim still moving through
-     * approval: submitted but not yet paid. Read from each claim's own
-     * stored total, never recalculated here, and never narrowed by the
-     * list's search or filter.
-     */
-    protected function pendingClaimValue(User $user): float
-    {
-        return (float) $user->claims()
-            ->whereIn('status', [ClaimStatus::Submitted, ClaimStatus::HodApproved, ClaimStatus::DeanApproved])
-            ->sum('total_amount');
-    }
-
-    /**
-     * @return array{total: float, count: int}
-     */
-    protected function paidThisYear(User $user): array
-    {
-        $paid = $user->claims()
-            ->where('status', ClaimStatus::Paid)
-            ->whereYear('paid_at', now()->year)
-            ->selectRaw('count(*) as total, sum(total_amount) as amount')
-            ->first();
-
-        return ['total' => (float) ($paid->amount ?? 0), 'count' => (int) ($paid->total ?? 0)];
     }
 
     /**

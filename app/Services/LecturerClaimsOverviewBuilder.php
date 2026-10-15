@@ -59,7 +59,6 @@ class LecturerClaimsOverviewBuilder
             maxMonthlyPaid: (float) $monthlyPaid->max('amount'),
             statusCounts: [
                 'draft' => $count('draft'),
-                'submitted' => $byStatus->except('draft')->sum('count'),
                 'with_hod' => $count('submitted'),
                 'with_dean' => $count('hod_approved'),
                 'with_finance' => $count('dean_approved'),

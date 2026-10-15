@@ -24,7 +24,7 @@ final readonly class LecturerClaimsOverviewData
         /** @var Collection<int, array{label: string, amount: float}> */
         public Collection $monthlyPaid,
         public float $maxMonthlyPaid,
-        /** @var array<string, int> draft, submitted, with_hod, with_dean, with_finance, paid, rejected */
+        /** @var array<string, int> draft, with_hod, with_dean, with_finance, paid, rejected */
         public array $statusCounts,
         /** @var Collection<int, array{period: string, reference: ?string, reason: ?string, by: string, fix_url: string}> */
         public Collection $rejected,

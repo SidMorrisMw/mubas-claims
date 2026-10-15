@@ -75,8 +75,6 @@ All roles can edit their profile, change password, and (HOD, Dean, Finance, and 
 
 No public registration route exists. Users are created by seeders (`DatabaseSeeder`), by HOD onboarding (lecturers only), or by the timetable-driven sync. How production HOD, Dean, Finance and Admin accounts are created is unclear from code beyond the seeder.
 
-A local-only route `/__dev-login/{user}` exists, registered only when `app()->environment('local')`.
-
 ---
 
 ## 3. Features built
@@ -796,7 +794,6 @@ sequenceDiagram
 - **Email verification** routes exist, but `MustVerifyEmail` is commented out, so unverified addresses can sign in.
 - **Mail is synchronous with no retry.** A failed send is logged and lost; there is no outbox or resend. The invite flash message says an invite was sent even if the send failed (the HOD would need to resend).
 - **Unused skeleton pieces.** `welcome.blade.php`, `ExampleTest` files, the `jobs` and `job_batches` tables, and the stock Laravel `CHANGELOG.md` and `README.md` (no project documentation in the README).
-- **Dev-only route** `/__dev-login/{user}` is guarded only by `APP_ENV=local`.
 - **Account provisioning.** No screen to create HOD, Dean, Finance or Admin users; only `DatabaseSeeder` and the timetable sync are visible. Unclear from code how production accounts are meant to be created.
 - **Department and school links by code strings**, not foreign keys, so data consistency depends on the sync.
 - **Public holidays** are single dates only; midsemester breaks and study weeks are noted in `config/holidays.php` as not yet decided. Two seeded 2026 dates are flagged there as not fully verified.

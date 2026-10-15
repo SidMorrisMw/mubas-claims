@@ -1,7 +1,7 @@
 {{--
     Marking paid from scripts, as one block. Expects: $markingDuties (rows),
     $markingScripts, $markingHours, $scriptsPerHour, and optionally
-    $showEvidence for the reviewer pages.
+    $showEvidence and $claim to link evidence files.
 --}}
 @if ($markingDuties->isNotEmpty())
     @php $hoursWord = (int) $markingHours === 1 ? 'hour' : 'hours'; @endphp
@@ -18,7 +18,7 @@
                         <li class="text-sm text-gray-600 break-words">
                             {{ ($marking->script_count ?? 0).' scripts'.(filled($marking->description) ? ': '.$marking->description : '') }}
                             @if (($showEvidence ?? false) && $marking->evidence_path)
-                                <a href="{{ \Illuminate\Support\Facades\Storage::disk('local')->url($marking->evidence_path) }}" target="_blank" rel="noopener" class="text-xs text-[#148bc2] font-semibold underline">{{ $marking->evidence_filename ?? 'View evidence' }}</a>
+                                <a href="{{ route('claims.evidence', [$claim, $marking]) }}" target="_blank" rel="noopener" class="text-xs text-[#148bc2] font-semibold underline">{{ $marking->evidence_filename ?? 'View evidence' }}</a>
                             @endif
                         </li>
                     @endforeach

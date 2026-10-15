@@ -66,6 +66,8 @@
     'markingScripts' => $data->markingScripts,
     'markingHours' => $data->markingHours,
     'scriptsPerHour' => $data->scriptsPerHour,
+    'showEvidence' => true,
+    'claim' => $claim,
 ])
 
 @if ($data->duties->isNotEmpty())
@@ -89,6 +91,9 @@
                     @endif
                     @if ($duty->script_count)
                         <p class="text-xs text-gray-500 mt-1">{{ $duty->script_count }} scripts</p>
+                    @endif
+                    @if ($duty->evidence_path)
+                        <a href="{{ route('claims.evidence', [$claim, $duty]) }}" target="_blank" rel="noopener" class="text-xs text-[#148bc2] font-semibold underline">{{ $duty->evidence_filename ?? 'View evidence' }}</a>
                     @endif
                 </div>
             @endforeach

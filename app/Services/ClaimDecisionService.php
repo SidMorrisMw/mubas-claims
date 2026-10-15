@@ -22,6 +22,7 @@ use Illuminate\Database\QueryException;
 use Illuminate\Mail\Mailable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Validation\ValidationException;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
 use Throwable;
@@ -99,6 +100,18 @@ class ClaimDecisionService
      */
     public function reject(Claim $claim, User $approver, ApprovalStage $stage, string $comment): Claim
     {
+        // Required here as well as in the form request, so no caller can
+        // reject a claim without saying why.
+        $comment = trim($comment);
+
+        if ($comment === '') {
+            throw ValidationException::withMessages(['comment' => 'Say why you are rejecting this claim.']);
+        }
+
+        if (mb_strlen($comment) > 2000) {
+            throw ValidationException::withMessages(['comment' => 'Keep the reason to 2000 characters or less.']);
+        }
+
         return DB::transaction(function () use ($claim, $approver, $stage, $comment) {
             $freshClaim = Claim::query()->where('id', $claim->id)->lockForUpdate()->firstOrFail();
 

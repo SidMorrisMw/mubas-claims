@@ -146,6 +146,7 @@
                 'markingHours' => $data->markingHours,
                 'scriptsPerHour' => $data->scriptsPerHour,
                 'showEvidence' => true,
+                'claim' => $data->claim,
             ])
 
             @if ($data->duties->isNotEmpty())
@@ -172,7 +173,7 @@
                                         <p class="text-xs text-gray-500">{{ $duty->script_count }} scripts</p>
                                     @endif
                                     @if ($duty->evidence_path)
-                                        <a href="{{ \Illuminate\Support\Facades\Storage::disk('local')->url($duty->evidence_path) }}" target="_blank" rel="noopener" class="text-xs text-[#148bc2] font-semibold underline">{{ $duty->evidence_filename ?? 'View evidence' }}</a>
+                                        <a href="{{ route('claims.evidence', [$data->claim, $duty]) }}" target="_blank" rel="noopener" class="text-xs text-[#148bc2] font-semibold underline">{{ $duty->evidence_filename ?? 'View evidence' }}</a>
                                     @endif
                                 </div>
                             </div>

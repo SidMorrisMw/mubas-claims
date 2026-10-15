@@ -436,23 +436,27 @@ class ReviewMarkingDisplayTest extends TestCase
             ->assertSee('30 scripts: CIS121 final');
     }
 
-    public function test_a_single_marking_row_with_an_evidence_file_is_listed_for_reviewers_only(): void
+    public function test_a_single_marking_row_with_an_evidence_file_is_listed_with_an_authorised_link(): void
     {
         $claim = $this->claim('submitted', [[
             'activity_type' => 'marking', 'script_count' => 30,
             'evidence_path' => 'claim-evidence/scripts.pdf', 'evidence_filename' => 'scripts.pdf',
         ]], 6, 5);
+        $session = $claim->sessions()->sole();
+        $link = route('claims.evidence', [$claim, $session]);
 
         $this->actingAs($this->reviewer('hod'))->get($this->reviewUrl('hod', $claim))
             ->assertOk()
             ->assertSee('<ul class="mt-2 space-y-1">', false)
-            ->assertSee('scripts.pdf');
+            ->assertSee('scripts.pdf')
+            ->assertSee($link, false)
+            ->assertDontSee('/storage/claim-evidence', false);
 
-        // The lecturer's own pages never listed evidence, so a bare row stays one line.
+        // The lecturer's own page links the same route, which authorises them as the owner.
         $this->actingAs($this->lecturer)->get(route('lecturer.claims.show', $claim))
             ->assertOk()
-            ->assertSee('Marking: 30 scripts at 6 per hour = 5 hours')
-            ->assertDontSee('<ul class="mt-2 space-y-1">', false);
+            ->assertSee($link, false)
+            ->assertDontSee('/storage/claim-evidence', false);
     }
 
     public function test_the_pdf_leaves_out_the_course_table_without_timetable_sessions(): void

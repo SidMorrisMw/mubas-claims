@@ -2,6 +2,8 @@
 
 namespace App\Policies;
 
+use App\Enums\ApprovalStage;
+use App\Enums\ClaimStatus;
 use App\Enums\UserRole;
 use App\Models\Claim;
 use App\Models\Department;
@@ -22,13 +24,19 @@ class ClaimPolicy
 {
     public function review(User $user, Claim $claim): bool
     {
+        // A draft is the lecturer's private work in progress, not yet
+        // submitted for anyone to review.
+        if ($claim->status === ClaimStatus::Draft) {
+            return false;
+        }
+
         $claim->loadMissing('lecturer');
 
         return match ($user->role) {
             UserRole::Hod => $user->department_code !== null
                 && $user->department_code === $claim->lecturer->department_code,
             UserRole::Dean => $this->deanCanReview($user, $claim),
-            UserRole::Finance => true,
+            UserRole::Finance => $this->reachedFinance($claim),
             default => false,
         };
     }
@@ -49,6 +57,31 @@ class ClaimPolicy
         }
 
         return $this->review($user, $claim);
+    }
+
+    /**
+     * Who may open a duty's uploaded evidence: the claim's own lecturer, an
+     * HOD of the lecturer's department, a Dean of their school, and Finance
+     * once the claim has actually reached Finance. Nobody else.
+     */
+    public function viewEvidence(User $user, Claim $claim): bool
+    {
+        return match ($user->role) {
+            UserRole::Lecturer => $claim->lecturer_id === $user->id,
+            UserRole::Hod, UserRole::Dean, UserRole::Finance => $this->review($user, $claim),
+            default => false,
+        };
+    }
+
+    /**
+     * Finance sees a claim once it has reached Finance (approved by the
+     * Dean, paid, or carrying a Finance decision), not while it is still
+     * with the HOD or the Dean.
+     */
+    protected function reachedFinance(Claim $claim): bool
+    {
+        return in_array($claim->status, [ClaimStatus::DeanApproved, ClaimStatus::Paid], true)
+            || $claim->approvals()->where('stage', ApprovalStage::Finance)->exists();
     }
 
     protected function deanCanReview(User $dean, Claim $claim): bool

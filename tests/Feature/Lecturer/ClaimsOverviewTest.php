@@ -126,7 +126,7 @@ class ClaimsOverviewTest extends TestCase
         $this->assertSame(2, $data->draftCount);
         $this->assertSame(['amount' => 40000.0, 'paid_on' => '10 Nov 2026', 'reference' => 'PV-2026-0142'], $data->lastPayment);
         $this->assertSame(
-            ['draft' => 2, 'submitted' => 7, 'with_hod' => 1, 'with_dean' => 1, 'with_finance' => 1, 'paid' => 3, 'rejected' => 1],
+            ['draft' => 2, 'with_hod' => 1, 'with_dean' => 1, 'with_finance' => 1, 'paid' => 3, 'rejected' => 1],
             $data->statusCounts
         );
 
@@ -321,5 +321,25 @@ class ClaimsOverviewTest extends TestCase
             ->assertSee('Claim reference or period', false)
             ->assertDontSee('Lecturer name', false)
             ->assertDontSee('APR-', false);
+    }
+
+    public function test_the_status_strip_adds_up_to_the_total_claim_count(): void
+    {
+        foreach (['draft', 'draft', 'submitted', 'hod_approved', 'hod_approved', 'dean_approved', 'rejected'] as $status) {
+            $this->claim($status);
+        }
+        $this->paid();
+        $this->paid(reference: 'PV-B');
+        // Someone else's claims are not part of this lecturer's total.
+        $this->claim('paid', [], $this->makeLecturer('Grace Banda'));
+
+        $counts = app(LecturerClaimsOverviewBuilder::class)->build($this->lecturer)->statusCounts;
+
+        $this->assertSame(['draft', 'with_hod', 'with_dean', 'with_finance', 'paid', 'rejected'], array_keys($counts));
+        $this->assertSame($this->lecturer->claims()->count(), array_sum($counts));
+        $this->assertSame(9, array_sum($counts));
+
+        // The strip has no overlapping "Submitted" chip (the filter option is separate).
+        $this->dashboard()->assertOk()->assertDontSee('Submitted <span', false)->assertSee('With HOD <span', false);
     }
 }

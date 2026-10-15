@@ -9,6 +9,7 @@ use App\Http\Controllers\Approvals\ClaimDecisionController;
 use App\Http\Controllers\Auth\InviteAcceptanceController;
 use App\Http\Controllers\BankDetailsController;
 use App\Http\Controllers\ClaimDocumentController;
+use App\Http\Controllers\ClaimEvidenceController;
 use App\Http\Controllers\Finance\ExportController as FinanceExportController;
 use App\Http\Controllers\Hod\PartTimeLecturersController;
 use App\Http\Controllers\Lecturer\ClaimBuilderController;
@@ -33,13 +34,6 @@ Route::get('/', function () {
         ? redirect(auth()->user()->role->dashboardRoute())
         : redirect()->route('login');
 });
-
-if (app()->environment('local')) {
-    Route::get('/__dev-login/{user}', function (\App\Models\User $user) {
-        \Illuminate\Support\Facades\Auth::login($user);
-        return redirect(request()->query('to', '/'));
-    });
-}
 
 // Unauthenticated by definition — an invitee has no account to log into
 // yet. Only the GET carries the signed URL's own guarantees (untampered,
@@ -158,6 +152,9 @@ Route::middleware('auth')->group(function () {
     // Shared across all four roles that may reach a given claim — the
     // policy (not this middleware) does the real per-claim authorisation.
     Route::get('/claims/{claim}/document', [ClaimDocumentController::class, 'download'])->name('claims.document');
+
+    // Uploaded duty evidence: private disk, streamed after ClaimPolicy::viewEvidence().
+    Route::get('/claims/{claim}/evidence/{session}', [ClaimEvidenceController::class, 'show'])->name('claims.evidence');
 });
 
 require __DIR__.'/auth.php';

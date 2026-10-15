@@ -319,7 +319,7 @@
                                 <div class="space-y-1.5">
                                     <label class="text-sm text-gray-700 block">Evidence <span class="text-gray-400 font-normal">(optional: PDF, JPG or PNG, max 5MB)</span></label>
                                     <input type="file" accept=".pdf,.jpg,.jpeg,.png" class="duty-evidence w-full text-sm text-gray-600 file:min-h-11 file:mr-3 file:px-4 file:rounded-md file:border-0 file:bg-[#eef1f8] file:text-gray-700 file:text-sm file:font-medium file:cursor-pointer">
-                                    <p class="duty-evidence-status text-sm text-gray-500 {{ $duty->evidence_path ? '' : 'hidden' }}">{{ $duty->evidence_path ? 'Uploaded: '.($duty->evidence_filename ?? 'evidence file') : '' }}</p>
+                                    <p class="duty-evidence-status text-sm text-gray-500 {{ $duty->evidence_path ? '' : 'hidden' }}">@if ($duty->evidence_path)Uploaded: <a href="{{ route('claims.evidence', [$claim, $duty]) }}" target="_blank" rel="noopener" class="text-[#148bc2] font-semibold underline">{{ $duty->evidence_filename ?? 'evidence file' }}</a>@endif</p>
                                     <p class="duty-evidence-error hidden text-sm text-red-600"></p>
                                 </div>
                             </div>

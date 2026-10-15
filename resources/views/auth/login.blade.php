@@ -66,13 +66,6 @@
                     <x-input-error :messages="$errors->get('password')" class="mt-1" />
                 </div>
 
-                <div class="block">
-                    <label for="remember_me" class="inline-flex items-center gap-2 cursor-pointer">
-                        <input id="remember_me" type="checkbox" class="w-4 h-4 accent-[#1c1669] rounded" name="remember">
-                        <span class="text-sm text-gray-600">Remember me</span>
-                    </label>
-                </div>
-
                 <button
                     type="submit"
                     class="w-full bg-[#1c1669] hover:bg-[#15114f] text-white text-sm font-semibold py-3 px-4 rounded-md shadow-sm transition-colors active:scale-[0.99] mt-1 cursor-pointer"

@@ -1,11 +1,14 @@
 <?php
 
+use App\Http\Controllers\Auth\AuthenticatedSessionController;
 use App\Http\Middleware\CheckRole;
+use Illuminate\Auth\AuthenticationException;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Exceptions\InvalidSignatureException;
+use Illuminate\Support\Facades\Cookie;
 
 return Application::configure(basePath: dirname(__DIR__))
     ->withRouting(
@@ -22,6 +25,20 @@ return Application::configure(basePath: dirname(__DIR__))
         $exceptions->shouldRenderJsonWhen(
             fn (Request $request) => $request->is('api/*') || $request->expectsJson(),
         );
+
+        // A request that arrives after the session expired goes to the login
+        // page with a plain explanation, not a bare redirect. The marker
+        // cookie is set at sign-in and cleared at sign-out, so a visitor who
+        // simply was never signed in sees nothing extra.
+        $exceptions->render(function (AuthenticationException $e, Request $request) {
+            if ($request->expectsJson() || ! $request->hasCookie(AuthenticatedSessionController::SIGNED_IN_MARKER)) {
+                return null;
+            }
+
+            return redirect()->guest(route('login'))
+                ->with('status', 'You were signed out due to inactivity. Please sign in again.')
+                ->withCookie(Cookie::forget(AuthenticatedSessionController::SIGNED_IN_MARKER));
+        });
 
         // An expired or tampered invite link must never show a raw
         // Laravel signature error — the lecturer clicking it has no way
