@@ -8,12 +8,15 @@ use App\Http\Requests\Admin\StoreHourlyRateRequest;
 use App\Http\Requests\Admin\UpdateScriptsPerHourRequest;
 use App\Models\AppSetting;
 use App\Models\HourlyRate;
+use App\Services\AuditLog;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\View\View;
 
 class RatesController extends Controller
 {
+    public function __construct(protected AuditLog $audit) {}
+
     public function index(): View
     {
         $qualifications = Qualification::cases();
@@ -38,18 +41,30 @@ class RatesController extends Controller
 
     public function updateScriptsPerHour(UpdateScriptsPerHourRequest $request): RedirectResponse
     {
+        $old = AppSetting::scriptsPerHour();
+
         AppSetting::set(AppSetting::SCRIPTS_PER_HOUR, (string) $request->validated('scripts_per_hour'), Auth::id());
+
+        $this->audit->record('settings.scripts_per_hour', 'Changed scripts per hour', null, [
+            'old' => $old, 'new' => (int) $request->validated('scripts_per_hour'),
+        ]);
 
         return redirect()->route('admin.rates.index')->with('success', 'Scripts per hour updated.');
     }
 
     public function store(StoreHourlyRateRequest $request): RedirectResponse
     {
-        HourlyRate::create([
+        $rate = HourlyRate::create([
             'qualification' => $request->enum('qualification', Qualification::class),
             'rate_per_hour' => $request->validated('rate_per_hour'),
             'effective_from' => $request->validated('effective_from'),
             'created_by' => Auth::id(),
+        ]);
+
+        $this->audit->record('rate.created', "Added a {$rate->qualification->value} hourly rate", $rate, [
+            'qualification' => $rate->qualification->value,
+            'rate_per_hour' => $rate->rate_per_hour,
+            'effective_from' => $request->validated('effective_from'),
         ]);
 
         return redirect()->route('admin.rates.index')->with('success', 'New rate added.');

@@ -25,6 +25,14 @@
         </div>
     @endif
 
+    @if ($errors->has('account'))
+        <div class="bg-red-50 border border-red-100 text-red-800 text-sm rounded-xl px-4 py-3">{{ $errors->first('account') }}</div>
+    @endif
+
+    @if (! $lecturer->isActive())
+        <div class="bg-amber-50 border border-amber-100 text-amber-800 text-sm rounded-xl px-4 py-3">This account is inactive. It cannot sign in or be sent an invite until the administrator reactivates it.</div>
+    @endif
+
     @if (session('invite_resent'))
         <div class="bg-green-50 border border-green-100 text-green-800 text-sm rounded-xl px-4 py-3">
             A new invite has been sent to {{ $lecturer->email }}. The previous link no longer works.

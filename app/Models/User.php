@@ -21,6 +21,7 @@ use Illuminate\Notifications\Notifiable;
     'email',
     'password',
     'role',
+    'is_active',
     'timetable_username',
     'department_code',
     'school_code',
@@ -63,6 +64,7 @@ class User extends Authenticatable
             'synced_at' => 'datetime',
             'qualification' => Qualification::class,
             'teaches_odel' => 'boolean',
+            'is_active' => 'boolean',
             'invited_at' => 'datetime',
             'invite_accepted_at' => 'datetime',
         ];
@@ -118,6 +120,7 @@ class User extends Authenticatable
     {
         return $token !== null
             && $this->invite_token !== null
+            && $this->isActive()
             && hash_equals($this->invite_token, $token)
             && $this->inviteStatus() === InviteStatus::Pending;
     }
@@ -157,6 +160,15 @@ class User extends Authenticatable
     public function canOwnClaims(): bool
     {
         return $this->isLecturer();
+    }
+
+    /**
+     * A deactivated account cannot sign in or keep a session. A user object
+     * built without the column (null) counts as active, like the database default.
+     */
+    public function isActive(): bool
+    {
+        return $this->is_active !== false;
     }
 
     public function isLecturer(): bool

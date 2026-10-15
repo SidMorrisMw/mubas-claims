@@ -45,6 +45,6 @@ class InviteAcceptanceController extends Controller
         Auth::login($lecturer);
         $request->session()->regenerate();
 
-        return redirect()->route('lecturer.dashboard');
+        return redirect($lecturer->role->dashboardRoute());
     }
 }

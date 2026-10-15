@@ -13,6 +13,7 @@ use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\URL;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 use Throwable;
 
 /**
@@ -102,6 +103,8 @@ class LecturerOnboardingService
      */
     public function setTeachesOdel(User $lecturer, bool $value): void
     {
+        $this->ensureActive($lecturer);
+
         $lecturer->update(['teaches_odel' => $value]);
     }
 
@@ -113,7 +116,17 @@ class LecturerOnboardingService
      */
     public function resendInvite(User $lecturer): void
     {
+        $this->ensureActive($lecturer);
+
         $this->sendInvite($lecturer);
+    }
+
+    /** A deactivated account is left alone by the HOD flows until an admin reactivates it. */
+    protected function ensureActive(User $user): void
+    {
+        if (! $user->isActive()) {
+            throw ValidationException::withMessages(['account' => 'This account is inactive. Ask the administrator to reactivate it first.']);
+        }
     }
 
     protected function sendInvite(User $lecturer): void

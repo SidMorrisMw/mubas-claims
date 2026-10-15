@@ -50,6 +50,12 @@
     <a href="{{ route('admin.periods.index') }}" class="{{ request()->routeIs('admin.periods.*') ? $activeClass : $idleClass }}">
         <span class="material-symbols-outlined text-lg">event_busy</span> Non-teaching days
     </a>
+    <a href="{{ route('admin.users.index') }}" class="{{ request()->routeIs('admin.users.*') ? $activeClass : $idleClass }}">
+        <span class="material-symbols-outlined text-lg">group</span> Users
+    </a>
+    <a href="{{ route('admin.audit.index') }}" class="{{ request()->routeIs('admin.audit.*') ? $activeClass : $idleClass }}">
+        <span class="material-symbols-outlined text-lg">history</span> Audit log
+    </a>
 @endif
 
 {{--

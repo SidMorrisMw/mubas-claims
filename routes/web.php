@@ -2,8 +2,10 @@
 
 use App\Http\Controllers\Admin\DashboardController as AdminDashboardController;
 use App\Http\Controllers\Admin\NonTeachingPeriodsController as AdminNonTeachingPeriodsController;
+use App\Http\Controllers\Admin\AuditLogController as AdminAuditLogController;
 use App\Http\Controllers\Admin\RatesController as AdminRatesController;
 use App\Http\Controllers\Admin\SemestersController as AdminSemestersController;
+use App\Http\Controllers\Admin\UsersController as AdminUsersController;
 use App\Http\Controllers\Approvals\ApprovalsController;
 use App\Http\Controllers\Approvals\ClaimDecisionController;
 use App\Http\Controllers\Auth\InviteAcceptanceController;
@@ -139,6 +141,16 @@ Route::middleware(['auth', 'role:admin'])->prefix('admin')->name('admin.')->grou
     Route::get('/non-teaching-days', [AdminNonTeachingPeriodsController::class, 'index'])->name('periods.index');
     Route::post('/non-teaching-days', [AdminNonTeachingPeriodsController::class, 'store'])->name('periods.store');
     Route::delete('/non-teaching-days/{period}', [AdminNonTeachingPeriodsController::class, 'destroy'])->name('periods.destroy');
+
+    Route::get('/users', [AdminUsersController::class, 'index'])->name('users.index');
+    Route::post('/users', [AdminUsersController::class, 'store'])->name('users.store');
+    Route::get('/users/{user}', [AdminUsersController::class, 'edit'])->name('users.edit');
+    Route::patch('/users/{user}', [AdminUsersController::class, 'update'])->name('users.update');
+    Route::post('/users/{user}/deactivate', [AdminUsersController::class, 'deactivate'])->name('users.deactivate');
+    Route::post('/users/{user}/reactivate', [AdminUsersController::class, 'reactivate'])->name('users.reactivate');
+    Route::post('/users/{user}/resend-invite', [AdminUsersController::class, 'resendInvite'])->name('users.resendInvite');
+
+    Route::get('/audit-log', [AdminAuditLogController::class, 'index'])->name('audit.index');
 });
 
 Route::middleware('auth')->group(function () {

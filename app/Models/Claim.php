@@ -225,7 +225,7 @@ class Claim extends Model
      * A LIKE pattern for the text, lower-cased, with the wildcards and the
      * escape character made literal.
      */
-    protected static function likePattern(string $term): string
+    public static function likePattern(string $term): string
     {
         return '%'.str_replace(['!', '%', '_'], ['!!', '!%', '!_'], mb_strtolower($term)).'%';
     }
