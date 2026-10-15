@@ -216,11 +216,12 @@ class SearchSummaryAndExportsTest extends TestCase
         $this->assertSame('5.00', $row[5]);
         $this->assertSame('40000.50', $row[6]);
         $this->assertSame('National Bank of Malawi', $row[7]);
-        $this->assertSame('1234567890', $row[8]);
+        // An all-digit account number is written so Excel keeps it as text.
+        $this->assertSame('="1234567890"', $row[8]);
         $this->assertSame('APR-HOD-'.sprintf('%04d', $ready->id), $row[9]);
         $this->assertSame('APR-DEAN-'.sprintf('%04d', $ready->id), $row[10]);
 
-        $this->assertSame('0099887766', $byRef[$ready2->reference][8]);
+        $this->assertSame('="0099887766"', $byRef[$ready2->reference][8]);   // leading zeros kept
     }
 
     public function test_text_cells_are_neutralised_against_formula_injection_but_amounts_are_numbers(): void
@@ -365,5 +366,42 @@ class SearchSummaryAndExportsTest extends TestCase
         DB::disableQueryLog();
 
         $this->assertSame($few, $many, 'queries must not grow with the number of claims');
+    }
+
+    /**
+     * @return array<string, array{string, string}>
+     */
+    public static function accountNumbers(): array
+    {
+        return [
+            'ten digits with leading zeros' => ['0012345678', '="0012345678"'],
+            'fourteen digits' => ['12345678901234', '="12345678901234"'],
+            'mixed with symbols and a letter' => ['12-345 X', '12-345 X'],
+            'a hostile formula' => ["=cmd|' /C calc'!A0", "'=cmd|' /C calc'!A0"],
+            'a plus sign' => ['+265999', "'+265999"],
+            'digits with a space' => ['1234 5678', '1234 5678'],
+        ];
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('accountNumbers')]
+    public function test_only_an_all_digit_account_number_takes_the_text_formula_form(string $account, string $expected): void
+    {
+        $this->claim($this->lecturer('Enock Nkhoma'), 'dean_approved', ['account_number_snapshot' => $account]);
+
+        $row = $this->csv($this->actingAs($this->finance)->get(route('finance.exports.paymentRun')))[1];
+
+        $this->assertSame($expected, $row[8]);
+    }
+
+    public function test_the_text_formula_form_is_only_used_for_the_account_column(): void
+    {
+        // A purely numeric bank name or lecturer name is not an account number.
+        $this->claim($this->lecturer('123456'), 'dean_approved', ['bank_name_snapshot' => '987654', 'account_number_snapshot' => '1111']);
+
+        $row = $this->csv($this->actingAs($this->finance)->get(route('finance.exports.paymentRun')))[1];
+
+        $this->assertSame('123456', $row[1]);
+        $this->assertSame('987654', $row[7]);
+        $this->assertSame('="1111"', $row[8]);
     }
 }

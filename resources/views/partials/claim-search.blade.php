@@ -10,7 +10,7 @@
 <form method="GET" action="{{ $action }}" class="bg-white rounded-xl border border-gray-100 p-4 sm:p-5 flex flex-col sm:flex-row gap-3 sm:items-end">
     <div class="flex-1 min-w-0">
         <label for="claim-search" class="text-sm text-gray-700 block mb-1.5">Search</label>
-        <input type="search" id="claim-search" name="q" value="{{ $q }}" maxlength="100" placeholder="Lecturer name, CLM- or APR- reference, or payment reference" class="{{ $field }}">
+        <input type="search" id="claim-search" name="q" value="{{ $q }}" maxlength="100" placeholder="{{ $placeholder ?? 'Lecturer name, CLM- or APR- reference, or payment reference' }}" class="{{ $field }}">
     </div>
 
     @isset($status)

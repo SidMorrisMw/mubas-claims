@@ -56,7 +56,7 @@ class FinanceCsvExport
                 $approvalId(ApprovalStage::Hod),
                 $approvalId(ApprovalStage::Dean),
             ];
-        }, numeric: [5, 6]);
+        }, numeric: [5, 6], accountColumn: 8);
     }
 
     /** Claims paid between two Blantyre dates, inclusive. */
@@ -92,21 +92,26 @@ class FinanceCsvExport
     /**
      * @param  array<int, string>  $headings
      * @param  array<int, int>  $numeric  column positions that are plain numbers, not text
+     * @param  int|null  $accountColumn  the account number column, kept as text when all digits
      */
-    protected function stream(string $filename, array $headings, $query, callable $row, array $numeric): StreamedResponse
+    protected function stream(string $filename, array $headings, $query, callable $row, array $numeric, ?int $accountColumn = null): StreamedResponse
     {
-        return response()->streamDownload(function () use ($headings, $query, $row, $numeric) {
+        return response()->streamDownload(function () use ($headings, $query, $row, $numeric, $accountColumn) {
             $out = fopen('php://output', 'w');
             fwrite($out, "\xEF\xBB\xBF");
             fputcsv($out, $headings);
 
             // chunkById keeps memory flat however large the run is.
-            $query->orderBy('id')->chunkById(self::CHUNK, function (Collection $claims) use ($out, $row, $numeric) {
+            $query->orderBy('id')->chunkById(self::CHUNK, function (Collection $claims) use ($out, $row, $numeric, $accountColumn) {
                 foreach ($claims as $claim) {
                     $cells = $row($claim);
 
                     foreach ($cells as $index => $cell) {
-                        $cells[$index] = in_array($index, $numeric, true) ? $cell : $this->safe($cell);
+                        $cells[$index] = match (true) {
+                            in_array($index, $numeric, true) => $cell,
+                            $index === $accountColumn => $this->account($cell),
+                            default => $this->safe($cell),
+                        };
                     }
 
                     fputcsv($out, $cells);
@@ -126,6 +131,20 @@ class FinanceCsvExport
         $text = (string) $value;
 
         return $text !== '' && in_array($text[0], ['=', '+', '-', '@', "\t", "\r"], true) ? "'".$text : $text;
+    }
+
+    /**
+     * An account number made only of digits is written as ="0012345678",
+     * which Excel shows as text, so leading zeros survive and long numbers
+     * are not turned into scientific notation. Anything else (letters,
+     * spaces, symbols, a leading = + - @) goes through the normal
+     * neutralisation and never takes this form.
+     */
+    protected function account(mixed $value): string
+    {
+        $text = (string) $value;
+
+        return preg_match('/^[0-9]+$/', $text) === 1 ? '="'.$text.'"' : $this->safe($text);
     }
 
     protected function number(mixed $value): string

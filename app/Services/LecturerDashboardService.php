@@ -12,6 +12,7 @@ use App\Models\Module;
 use App\Models\School;
 use App\Models\TimetableLecturer;
 use App\Models\User;
+use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Collection;
 
 /**
@@ -29,21 +30,21 @@ class LecturerDashboardService
 
     public function __construct(protected TimetableApiClient $client) {}
 
-    public function build(User $user, bool $fresh = false): LecturerDashboardData
+    public function build(User $user, bool $fresh = false, string $q = '', string $status = 'all'): LecturerDashboardData
     {
         if (! $user->timetable_username) {
-            return $this->emptyData($user, notLinked: true);
+            return $this->emptyData($user, notLinked: true, q: $q, status: $status);
         }
 
         $username = trim($user->timetable_username);
         $lecturerRecord = TimetableLecturer::where('username', $username)->first();
 
         if (! $lecturerRecord) {
-            return $this->emptyData($user, noLocalRecord: true);
+            return $this->emptyData($user, noLocalRecord: true, q: $q, status: $status);
         }
 
-        $claims = $this->claimsWithRejectionInfo($user);
-        $paidThisYear = $this->paidThisYear($claims);
+        $claims = $this->claimsWithRejectionInfo($user, $q, $status);
+        $paidThisYear = $this->paidThisYear($user);
 
         $refreshFailed = false;
 
@@ -71,7 +72,7 @@ class LecturerDashboardService
             sessionsByDay: $this->groupByDay($sessions),
             weeklyHours: (float) $sessions->sum('hours'),
             claims: $claims,
-            pendingClaimValue: $this->pendingClaimValue($claims),
+            pendingClaimValue: $this->pendingClaimValue($user),
             paidThisYearTotal: $paidThisYear['total'],
             paidThisYearCount: $paidThisYear['count'],
             departmentName: $department?->name,
@@ -83,10 +84,10 @@ class LecturerDashboardService
         );
     }
 
-    protected function emptyData(User $user, bool $notLinked = false, bool $noLocalRecord = false): LecturerDashboardData
+    protected function emptyData(User $user, bool $notLinked = false, bool $noLocalRecord = false, string $q = '', string $status = 'all'): LecturerDashboardData
     {
-        $claims = $this->claimsWithRejectionInfo($user);
-        $paidThisYear = $this->paidThisYear($claims);
+        $claims = $this->claimsWithRejectionInfo($user, $q, $status);
+        $paidThisYear = $this->paidThisYear($user);
 
         return new LecturerDashboardData(
             user: $user,
@@ -97,7 +98,7 @@ class LecturerDashboardService
             sessionsByDay: collect(),
             weeklyHours: 0.0,
             claims: $claims,
-            pendingClaimValue: $this->pendingClaimValue($claims),
+            pendingClaimValue: $this->pendingClaimValue($user),
             paidThisYearTotal: $paidThisYear['total'],
             paidThisYearCount: $paidThisYear['count'],
             departmentName: null,
@@ -111,12 +112,13 @@ class LecturerDashboardService
 
     /**
      * The combined total_amount of every claim still moving through
-     * approval — submitted but not yet paid. Read from each claim's own
-     * snapshot total (frozen at submission), never recalculated here.
+     * approval: submitted but not yet paid. Read from each claim's own
+     * stored total, never recalculated here, and never narrowed by the
+     * list's search or filter.
      */
-    protected function pendingClaimValue(Collection $claims): float
+    protected function pendingClaimValue(User $user): float
     {
-        return (float) $claims
+        return (float) $user->claims()
             ->whereIn('status', [ClaimStatus::Submitted, ClaimStatus::HodApproved, ClaimStatus::DeanApproved])
             ->sum('total_amount');
     }
@@ -124,33 +126,43 @@ class LecturerDashboardService
     /**
      * @return array{total: float, count: int}
      */
-    protected function paidThisYear(Collection $claims): array
+    protected function paidThisYear(User $user): array
     {
-        $paidThisYear = $claims
+        $paid = $user->claims()
             ->where('status', ClaimStatus::Paid)
-            ->filter(fn ($claim) => $claim->paid_at?->year === now()->year);
+            ->whereYear('paid_at', now()->year)
+            ->selectRaw('count(*) as total, sum(total_amount) as amount')
+            ->first();
 
-        return [
-            'total' => (float) $paidThisYear->sum('total_amount'),
-            'count' => $paidThisYear->count(),
-        ];
+        return ['total' => (float) ($paid->amount ?? 0), 'count' => (int) ($paid->total ?? 0)];
     }
 
     /**
-     * The lecturer's claims, each carrying its most recent rejection (if
-     * any) eager-loaded — so the dashboard can show why a claim was
-     * returned without an N+1 query per row.
+     * The lecturer's claims for the list: searched on reference and period,
+     * filtered by status, paged, each carrying its most recent rejection
+     * (if any) eager-loaded so the page shows why a claim was returned
+     * without a query per row.
      */
-    protected function claimsWithRejectionInfo(User $user): Collection
+    protected function claimsWithRejectionInfo(User $user, string $q = '', string $status = 'all'): LengthAwarePaginator
     {
         return $user->claims()
+            ->searchOwn($q)
+            ->when($status !== 'all', fn ($query) => match ($status) {
+                'draft' => $query->where('status', ClaimStatus::Draft),
+                'submitted' => $query->where('status', ClaimStatus::Submitted),
+                'in_approval' => $query->whereIn('status', [ClaimStatus::HodApproved, ClaimStatus::DeanApproved]),
+                'paid' => $query->where('status', ClaimStatus::Paid),
+                'rejected' => $query->where('status', ClaimStatus::Rejected),
+                default => $query,
+            })
             ->with(['approvals' => fn ($query) => $query
                 ->where('decision', ApprovalDecision::Rejected)
                 ->orderByDesc('decided_at')
                 ->with('approver'),
             ])
             ->orderByDesc('updated_at')
-            ->get();
+            ->paginate(15)
+            ->withQueryString();
     }
 
     /**

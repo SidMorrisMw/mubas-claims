@@ -3,6 +3,8 @@
 namespace App\Http\Controllers\Lecturer;
 
 use App\Http\Controllers\Controller;
+use App\Models\Claim;
+use App\Services\LecturerClaimsOverviewBuilder;
 use App\Services\LecturerDashboardService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -15,12 +17,24 @@ class DashboardController extends Controller
 
     protected const REFRESH_DECAY_SECONDS = 3600;
 
-    public function __construct(protected LecturerDashboardService $dashboard) {}
+    public function __construct(
+        protected LecturerDashboardService $dashboard,
+        protected LecturerClaimsOverviewBuilder $overview,
+    ) {}
 
     public function index(Request $request): View
     {
+        $q = Claim::searchTerm($request->query('q'));
+        $status = in_array($request->query('status'), ['draft', 'submitted', 'in_approval', 'paid', 'rejected'], true)
+            ? $request->query('status')
+            : 'all';
+
         return view('lecturer.dashboard', [
-            'data' => $this->dashboard->build($request->user()),
+            'data' => $this->dashboard->build($request->user(), q: $q, status: $status),
+            // The summary is the lecturer's whole picture: it ignores the list's search and filter.
+            'overview' => $this->overview->build($request->user()),
+            'q' => $q,
+            'status' => $status,
         ]);
     }
 

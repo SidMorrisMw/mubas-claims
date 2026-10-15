@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\User;
 use Carbon\Carbon;
+use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Collection;
 
 /**
@@ -20,7 +21,7 @@ final readonly class LecturerDashboardData
         public Collection $sessions,
         public Collection $sessionsByDay,
         public float $weeklyHours,
-        public Collection $claims,
+        public LengthAwarePaginator $claims,
         public float $pendingClaimValue,
         public float $paidThisYearTotal,
         public int $paidThisYearCount,

@@ -222,6 +222,35 @@ class Claim extends Model
     }
 
     /**
+     * A LIKE pattern for the text, lower-cased, with the wildcards and the
+     * escape character made literal.
+     */
+    protected static function likePattern(string $term): string
+    {
+        return '%'.str_replace(['!', '%', '_'], ['!!', '!%', '!_'], mb_strtolower($term)).'%';
+    }
+
+    /**
+     * The lecturer's own claims only ever need a reference or period
+     * match, so this is narrower than scopeSearch(): no names, approval
+     * IDs or payment references.
+     */
+    public function scopeSearchOwn(Builder $query, ?string $term): Builder
+    {
+        $term = static::searchTerm($term);
+
+        if ($term === '') {
+            return $query;
+        }
+
+        $like = static::likePattern($term);
+
+        return $query->where(fn (Builder $q) => $q
+            ->whereRaw("LOWER(claims.reference) LIKE ? ESCAPE '!'", [$like])
+            ->orWhereRaw("LOWER(claims.period_label) LIKE ? ESCAPE '!'", [$like]));
+    }
+
+    /**
      * Narrows an already role-scoped query to claims matching the text, by
      * partial, case-insensitive match on the lecturer's name, the claim
      * reference, an approval ID or the payment reference. LIKE wildcards in
@@ -236,7 +265,7 @@ class Claim extends Model
             return $query;
         }
 
-        $like = '%'.str_replace(['!', '%', '_'], ['!!', '!%', '!_'], mb_strtolower($term)).'%';
+        $like = static::likePattern($term);
         $match = fn (string $column) => "LOWER({$column}) LIKE ? ESCAPE '!'";
 
         return $query->where(function (Builder $q) use ($like, $match) {
