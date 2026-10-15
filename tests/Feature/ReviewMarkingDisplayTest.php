@@ -262,7 +262,10 @@ class ReviewMarkingDisplayTest extends TestCase
         $this->assertSame(1, substr_count($html, '30 scripts marked'));
         $this->assertMatchesRegularExpression('/10\/11\/2026 Deferred<\/td>\s*<td>3<\/td>/', $html);
         $this->assertStringContainsString('Total contact hours of demonstrating/tutorials/lecturing', $html);
-        $this->assertMatchesRegularExpression('/teaching 0 hours,\s*ODeL 0 hours,\s*marking 5 hours,\s*invigilation 3 hours/', $html);
+        // Zero components are left out of the breakdown.
+        $this->assertStringContainsString('Made up of: marking 5 hours, invigilation 3 hours', $html);
+        $this->assertStringNotContainsString('teaching 0', $html);
+        $this->assertStringNotContainsString('ODeL 0', $html);
     }
 
     public function test_the_pdf_uses_the_singular_for_one_hour_and_one_script(): void

@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Auth\AuthenticatedSessionController;
+use App\Http\Controllers\ClaimVerificationController;
 use App\Http\Middleware\CheckRole;
 use App\Http\Middleware\EnsureUserIsActive;
 use Illuminate\Auth\AuthenticationException;
@@ -51,6 +52,11 @@ return Application::configure(basePath: dirname(__DIR__))
         $exceptions->render(function (InvalidSignatureException $e, Request $request) {
             if ($request->routeIs('invite.accept')) {
                 return response()->view('auth.invite-unavailable', [], 403);
+            }
+
+            // The same neutral page as an unknown or draft claim.
+            if ($request->routeIs('claims.verify')) {
+                return ClaimVerificationController::neutral();
             }
         });
     })->create();

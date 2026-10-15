@@ -24,9 +24,10 @@ class ClaimDocumentBuilder
 {
     protected const WORKING_DAYS_PER_WEEK = 5;
 
-    protected const WEEKS_PER_PAGE = 5;
-
-    public function __construct(protected ClaimSummaryBuilder $summaryBuilder) {}
+    public function __construct(
+        protected ClaimSummaryBuilder $summaryBuilder,
+        protected ClaimVerification $verification,
+    ) {}
 
     public function build(Claim $claim): ClaimDocumentData
     {
@@ -46,7 +47,7 @@ class ClaimDocumentBuilder
             claim: $claim,
             summary: $summary,
             departmentName: $department?->name,
-            weekPages: $this->buildWeekPages($summary->confirmedSessions, $claim->period_start, $claim->period_end),
+            weeks: $this->buildWeeks($summary->confirmedSessions),
             hodApproval: $hodApproval,
             deanApproval: $deanApproval,
             financeApproval: $financeApproval,
@@ -56,6 +57,7 @@ class ClaimDocumentBuilder
             lecturerSignatureDataUri: $this->signatureDataUri($claim->lecturer),
             crestDataUri: $this->crestDataUri(),
             stampText: $this->stampText($claim),
+            qrDataUri: $this->verification->qrDataUri($claim),
         );
     }
 
@@ -111,60 +113,37 @@ class ClaimDocumentBuilder
     }
 
     /**
-     * Confirmed teaching sessions grouped into Monday-start weeks, each
-     * week showing its five working days with that day's hours summed —
-     * a lecturer teaching two sessions on the same date gets one figure
-     * for that day, not two grid entries. Chunked into pages of five
-     * weeks each, matching the paper form's five-week-column grid; a
-     * full-semester claim's later weeks continue onto further pages
-     * rather than being crammed into one.
-     *
-     * A week is a calendar Monday-to-Friday regardless of the claim
-     * period, so the first or last week in a claim can run past either
-     * boundary (e.g. a period ending mid-week). Days outside
-     * [period_start, period_end] are blanked rather than dropped from the
-     * row entirely — every week-column in a page still has five rows, so
-     * columns stay aligned — and blanking never touches an hours figure,
-     * since a session can only exist on a date already inside the period.
+     * Confirmed teaching sessions grouped into Monday-start weeks, listing
+     * only the dates that actually have a session (hours summed per date).
+     * A week with no session does not appear, and neither does a blank day.
+     * A weekend date with a session is listed too, and stretches that
+     * week's heading to Sunday.
      *
      * @param  Collection<int, ClaimSession>  $confirmedSessions
-     * @return Collection<int, Collection<int, array{start: Carbon, end: Carbon, days: Collection<int, array{date: ?Carbon, hours: float}>}>>
+     * @return Collection<int, array{start: Carbon, end: Carbon, days: Collection<int, array{date: Carbon, hours: float}>}>
      */
-    protected function buildWeekPages(Collection $confirmedSessions, Carbon $periodStart, Carbon $periodEnd): Collection
+    protected function buildWeeks(Collection $confirmedSessions): Collection
     {
-        $weeks = $confirmedSessions
+        return $confirmedSessions
+            ->filter(fn (ClaimSession $session) => $session->session_date !== null)
             ->groupBy(fn (ClaimSession $session) => $session->session_date->copy()->startOfWeek(Carbon::MONDAY)->toDateString())
-            ->map(function (Collection $sessions, string $weekStart) use ($periodStart, $periodEnd) {
+            ->map(function (Collection $sessions, string $weekStart) {
                 $start = Carbon::parse($weekStart);
 
-                $days = collect(range(0, self::WORKING_DAYS_PER_WEEK - 1))->map(function (int $offset) use ($start, $sessions, $periodStart, $periodEnd) {
-                    $date = $start->copy()->addDays($offset);
+                $days = $sessions
+                    ->groupBy(fn (ClaimSession $session) => $session->session_date->toDateString())
+                    ->map(fn (Collection $onDay, string $date) => ['date' => Carbon::parse($date), 'hours' => (float) $onDay->sum('hours')])
+                    ->sortKeys()
+                    ->values();
 
-                    if ($date->lt($periodStart) || $date->gt($periodEnd)) {
-                        return ['date' => null, 'hours' => 0.0];
-                    }
+                $lastDay = $days->contains(fn (array $day) => $day['date']->isWeekend())
+                    ? 6
+                    : self::WORKING_DAYS_PER_WEEK - 1;
 
-                    $hours = $sessions
-                        ->filter(fn (ClaimSession $session) => $session->session_date->isSameDay($date))
-                        ->sum('hours');
-
-                    return ['date' => $date, 'hours' => (float) $hours];
-                });
-
-                return [
-                    'start' => $start,
-                    'end' => $start->copy()->addDays(self::WORKING_DAYS_PER_WEEK - 1),
-                    'days' => $days,
-                ];
+                return ['start' => $start, 'end' => $start->copy()->addDays($lastDay), 'days' => $days];
             })
-            ->sortBy(fn (array $week) => $week['start'])
+            ->sortKeys()
             ->values();
-
-        if ($weeks->isEmpty()) {
-            return collect([collect()]);
-        }
-
-        return $weeks->chunk(self::WEEKS_PER_PAGE)->values();
     }
 
     /**

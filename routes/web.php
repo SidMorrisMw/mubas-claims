@@ -12,6 +12,7 @@ use App\Http\Controllers\Auth\InviteAcceptanceController;
 use App\Http\Controllers\BankDetailsController;
 use App\Http\Controllers\ClaimDocumentController;
 use App\Http\Controllers\ClaimEvidenceController;
+use App\Http\Controllers\ClaimVerificationController;
 use App\Http\Controllers\Finance\ExportController as FinanceExportController;
 use App\Http\Controllers\Hod\PartTimeLecturersController;
 use App\Http\Controllers\Lecturer\ClaimBuilderController;
@@ -42,6 +43,9 @@ Route::get('/', function () {
 // not past its 7-day expiry); the POST independently re-checks the token
 // against what's currently on the user, since a resend can move it on
 // before that expiry and a signature can't be carried through a form post.
+// Public, signed and throttled: the page a claim form's QR code opens.
+Route::get('/verify/{reference}', [ClaimVerificationController::class, 'show'])->middleware(['signed', 'throttle:30,1'])->name('claims.verify');
+
 Route::get('/invite/{lecturer}/accept', [InviteAcceptanceController::class, 'show'])->middleware('signed')->name('invite.accept');
 Route::post('/invite/{lecturer}/accept', [InviteAcceptanceController::class, 'store'])->name('invite.accept.store');
 

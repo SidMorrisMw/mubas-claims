@@ -18,13 +18,13 @@ use Illuminate\Support\Collection;
 final readonly class ClaimDocumentData
 {
     /**
-     * @param  Collection<int, Collection<int, array{start: Carbon, end: Carbon, days: Collection<int, array{date: Carbon, hours: float}>}>>  $weekPages
+     * @param  Collection<int, array{start: Carbon, end: Carbon, days: Collection<int, array{date: Carbon, hours: float}>}>  $weeks  only weeks with entries, only days with a session
      */
     public function __construct(
         public Claim $claim,
         public ClaimSummaryData $summary,
         public ?string $departmentName,
-        public Collection $weekPages,
+        public Collection $weeks,
         public ?ClaimApproval $hodApproval,
         public ?ClaimApproval $deanApproval,
         public ?ClaimApproval $financeApproval,
@@ -34,5 +34,6 @@ final readonly class ClaimDocumentData
         public ?string $lecturerSignatureDataUri,
         public ?string $crestDataUri,
         public ?string $stampText,
+        public ?string $qrDataUri,
     ) {}
 }

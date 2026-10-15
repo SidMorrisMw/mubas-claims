@@ -4,44 +4,60 @@
 <meta charset="utf-8">
 <style>
     @page {
-        margin: 22mm 18mm;
+        margin: 13mm 16mm;
     }
 
     body {
         font-family: 'Times New Roman', Times, serif;
-        font-size: 11pt;
+        font-size: 10pt;
         color: #000;
-        line-height: 1.45;
+        line-height: 1.25;
     }
 
-    .bank-details {
-        margin-bottom: 6px;
-    }
-
-    .bank-details p {
+    p {
         margin: 0;
+    }
+
+    table.header-row {
+        width: 100%;
+        border-collapse: collapse;
+    }
+
+    table.header-row td {
+        vertical-align: top;
+        border: none;
+        padding: 0;
+    }
+
+    td.header-bank,
+    td.header-spacer {
+        width: 34%;
+    }
+
+    td.header-crest {
+        text-align: center;
     }
 
     .letterhead {
         text-align: center;
-        margin: 10px 0 18px;
+        margin: 2px 0 6px;
     }
 
-    .letterhead .crest {
-        height: 120px;
-        margin: 0 auto 6px;
+    img.crest {
+        height: 62px;
+        margin: 0 auto;
         display: block;
     }
 
     .letterhead .form-title {
-        font-size: 13pt;
+        font-size: 12pt;
         font-weight: bold;
-        margin-top: 10px;
+        margin-top: 2px;
         text-decoration: underline;
     }
 
     .field-line {
-        margin: 8px 0;
+        margin: 3px 0;
     }
 
     .field-label {
@@ -49,18 +65,18 @@
     }
 
     .note {
-        font-size: 9.5pt;
+        font-size: 9pt;
         font-style: italic;
-        margin: 4px 0 10px 20px;
+        margin: 2px 0 4px 20px;
     }
 
     .section {
-        margin: 12px 0;
+        margin: 4px 0;
     }
 
     .section-heading {
         font-weight: bold;
-        margin-bottom: 4px;
+        margin-bottom: 3px;
     }
 
     table.grid {
@@ -72,8 +88,8 @@
     table.grid th,
     table.grid td {
         border: 1px solid #000;
-        padding: 4px 6px;
-        font-size: 10pt;
+        padding: 2px 5px;
+        font-size: 9.5pt;
         vertical-align: top;
     }
 
@@ -97,19 +113,40 @@
         text-align: left;
     }
 
-    .week-page {
-        margin-top: 10px;
+    /* Two weeks per row; a row (so each week) never splits across pages. */
+    table.week-layout {
+        width: 100%;
+        border-collapse: collapse;
+        margin-top: 4px;
     }
 
-    .week-page.continued {
-        page-break-before: always;
-        padding-top: 4px;
+    table.week-layout > tr,
+    table.week-layout tr {
+        page-break-inside: avoid;
     }
 
-    .continued-marker {
-        font-size: 9.5pt;
-        font-style: italic;
-        margin-bottom: 4px;
+    table.week-layout > tr > td {
+        width: 50%;
+        vertical-align: top;
+        border: none;
+        padding: 0 0 6px 0;
+    }
+
+    table.week-layout td.left {
+        padding-right: 4px;
+    }
+
+    table.week-layout td.right {
+        padding-left: 4px;
+    }
+
+    .week-block {
+        margin-top: 4px;
+        page-break-inside: avoid;
+    }
+
+    table.grid tr {
+        page-break-inside: avoid;
     }
 
     .odel-block,
@@ -160,7 +197,7 @@
     .divider {
         border: none;
         border-top: 1px solid #000;
-        margin: 14px 0;
+        margin: 3px 0;
     }
 
     .signature-block {
@@ -173,21 +210,22 @@
     }
 
     .signature-image {
-        height: 40px;
-        max-width: 160px;
+        height: 30px;
+        max-width: 140px;
         display: block;
         margin-bottom: 4px;
     }
 
     .signature-name {
         font-weight: bold;
-        margin: 4px 0 2px;
+        margin: 2px 0 1px;
     }
 
     .signature-meta {
-        font-size: 9.5pt;
+        font-size: 9pt;
         color: #333;
-        margin: 1px 0;
+        margin: 0 10px 0 0;
+        display: inline;
     }
 
     .empty-note {
@@ -209,8 +247,8 @@
         font-weight: bold;
         font-size: 12pt;
         letter-spacing: 0.5px;
-        padding: 8px;
-        margin: 0 0 16px;
+        padding: 3px;
+        margin: 0 0 6px;
     }
 
     .stamp-banner.rejected {
@@ -220,8 +258,8 @@
 
     footer.doc-footer {
         page-break-inside: avoid;
-        margin-top: 16px;
-        padding-top: 8px;
+        margin-top: 4px;
+        padding-top: 3px;
         border-top: 1px solid #999;
         font-size: 8.5pt;
         color: #444;
@@ -231,16 +269,24 @@
 </head>
 <body>
 
-    <div class="bank-details">
-        <p><strong>BANK ACCOUNT DETAILS</strong></p>
-        <p>Bank Name: {{ $data->summary->bankName ?? '-' }}</p>
-        <p>ACC No: {{ $data->summary->accountNumber ?? '-' }}</p>
-    </div>
+    {{-- Bank details beside the crest, so the header takes one band. --}}
+    <table class="header-row">
+        <tr>
+            <td class="header-bank">
+                <p><strong>BANK ACCOUNT DETAILS</strong></p>
+                <p>Bank Name: {{ $data->summary->bankName ?? '-' }}</p>
+                <p>ACC No: {{ $data->summary->accountNumber ?? '-' }}</p>
+            </td>
+            <td class="header-crest">
+                @if ($data->crestDataUri)
+                    <img src="{{ $data->crestDataUri }}" class="crest">
+                @endif
+            </td>
+            <td class="header-spacer"></td>
+        </tr>
+    </table>
 
     <div class="letterhead">
-        @if ($data->crestDataUri)
-            <img src="{{ $data->crestDataUri }}" class="crest">
-        @endif
         <div class="form-title">CLAIM FORM FOR PART-TIME APPOINTMENT</div>
     </div>
 
@@ -315,68 +361,58 @@
                 ]);
             }
 
-            $hasWeeks = $data->weekPages->first()->isNotEmpty();
         @endphp
 
-        @if (! $hasWeeks && $dutyLines->isNotEmpty())
-            {{-- No timetable sessions: no empty week grid, just the duties. --}}
-            <table class="grid week-grid">
-                <tr>
-                    <th>Duty</th>
-                    <th>No. of Hours</th>
-                </tr>
-                @foreach ($dutyLines as $line)
-                    <tr class="duty-row">
-                        <td class="date-cell">{{ $line['label'] }}</td>
-                        <td>{{ $line['hours'] }}@if ($line['note'])<br><span class="cell-note">{{ $line['note'] }}</span>@endif</td>
+        {{-- One small table per week that has entries, two per row, left to right then down. --}}
+        @if ($data->weeks->isNotEmpty())
+            <table class="week-layout">
+                @foreach ($data->weeks->chunk(2) as $pair)
+                    <tr>
+                        @foreach ($pair as $week)
+                            <td class="{{ $loop->first ? 'left' : 'right' }}">
+                                <table class="grid week-grid">
+                                    <tr>
+                                        <th colspan="2">WEEK {{ $week['start']->format('d/m') }}&ndash;{{ $week['end']->format('d/m') }}</th>
+                                    </tr>
+                                    <tr>
+                                        <th>Date</th>
+                                        <th>No. of Hours</th>
+                                    </tr>
+                                    @foreach ($week['days'] as $day)
+                                        <tr>
+                                            <td class="date-cell">{{ $day['date']->format('d/m/Y') }}</td>
+                                            <td>{{ $hoursText($day['hours']) }}</td>
+                                        </tr>
+                                    @endforeach
+                                </table>
+                            </td>
+                        @endforeach
+                        @if ($pair->count() === 1)
+                            {{-- An odd last week leaves an empty cell with no border. --}}
+                            <td class="right"></td>
+                        @endif
                     </tr>
                 @endforeach
             </table>
         @endif
 
-        @foreach ($hasWeeks ? $data->weekPages : [] as $pageIndex => $weeks)
-            <div class="week-page {{ $pageIndex > 0 ? 'continued' : '' }}">
-                @if ($pageIndex > 0)
-                    <p class="continued-marker">(continued), Claim {{ $data->claim->reference }}</p>
-                @endif
-
+        @if ($dutyLines->isNotEmpty())
+            <div class="week-block">
                 <table class="grid week-grid">
                     <tr>
-                        @foreach ($weeks as $week)
-                            <th colspan="2">WEEK {{ $week['start']->format('d/m') }}&ndash;{{ $week['end']->format('d/m') }}</th>
-                        @endforeach
+                        <th>Duty</th>
+                        <th>No. of Hours</th>
                     </tr>
-                    <tr>
-                        @foreach ($weeks as $week)
-                            <th>Date</th>
-                            <th>No. of Hours</th>
-                        @endforeach
-                    </tr>
-                    @for ($row = 0; $row < 5; $row++)
-                        <tr>
-                            @foreach ($weeks as $week)
-                                @php $day = $week['days'][$row]; @endphp
-                                <td class="date-cell">{{ $day['date']?->format('d/m/Y') }}</td>
-                                <td>{{ $day['hours'] > 0 ? rtrim(rtrim(number_format($day['hours'], 2), '0'), '.') : '' }}</td>
-                            @endforeach
+                    @foreach ($dutyLines as $line)
+                        <tr class="duty-row">
+                            {{-- An invigilation line is dated with its sitting type as the tag. --}}
+                            <td class="date-cell">{{ $line['label'] }}</td>
+                            <td>{{ $line['hours'] }}@if ($line['note'])<br><span class="cell-note">{{ $line['note'] }}</span>@endif</td>
                         </tr>
-                    @endfor
-
-                    @if ($loop->last)
-                        @foreach ($dutyLines as $line)
-                            <tr class="duty-row">
-                                {{-- An invigilation line is dated with its sitting type as the tag. --}}
-                                <td class="date-cell">{{ $line['label'] }}</td>
-                                <td>{{ $line['hours'] }}@if ($line['note'])<br><span class="cell-note">{{ $line['note'] }}</span>@endif</td>
-                                @for ($i = 1; $i < count($weeks); $i++)
-                                    <td colspan="2">&nbsp;</td>
-                                @endfor
-                            </tr>
-                        @endforeach
-                    @endif
+                    @endforeach
                 </table>
             </div>
-        @endforeach
+        @endif
 
         @if ($data->summary->overriddenSessions->isNotEmpty())
             <div class="override-block">
@@ -429,13 +465,17 @@
         <span class="field-label">(d)</span> Total contact hours of demonstrating/tutorials/lecturing during the above period:
         <strong>{{ rtrim(rtrim(number_format($data->summary->totalHours, 2), '0'), '.') }} hours</strong>
     </div>
-    @if ($data->summary->markingDuties->isNotEmpty())
-        <div class="field-line">
-            Made up of: teaching {{ $hoursText($data->summary->teachingHours()) }} hours,
-            ODeL {{ $hoursText($data->summary->odelHours()) }} hours,
-            marking {{ $hoursText($data->summary->markingHours) }} hours,
-            invigilation {{ $hoursText($data->summary->invigilationHours()) }} hours
-        </div>
+    @php
+        $madeUp = collect([
+            'teaching' => $data->summary->teachingHours(),
+            'ODeL' => $data->summary->odelHours(),
+            'marking' => $data->summary->markingHours,
+            'invigilation' => $data->summary->invigilationHours(),
+        ])->filter(fn ($hours) => (float) $hours > 0)
+            ->map(fn ($hours, $label) => $label.' '.$hoursText($hours).((float) $hours === 1.0 ? ' hour' : ' hours'));
+    @endphp
+    @if ($data->summary->markingDuties->isNotEmpty() && $madeUp->isNotEmpty())
+        <div class="field-line">Made up of: {{ $madeUp->implode(', ') }}</div>
     @endif
 
     <div class="field-line">
@@ -486,8 +526,7 @@
     <hr class="divider">
 
     <div class="section approval-section">
-        <p class="field-line"><span class="field-label">TO:</span> Executive Dean</p>
-        <p class="field-line">I approve the above payment.</p>
+        <p class="field-line"><span class="field-label">TO:</span> Executive Dean. I approve the above payment.</p>
 
         @if ($data->deanApproval && $data->deanApproval->decision)
             <div class="signature-block">
@@ -544,8 +583,23 @@
     </div>
 
     <footer class="doc-footer">
-        This is a system-generated document and does not require a physical signature.
-        Claim reference: {{ $data->claim->reference }}. Verify via the MUBAS Payment Claims system.
+        @if ($data->qrDataUri)
+            <table style="width: 100%; border-collapse: collapse;">
+                <tr>
+                    <td style="text-align: left; vertical-align: middle; font-size: 8.5pt; color: #444;">
+                        This is a system-generated document and does not require a physical signature.
+                        Claim reference: {{ $data->claim->reference }}.
+                    </td>
+                    <td style="width: 30mm; text-align: center; vertical-align: middle; font-size: 7.5pt; color: #444;">
+                        <img src="{{ $data->qrDataUri }}" style="width: 18mm; height: 18mm;"><br>
+                        Scan to verify this claim
+                    </td>
+                </tr>
+            </table>
+        @else
+            This is a system-generated document and does not require a physical signature.
+            Claim reference: {{ $data->claim->reference }}.
+        @endif
     </footer>
 
 </body>
