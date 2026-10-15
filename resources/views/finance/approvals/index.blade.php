@@ -34,16 +34,123 @@
         @endif
     @endif
 
+    {{-- Finance summary: every department, ignoring the search. --}}
+    @php $fin = $dashboard; @endphp
+    <section class="bg-white rounded-xl border border-gray-100">
+        <div class="px-5 sm:px-6 py-4 border-b border-gray-100">
+            <h2 class="text-sm font-semibold text-gray-900">Payments</h2>
+        </div>
+        <div class="p-5 sm:p-6 space-y-6">
+            <dl class="grid grid-cols-1 sm:grid-cols-3 gap-4 text-sm">
+                <div class="bg-[#f7f9fd] rounded-lg p-4">
+                    <dt class="text-gray-500">Awaiting payment</dt>
+                    <dd class="text-lg font-bold text-gray-900 mt-0.5">MWK {{ number_format($fin->awaitingAmount, 2) }}</dd>
+                    <dd class="text-gray-600">{{ $fin->awaitingCount }} claim{{ $fin->awaitingCount === 1 ? '' : 's' }}</dd>
+                </div>
+                <div class="bg-[#f7f9fd] rounded-lg p-4">
+                    <dt class="text-gray-500">Paid this month ({{ $fin->paidThisMonth['label'] }})</dt>
+                    <dd class="text-lg font-bold text-gray-900 mt-0.5">MWK {{ number_format($fin->paidThisMonth['amount'], 2) }}</dd>
+                    <dd class="text-gray-600">{{ $fin->paidThisMonth['count'] }} claim{{ $fin->paidThisMonth['count'] === 1 ? '' : 's' }}</dd>
+                </div>
+                <div class="bg-[#f7f9fd] rounded-lg p-4">
+                    <dt class="text-gray-500">Paid last month ({{ $fin->paidLastMonth['label'] }})</dt>
+                    <dd class="text-lg font-bold text-gray-900 mt-0.5">MWK {{ number_format($fin->paidLastMonth['amount'], 2) }}</dd>
+                    <dd class="text-gray-600">{{ $fin->paidLastMonth['count'] }} claim{{ $fin->paidLastMonth['count'] === 1 ? '' : 's' }}</dd>
+                </div>
+            </dl>
+
+            <div>
+                <h3 class="text-xs font-semibold uppercase tracking-wide text-gray-500">By department</h3>
+                @if ($fin->departments->isEmpty())
+                    <p class="text-sm text-gray-600 mt-2">Nothing is awaiting payment and nothing has been paid this month.</p>
+                @else
+                    {{-- Below sm: one card per department --}}
+                    <div class="sm:hidden mt-2 divide-y divide-gray-100">
+                        @foreach ($fin->departments as $row)
+                            <div class="py-3 text-sm">
+                                <p class="font-medium text-gray-900">{{ $row['name'] }}</p>
+                                <p class="text-gray-600">Awaiting {{ $row['awaiting_count'] }} &middot; MWK {{ number_format($row['awaiting_amount'], 2) }}</p>
+                                <p class="text-gray-600">Paid this month {{ $row['paid_count'] }} &middot; MWK {{ number_format($row['paid_amount'], 2) }}</p>
+                            </div>
+                        @endforeach
+                    </div>
+
+                    <div class="hidden sm:block mt-2">
+                        <table class="w-full text-left text-sm">
+                            <thead class="text-gray-500 text-xs border-b border-gray-100">
+                                <tr>
+                                    <th class="py-2 pr-3 font-medium">Department</th>
+                                    <th class="py-2 px-2 font-medium text-right">Awaiting</th>
+                                    <th class="py-2 px-2 font-medium text-right">Awaiting amount</th>
+                                    <th class="py-2 px-2 font-medium text-right">Paid this month</th>
+                                    <th class="py-2 pl-2 font-medium text-right">Paid amount</th>
+                                </tr>
+                            </thead>
+                            <tbody class="divide-y divide-gray-100">
+                                @foreach ($fin->departments as $row)
+                                    <tr>
+                                        <td class="py-2 pr-3 text-gray-900 break-words">{{ $row['name'] }}</td>
+                                        <td class="py-2 px-2 text-right">{{ $row['awaiting_count'] }}</td>
+                                        <td class="py-2 px-2 text-right whitespace-nowrap">{{ number_format($row['awaiting_amount'], 2) }}</td>
+                                        <td class="py-2 px-2 text-right">{{ $row['paid_count'] }}</td>
+                                        <td class="py-2 pl-2 text-right whitespace-nowrap">{{ number_format($row['paid_amount'], 2) }}</td>
+                                    </tr>
+                                @endforeach
+                            </tbody>
+                        </table>
+                    </div>
+                @endif
+            </div>
+        </div>
+    </section>
+
+    {{-- CSV downloads --}}
+    <section class="bg-white rounded-xl border border-gray-100 p-5 sm:p-6">
+        <h2 class="text-sm font-semibold text-gray-900">Exports</h2>
+        <div class="mt-3 grid grid-cols-1 lg:grid-cols-2 gap-5">
+            <div>
+                <p class="text-sm text-gray-600">Every claim approved by a Dean and not yet paid, with bank details.</p>
+                <a href="{{ route('finance.exports.paymentRun') }}" class="mt-2 min-h-11 inline-flex items-center bg-white border border-gray-200 hover:bg-gray-50 text-gray-700 text-sm font-medium px-4 rounded-md transition">Download payment run (CSV)</a>
+            </div>
+            <form method="GET" action="{{ route('finance.exports.paid') }}" class="space-y-2">
+                <p class="text-sm text-gray-600">Claims paid between two dates, inclusive.</p>
+                <div class="flex flex-wrap gap-2 items-end">
+                    <div>
+                        <label for="paid-from" class="text-xs text-gray-500 block mb-1">From</label>
+                        <input type="date" id="paid-from" name="from" value="{{ old('from', now('Africa/Blantyre')->startOfMonth()->toDateString()) }}" required class="w-full min-h-11 bg-[#eef1f8] border border-transparent rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#1c1669]/25">
+                    </div>
+                    <div>
+                        <label for="paid-to" class="text-xs text-gray-500 block mb-1">To</label>
+                        <input type="date" id="paid-to" name="to" value="{{ old('to', now('Africa/Blantyre')->toDateString()) }}" required class="w-full min-h-11 bg-[#eef1f8] border border-transparent rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#1c1669]/25">
+                    </div>
+                    <button type="submit" class="min-h-11 whitespace-nowrap bg-white border border-gray-200 hover:bg-gray-50 text-gray-700 text-sm font-medium px-4 rounded-md transition cursor-pointer">Download paid report (CSV)</button>
+                </div>
+                @error('from')
+                    <p class="text-sm text-red-600">{{ $message }}</p>
+                @enderror
+                @error('to')
+                    <p class="text-sm text-red-600">{{ $message }}</p>
+                @enderror
+            </form>
+        </div>
+    </section>
+
+    @include('partials.claim-search', ['action' => route('finance.approvals'), 'q' => $q])
+
     <section class="bg-white rounded-xl border border-gray-100 overflow-hidden">
         <div class="px-5 sm:px-6 py-4 border-b border-gray-100 flex items-center justify-between gap-3">
             <h2 class="text-sm font-semibold text-gray-900">Ready for payment</h2>
-            <span class="text-xs text-gray-500 shrink-0">{{ $claims->count() }} claim{{ $claims->count() === 1 ? '' : 's' }}</span>
+            <span class="text-xs text-gray-500 shrink-0">{{ $claims->total() }} claim{{ $claims->total() === 1 ? '' : 's' }}</span>
         </div>
 
         @if ($claims->isEmpty())
             <div class="p-6 sm:p-8 flex flex-col items-center text-center gap-3">
                 <span class="material-symbols-outlined text-4xl text-[#1c1669]">task_alt</span>
-                <p class="text-sm text-gray-600 max-w-sm">Nothing is waiting on you right now. Claims will appear here once a Dean approves one.</p>
+                @if ($q !== '')
+                    <p class="text-sm text-gray-600 max-w-sm">No claims match "{{ $q }}".</p>
+                @else
+                    <p class="text-sm text-gray-600 max-w-sm">Nothing is waiting on you right now. Claims will appear here once a Dean approves one.</p>
+                @endif
             </div>
         @else
             <x-bulk-approval :claims="$claims" :viewed-claim-ids="$viewedClaimIds" :bulk-approve-route="route('finance.approvals.bulkApprove')" :requires-payment-reference="true">
@@ -121,6 +228,7 @@
                     </table>
                 </div>
             </x-bulk-approval>
+            @include('partials.pager', ['paginator' => $claims])
         @endif
     </section>
 

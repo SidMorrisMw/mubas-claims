@@ -19,7 +19,7 @@ final class PaidByMonth
 {
     /**
      * @param  Builder  $claims  a claims query already scoped to the department or school
-     * @return Collection<int, array{label: string, amount: float}>
+     * @return Collection<int, array{label: string, amount: float, count: int}>
      */
     public static function last(Builder $claims, int $months = 6): Collection
     {
@@ -31,12 +31,14 @@ final class PaidByMonth
             ->where('claims.paid_at', '>=', $startUtc)
             ->get(['claims.paid_at', 'claims.total_amount'])
             ->groupBy(fn ($claim) => $claim->paid_at->copy()->timezone(ClaimDay::TIMEZONE)->format('Y-m'))
-            ->map(fn (Collection $group) => (float) $group->sum('total_amount'));
+            ->map(fn (Collection $group) => ['amount' => (float) $group->sum('total_amount'), 'count' => $group->count()]);
 
         return collect(range(0, $months - 1))->map(function (int $offset) use ($first, $totals) {
             $month = $first->copy()->addMonths($offset);
 
-            return ['label' => $month->format('M Y'), 'amount' => $totals->get($month->format('Y-m'), 0.0)];
+            $paid = $totals->get($month->format('Y-m'), ['amount' => 0.0, 'count' => 0]);
+
+            return ['label' => $month->format('M Y'), 'amount' => $paid['amount'], 'count' => $paid['count']];
         });
     }
 }

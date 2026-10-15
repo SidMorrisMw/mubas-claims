@@ -17,7 +17,7 @@
         <div class="sm:w-44">
             <label for="claim-status" class="text-sm text-gray-700 block mb-1.5">Status</label>
             <select id="claim-status" name="status" class="{{ $field }}">
-                @foreach (['all' => 'All', 'approved' => 'Approved', 'rejected' => 'Rejected', 'paid' => 'Paid'] as $value => $label)
+                @foreach (($statusOptions ?? ['all' => 'All', 'approved' => 'Approved', 'rejected' => 'Rejected', 'paid' => 'Paid']) as $value => $label)
                     <option value="{{ $value }}" @selected($status === $value)>{{ $label }}</option>
                 @endforeach
             </select>

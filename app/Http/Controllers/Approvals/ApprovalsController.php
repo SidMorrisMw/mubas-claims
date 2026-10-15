@@ -13,6 +13,7 @@ use App\Models\ClaimView;
 use App\Models\User;
 use App\Services\ClaimReviewBuilder;
 use App\Services\DeanOverviewBuilder;
+use App\Services\FinanceOverviewBuilder;
 use App\Services\HodDashboardBuilder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -35,6 +36,7 @@ class ApprovalsController extends Controller
         protected ClaimReviewBuilder $reviewBuilder,
         protected HodDashboardBuilder $dashboardBuilder,
         protected DeanOverviewBuilder $deanOverview,
+        protected FinanceOverviewBuilder $financeOverview,
     ) {}
 
     public function index(Request $request): View
@@ -58,6 +60,11 @@ class ApprovalsController extends Controller
             $claims = $this->deanOverview->queue($user, $q, self::PER_PAGE)->withQueryString();
             $groups = $this->deanOverview->queueGroups($user, $q, $claims->getCollection());
             $dashboard = $this->deanOverview->build($user, $request->integer('semester') ?: null);
+        } elseif ($stage === ApprovalStage::Finance) {
+            // Finance's queue is every school; the summary ignores the search.
+            $claims = $claims->search($q)->with('lecturer')->orderBy('submitted_at')
+                ->paginate(self::PER_PAGE)->withQueryString();
+            $dashboard = $this->financeOverview->build();
         } elseif ($stage === ApprovalStage::Hod) {
             // Search narrows the HOD's own queue; it never widens it.
             $claims = $claims->search($q)->with('lecturer')->orderBy('submitted_at')
@@ -139,7 +146,7 @@ class ApprovalsController extends Controller
         $q = Claim::searchTerm($request->query('q'));
         $status = in_array($request->query('status'), ['approved', 'rejected', 'paid'], true) ? $request->query('status') : 'all';
 
-        $paged = in_array($stage, [ApprovalStage::Hod, ApprovalStage::Dean], true);
+        $paged = in_array($stage, [ApprovalStage::Hod, ApprovalStage::Dean, ApprovalStage::Finance], true);
 
         $claims = Claim::decidedByAt($stage, $user)
             ->when($paged, fn ($query) => $query->search($q)->when($status !== 'all', fn ($qq) => match ($status) {

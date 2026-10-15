@@ -9,6 +9,7 @@ use App\Http\Controllers\Approvals\ClaimDecisionController;
 use App\Http\Controllers\Auth\InviteAcceptanceController;
 use App\Http\Controllers\BankDetailsController;
 use App\Http\Controllers\ClaimDocumentController;
+use App\Http\Controllers\Finance\ExportController as FinanceExportController;
 use App\Http\Controllers\Hod\PartTimeLecturersController;
 use App\Http\Controllers\Lecturer\ClaimBuilderController;
 use App\Http\Controllers\Lecturer\ClaimController;
@@ -126,6 +127,9 @@ Route::middleware(['auth', 'role:finance'])->prefix('finance')->name('finance.')
     // Single-segment — must stay after /approvals/history above, or that
     // literal second segment would be swallowed by {claim} instead.
     Route::get('/approvals/{claim}', [ApprovalsController::class, 'show'])->name('approvals.show');
+
+    Route::get('/exports/payment-run', [FinanceExportController::class, 'paymentRun'])->name('exports.paymentRun');
+    Route::get('/exports/paid', [FinanceExportController::class, 'paid'])->name('exports.paid');
 });
 
 Route::middleware(['auth', 'role:admin'])->prefix('admin')->name('admin.')->group(function () {
