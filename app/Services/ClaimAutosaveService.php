@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Enums\ActivityType;
 use App\Enums\InvigilationType;
 use App\Enums\SessionSource;
+use App\Exceptions\FutureSessionException;
 use App\Exceptions\NonTeachingOverrideException;
 use App\Models\Claim;
 use App\Models\SchoolClass;
@@ -54,7 +55,7 @@ class ClaimAutosaveService
      *
      * @param  array<int, array{id: int, confirmed: bool, note: ?string, override_reason?: ?string}>  $sessions
      *
-     * @throws NonTeachingOverrideException
+     * @throws NonTeachingOverrideException|FutureSessionException
      */
     protected function saveSessions(Claim $claim, array $sessions): void
     {
@@ -75,6 +76,14 @@ class ClaimAutosaveService
 
             if (! $row) {
                 continue;
+            }
+
+            // Teaching that has not happened yet is never claimable. Ticking
+            // one is refused; unticking is always allowed so it can be fixed.
+            if ((bool) $entry['confirmed'] && $row->session_date?->gt(ClaimDay::today())) {
+                throw new FutureSessionException(
+                    "The session on {$row->session_date->format('d M Y')} has not happened yet, so it cannot be claimed."
+                );
             }
 
             $updates[] = [$row, array_merge(

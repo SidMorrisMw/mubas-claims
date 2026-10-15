@@ -7,6 +7,7 @@ use App\Exceptions\ClaimNotEditableException;
 use App\Exceptions\ClaimNotReadyException;
 use App\Exceptions\ClaimOverlapException;
 use App\Exceptions\DutyDateException;
+use App\Exceptions\FutureSessionException;
 use App\Exceptions\NoApplicableRateException;
 use App\Exceptions\NonTeachingOverrideException;
 use App\Exceptions\OdelSessionDateException;
@@ -40,6 +41,9 @@ class ClaimSubmissionController extends Controller
             return redirect()->route('lecturer.claims.summary', $claim)
                 ->with('submission_error', $e->getMessage())
                 ->with('submission_error_action', ['url' => route('lecturer.claims.sessions', ['period' => $claim->periodKey()]), 'label' => 'Edit your ODeL sessions']);
+        } catch (FutureSessionException $e) {
+            return redirect()->route('lecturer.claims.sessions', ['period' => $claim->periodKey()])
+                ->with('timetable_notice', $e->getMessage());
         } catch (DutyDateException $e) {
             return redirect()->route('lecturer.claims.summary', $claim)
                 ->with('submission_error', $e->getMessage())

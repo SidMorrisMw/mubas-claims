@@ -12,6 +12,7 @@ use App\Exceptions\ClaimNotReadyException;
 use App\Exceptions\ClaimOverlapException;
 use App\Exceptions\ClaimReferenceGenerationException;
 use App\Exceptions\DutyDateException;
+use App\Exceptions\FutureSessionException;
 use App\Exceptions\NoApplicableRateException;
 use App\Exceptions\NonTeachingOverrideException;
 use App\Exceptions\OdelSessionDateException;
@@ -66,7 +67,7 @@ class ClaimSubmissionService
                 return match (true) {
                     $session->session_date === null => "{$label} has no date.",
                     $session->session_date->lt($claim->period_start) || $session->session_date->gt($claim->period_end) => "{$label} on {$session->session_date->format('d M Y')} falls outside this claim's period ({$claim->period_start->format('d M')} to {$claim->period_end->format('d M Y')}).",
-                    $session->session_date->gt(today()) => "{$label} on {$session->session_date->format('d M Y')} is in the future.",
+                    $session->session_date->gt(ClaimDay::today()) => "{$label} on {$session->session_date->format('d M Y')} is in the future.",
                     default => null,
                 };
             })
@@ -74,6 +75,30 @@ class ClaimSubmissionService
 
         if ($problems->isNotEmpty()) {
             throw new OdelSessionDateException('Fix your ODeL session dates before submitting: '.$problems->implode(' '));
+        }
+    }
+
+    /**
+     * A ticked timetable session dated after today cannot be paid. The
+     * expander never produces one; this is the server-side backstop so a
+     * stored row (an old draft, a crafted write) can never be submitted.
+     *
+     * @throws FutureSessionException
+     */
+    protected function assertNoFutureSessions(Claim $claim): void
+    {
+        $future = $claim->sessions()
+            ->where('source', SessionSource::Timetable)
+            ->where('confirmed', true)
+            ->whereDate('session_date', '>', ClaimDay::today()->toDateString())
+            ->count();
+
+        if ($future > 0) {
+            throw new FutureSessionException(
+                $future === 1
+                    ? 'One session is dated after today, so it cannot be claimed yet. Open your claim to review your sessions, then submit again.'
+                    : "{$future} sessions are dated after today, so they cannot be claimed yet. Open your claim to review your sessions, then submit again."
+            );
         }
     }
 
@@ -98,7 +123,7 @@ class ClaimSubmissionService
 
                 return match (true) {
                     $date->lt($claim->period_start) || $date->gt($claim->period_end) => "{$label} on {$date->format('d M Y')} falls outside this claim's period ({$claim->period_start->format('d M')} to {$claim->period_end->format('d M Y')}).",
-                    $date->gt(today()) => "{$label} on {$date->format('d M Y')} is in the future.",
+                    $date->gt(ClaimDay::today()) => "{$label} on {$date->format('d M Y')} is in the future.",
                     default => null,
                 };
             })
@@ -145,7 +170,7 @@ class ClaimSubmissionService
     }
 
     /**
-     * @throws ClaimNotEditableException|ClaimOverlapException|NoApplicableRateException|BankDetailsMissingException|OdelSessionDateException|NonTeachingOverrideException|DutyDateException|ClaimNotReadyException
+     * @throws ClaimNotEditableException|ClaimOverlapException|NoApplicableRateException|BankDetailsMissingException|OdelSessionDateException|NonTeachingOverrideException|DutyDateException|ClaimNotReadyException|FutureSessionException
      */
     public function submit(Claim $claim, User $lecturer): Claim
     {
@@ -183,6 +208,7 @@ class ClaimSubmissionService
                 );
             }
 
+            $this->assertNoFutureSessions($freshClaim);
             $this->assertOdelSessionDatesAreValid($freshClaim);
             $this->assertDutyDatesAreValid($freshClaim);
             $this->nonTeaching->assertSubmittable($freshClaim);

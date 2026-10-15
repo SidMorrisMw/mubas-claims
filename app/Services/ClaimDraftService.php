@@ -77,6 +77,19 @@ class ClaimDraftService
     }
 
     /**
+     * Timetable sessions dated after today are never valid on a claim; the
+     * expander cannot produce them, so one found on a stored draft (an old
+     * draft, or a changed clock) is dropped when the draft is opened.
+     */
+    public function pruneFutureSessions(Claim $claim): void
+    {
+        $claim->sessions()
+            ->where('source', SessionSource::Timetable)
+            ->whereDate('session_date', '>', ClaimDay::today()->toDateString())
+            ->delete();
+    }
+
+    /**
      * Upserts $freshSessions (from ClaimSessionExpander::expand()) against
      * the claim's already-persisted timetable sessions:
      *  - occurrences not yet persisted are inserted, confirmed by default —

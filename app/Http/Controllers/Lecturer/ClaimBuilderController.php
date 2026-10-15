@@ -119,6 +119,8 @@ class ClaimBuilderController extends Controller
             return $this->blockedView($periodLabel, 'You already have a claim that overlaps this period. Check your dashboard, or choose a different period.', $teachesOdel, $odelModules, $odelClasses, $odelBaseClasses);
         }
 
+        $this->draftService->pruneFutureSessions($claim);
+
         // A failed fetch must not take the page down: duties don't need the
         // timetable, and sessions already on the draft are still shown.
         $fetchFailed = false;

@@ -31,7 +31,7 @@ class ClaimSessionExpander
      */
     public function effectivePeriodEnd(CarbonInterface $periodEnd): CarbonInterface
     {
-        $todayEnd = Carbon::today()->endOfDay();
+        $todayEnd = ClaimDay::today()->endOfDay();
 
         return $periodEnd->gt($todayEnd) ? $todayEnd->copy() : $periodEnd->copy();
     }
@@ -161,7 +161,7 @@ class ClaimSessionExpander
             ->values();
 
         $semesters = Semester::whereIn('external_id', $semesterIds)->orderBy('start_date')->get();
-        $today = Carbon::today();
+        $today = ClaimDay::today();
 
         $monthOptions = collect();
         $semesterOptions = collect();

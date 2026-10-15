@@ -620,7 +620,7 @@
             // An ODeL session must fall inside the claim period and can't be in
             // the future. The server re-checks this on submission.
             var odelMinDate = @json($claim->period_start->toDateString());
-            var odelMaxDate = @json(min($claim->period_end->toDateString(), today()->toDateString()));
+            var odelMaxDate = @json(min($claim->period_end->toDateString(), App\Services\ClaimDay::today()->toDateString()));
             var odelPeriodText = @json($claim->period_start->format('d M').' - '.$claim->period_end->format('d M Y'));
             var odelBaseClasses = @json($odelBaseClasses->values());
             var odelModuleNames = @json($odelModules->mapWithKeys(fn ($module) => [strtoupper($module->code) => $module->name]));
