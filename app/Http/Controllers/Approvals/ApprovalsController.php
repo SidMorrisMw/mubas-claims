@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Approvals;
 
 use App\Enums\ApprovalDecision;
 use App\Enums\ApprovalStage;
+use App\Enums\ClaimStatus;
 use App\Enums\UserRole;
 use App\Http\Controllers\Controller;
 use App\Models\Claim;
@@ -11,6 +12,7 @@ use App\Models\ClaimApproval;
 use App\Models\ClaimView;
 use App\Models\User;
 use App\Services\ClaimReviewBuilder;
+use App\Services\HodDashboardBuilder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\View\View;
@@ -26,7 +28,12 @@ use Illuminate\View\View;
  */
 class ApprovalsController extends Controller
 {
-    public function __construct(protected ClaimReviewBuilder $reviewBuilder) {}
+    protected const PER_PAGE = 15;
+
+    public function __construct(
+        protected ClaimReviewBuilder $reviewBuilder,
+        protected HodDashboardBuilder $dashboardBuilder,
+    ) {}
 
     public function index(Request $request): View
     {
@@ -39,13 +46,28 @@ class ApprovalsController extends Controller
             ApprovalStage::Finance => Claim::awaitingFinanceDecision(),
         };
 
-        $claims = $claims->with('lecturer')->orderBy('submitted_at')->get();
+        $q = Claim::searchTerm($request->query('q'));
+        $dashboard = null;
+
+        if ($stage === ApprovalStage::Hod) {
+            // Search narrows the HOD's own queue; it never widens it.
+            $claims = $claims->search($q)->with('lecturer')->orderBy('submitted_at')
+                ->paginate(self::PER_PAGE)->withQueryString();
+            $dashboard = $this->dashboardBuilder->build($user, $request->integer('semester') ?: null);
+        } else {
+            $claims = $claims->with('lecturer')->orderBy('submitted_at')->get();
+        }
 
         $viewedClaimIds = ClaimView::where('user_id', $user->id)
             ->whereIn('claim_id', $claims->pluck('id'))
             ->pluck('claim_id');
 
-        return view($this->viewPrefix($user).'.index', ['claims' => $claims, 'viewedClaimIds' => $viewedClaimIds]);
+        return view($this->viewPrefix($user).'.index', [
+            'claims' => $claims,
+            'viewedClaimIds' => $viewedClaimIds,
+            'q' => $q,
+            'dashboard' => $dashboard,
+        ]);
     }
 
     public function show(Request $request, Claim $claim): View
@@ -104,7 +126,16 @@ class ApprovalsController extends Controller
         $user = $request->user();
         $stage = ApprovalStage::forRole($user->role) ?? abort(403);
 
+        $q = Claim::searchTerm($request->query('q'));
+        $status = in_array($request->query('status'), ['approved', 'rejected', 'paid'], true) ? $request->query('status') : 'all';
+
         $claims = Claim::decidedByAt($stage, $user)
+            ->when($stage === ApprovalStage::Hod, fn ($query) => $query->search($q)->when($status !== 'all', fn ($qq) => match ($status) {
+                'paid' => $qq->where('status', ClaimStatus::Paid),
+                default => $qq->whereHas('approvals', fn ($a) => $a->where('stage', $stage)
+                    ->where('approver_id', $user->id)
+                    ->where('decision', $status === 'approved' ? ApprovalDecision::Approved : ApprovalDecision::Rejected)),
+            }))
             ->with([
                 'lecturer',
                 'paymentApproval',
@@ -114,14 +145,28 @@ class ApprovalsController extends Controller
                     ->whereNotNull('decision')
                     ->orderByDesc('decided_at'),
             ])
-            ->get()
-            // Ordered by when THIS decision was made, not the claim's
-            // updated_at — which keeps moving as the claim progresses
-            // through later stages.
-            ->sortByDesc(fn (Claim $claim) => $claim->approvals->first()?->decided_at)
-            ->values();
+            ->when(
+                $stage === ApprovalStage::Hod,
+                fn ($query) => $query
+                    // Ordered by when THIS decision was made, in SQL so the
+                    // HOD's history can be paged.
+                    ->orderByDesc(ClaimApproval::query()->select('decided_at')
+                        ->whereColumn('claim_approvals.claim_id', 'claims.id')
+                        ->where('stage', $stage)
+                        ->where('approver_id', $user->id)
+                        ->whereNotNull('decision')
+                        ->orderByDesc('decided_at')
+                        ->limit(1))
+                    ->paginate(self::PER_PAGE)->withQueryString(),
+                fn ($query) => $query->get()
+                    // Ordered by when THIS decision was made, not the claim's
+                    // updated_at, which keeps moving as the claim progresses
+                    // through later stages.
+                    ->sortByDesc(fn (Claim $claim) => $claim->approvals->first()?->decided_at)
+                    ->values()
+            );
 
-        return view($this->viewPrefix($user).'.history', ['claims' => $claims]);
+        return view($this->viewPrefix($user).'.history', ['claims' => $claims, 'q' => $q, 'status' => $status]);
     }
 
     protected function viewPrefix(User $user): string

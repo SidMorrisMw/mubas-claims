@@ -148,4 +148,16 @@ class PaidClaimPageTest extends TestCase
             ->assertDontSee('Paid on')
             ->assertDontSee('Payment ref');
     }
+
+    public function test_the_payment_reference_is_found_even_when_another_stage_decided_later(): void
+    {
+        $claim = $this->paidClaim();
+        // The HOD's row is the most recent decision on the claim.
+        ClaimApproval::where('claim_id', $claim->id)->where('stage', ApprovalStage::Hod)->update(['decided_at' => '2026-11-20 08:00:00']);
+
+        $this->assertSame('PV-2026-0142', $claim->fresh()->paymentReference());
+
+        $this->actingAs($this->lecturer)->get(route('lecturer.claims.show', $claim))->assertSee('PV-2026-0142');
+        $this->actingAs($this->hod)->get(route('hod.approvals.history'))->assertSee('Payment ref PV-2026-0142');
+    }
 }

@@ -26,6 +26,8 @@
         <a href="{{ route('hod.approvals.history') }}" class="min-h-11 inline-flex items-center bg-[#1c1669] text-white text-sm font-medium px-4 rounded-md transition">History</a>
     </div>
 
+    @include('partials.claim-search', ['action' => route('hod.approvals.history'), 'q' => $q, 'status' => $status])
+
     <section class="bg-white rounded-xl border border-gray-100 overflow-hidden">
         <div class="px-5 sm:px-6 py-4 border-b border-gray-100">
             <h2 class="text-sm font-semibold text-gray-900">Claims you've processed</h2>
@@ -34,7 +36,13 @@
         @if ($claims->isEmpty())
             <div class="p-6 sm:p-8 flex flex-col items-center text-center gap-3">
                 <span class="material-symbols-outlined text-4xl text-[#1c1669]">history</span>
-                <p class="text-sm text-gray-600 max-w-sm">You haven't approved or rejected a claim yet. Decisions you make will show up here.</p>
+                @if ($q !== '')
+                    <p class="text-sm text-gray-600 max-w-sm">No claims match "{{ $q }}".</p>
+                @elseif ($status !== 'all')
+                    <p class="text-sm text-gray-600 max-w-sm">No {{ $status }} claims in your history.</p>
+                @else
+                    <p class="text-sm text-gray-600 max-w-sm">You haven't approved or rejected a claim yet. Decisions you make will show up here.</p>
+                @endif
             </div>
         @else
             {{-- Below sm: stacked cards --}}
@@ -107,6 +115,7 @@
                     </tbody>
                 </table>
             </div>
+            @include('partials.pager', ['paginator' => $claims])
         @endif
     </section>
 

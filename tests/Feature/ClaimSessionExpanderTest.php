@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\Semester;
 use App\Models\TimetableLecturer;
+use App\Services\ClaimDay;
 use App\Services\ClaimSessionExpander;
 use App\Services\TimetableApiClient;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -203,7 +204,7 @@ class ClaimSessionExpanderTest extends TestCase
 
     public function test_expansion_never_returns_dates_after_today(): void
     {
-        $today = Carbon::today();
+        $today = ClaimDay::today();
 
         TimetableLecturer::create([
             'username' => 'enkhoma',
@@ -268,7 +269,7 @@ class ClaimSessionExpanderTest extends TestCase
 
     public function test_available_periods_excludes_future_months_and_offers_no_option_for_an_unfinished_semester(): void
     {
-        $today = Carbon::today();
+        $today = ClaimDay::today();
 
         TimetableLecturer::create([
             'username' => 'enkhoma',
@@ -307,7 +308,7 @@ class ClaimSessionExpanderTest extends TestCase
 
     public function test_available_periods_offers_no_semester_option_before_it_has_started(): void
     {
-        $today = Carbon::today();
+        $today = ClaimDay::today();
 
         TimetableLecturer::create([
             'username' => 'enkhoma',

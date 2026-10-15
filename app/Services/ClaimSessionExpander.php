@@ -399,7 +399,7 @@ class ClaimSessionExpander
      * the timetable's timezone to get the date the university means; a
      * plain date string is used as it is.
      */
-    protected function parseDate(?string $value): ?Carbon
+    public function parseDate(?string $value): ?Carbon
     {
         if (! $value) {
             return null;

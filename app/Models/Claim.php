@@ -64,10 +64,13 @@ class Claim extends Model
      */
     public function paymentApproval(): HasOne
     {
+        // The constraints go inside ofMany so "latest" is chosen among the
+        // Finance rows with a reference, not among every approval.
         return $this->hasOne(ClaimApproval::class)
-            ->where('stage', ApprovalStage::Finance)
-            ->whereNotNull('payment_reference')
-            ->latestOfMany('decided_at');
+            ->ofMany(
+                ['decided_at' => 'max', 'id' => 'max'],
+                fn ($query) => $query->where('stage', ApprovalStage::Finance)->whereNotNull('payment_reference')
+            );
     }
 
     public function paymentReference(): ?string
@@ -207,6 +210,43 @@ class Claim extends Model
                 ->where('approver_id', $approver->id)
                 ->whereNotNull('decision')
         );
+    }
+
+    /**
+     * The search text as it is actually used: trimmed and capped at 100
+     * characters. Empty means no search.
+     */
+    public static function searchTerm(?string $term): string
+    {
+        return trim(mb_substr((string) $term, 0, 100));
+    }
+
+    /**
+     * Narrows an already role-scoped query to claims matching the text, by
+     * partial, case-insensitive match on the lecturer's name, the claim
+     * reference, an approval ID or the payment reference. LIKE wildcards in
+     * the text are literal. It only ever adds a condition, so it can never
+     * widen what the underlying scope allows.
+     */
+    public function scopeSearch(Builder $query, ?string $term): Builder
+    {
+        $term = static::searchTerm($term);
+
+        if ($term === '') {
+            return $query;
+        }
+
+        $like = '%'.str_replace(['!', '%', '_'], ['!!', '!%', '!_'], mb_strtolower($term)).'%';
+        $match = fn (string $column) => "LOWER({$column}) LIKE ? ESCAPE '!'";
+
+        return $query->where(function (Builder $q) use ($like, $match) {
+            $q->whereRaw($match('claims.reference'), [$like])
+                ->orWhereHas('lecturer', fn (Builder $l) => $l->whereRaw($match('users.name'), [$like]))
+                ->orWhereHas('approvals', fn (Builder $a) => $a->where(
+                    fn (Builder $x) => $x->whereRaw($match('claim_approvals.reference'), [$like])
+                        ->orWhereRaw($match('claim_approvals.payment_reference'), [$like])
+                ));
+        });
     }
 
     /**
