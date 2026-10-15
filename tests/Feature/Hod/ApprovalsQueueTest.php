@@ -103,7 +103,10 @@ class ApprovalsQueueTest extends TestCase
         $response = $this->actingAs($hod)->get(route('hod.approvals.show', $claim));
 
         $response->assertOk();
-        $response->assertSee('scheduled in this period', false);
+        // The verification line is there; the "timetable scheduled" sentence is
+        // not, because this claim has no timetable sessions to compare with.
+        $response->assertSee('teaching hours', false);
+        $response->assertDontSee('scheduled in this period', false);
         $response->assertDontSee('1234567890');
         $response->assertDontSee('National Bank of Malawi');
     }

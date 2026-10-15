@@ -11,7 +11,7 @@
     };
 @endphp
 
-<x-app-layout title="Claim {{ $claim->reference ?? '' }}">
+<x-app-layout title="{{ $claim->reference ?? 'Claim #'.$claim->id }}">
 
     <div class="bg-white rounded-xl p-5 sm:p-6 border border-gray-100 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
@@ -45,9 +45,43 @@
         </div>
     @endif
 
-    {{-- Once paid, the approval process and claim breakdown are settled —
-    the PDF (already offered above) is the durable record from here on. --}}
-    @if ($claim->status->value !== 'paid')
+    {{-- Once paid, the approval process and claim breakdown are settled, so
+    only the facts about the payment are shown; the PDF (offered above) is
+    the durable record. --}}
+    @if ($claim->status->value === 'paid')
+        @php
+            $paidOn = $claim->paid_at?->copy()->timezone('Africa/Blantyre');
+            $paymentReference = $claim->paymentReference();
+        @endphp
+        <div class="bg-white rounded-xl border border-gray-100 p-5 sm:p-6">
+            <dl class="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-4 text-sm">
+                <div>
+                    <dt class="text-gray-500">Period</dt>
+                    <dd class="font-medium text-gray-900 mt-0.5">{{ $claim->period_label ?? ($claim->period_start->format('d M Y').' to '.$claim->period_end->format('d M Y')) }}</dd>
+                </div>
+                <div>
+                    <dt class="text-gray-500">Amount</dt>
+                    <dd class="font-medium text-gray-900 mt-0.5">MWK {{ number_format((float) $claim->total_amount, 2) }}</dd>
+                </div>
+                <div>
+                    <dt class="text-gray-500">Claim reference</dt>
+                    <dd class="font-medium text-gray-900 mt-0.5 break-words">{{ $claim->reference }}</dd>
+                </div>
+                @if ($paymentReference)
+                    <div>
+                        <dt class="text-gray-500">Payment reference</dt>
+                        <dd class="font-medium text-gray-900 mt-0.5 break-words">{{ $paymentReference }}</dd>
+                    </div>
+                @endif
+                @if ($paidOn)
+                    <div>
+                        <dt class="text-gray-500">Paid on</dt>
+                        <dd class="font-medium text-gray-900 mt-0.5">{{ $paidOn->format('d M Y') }}</dd>
+                    </div>
+                @endif
+            </dl>
+        </div>
+    @else
         <div class="grid grid-cols-1 lg:grid-cols-3 gap-5 items-start">
             <div class="min-w-0 lg:col-span-2 space-y-4">
                 @include('lecturer.claims.partials.claim-timeline', ['timeline' => $timeline])

@@ -61,6 +61,13 @@
     @endif
 </div>
 
+@include('partials.marking-summary', [
+    'markingDuties' => $data->markingDuties,
+    'markingScripts' => $data->markingScripts,
+    'markingHours' => $data->markingHours,
+    'scriptsPerHour' => $data->scriptsPerHour,
+])
+
 @if ($data->duties->isNotEmpty())
     <div class="bg-white rounded-xl border border-gray-100 overflow-hidden">
         <div class="px-5 sm:px-6 py-4 border-b border-gray-100">

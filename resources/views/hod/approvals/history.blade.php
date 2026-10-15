@@ -60,6 +60,7 @@
                             @endif
                         @endif
                         <span class="inline-block {{ $badge['class'] }} text-xs font-semibold px-2.5 py-1 rounded-full mt-1">{{ $badge['label'] }}</span>
+                        @include('partials.paid-note', ['claim' => $claim])
                     </a>
                 @endforeach
             </div>
@@ -99,6 +100,7 @@
                                 <td class="px-4 py-3.5 text-gray-600 max-w-xs break-words whitespace-normal">{{ $decision?->comment ?? '—' }}</td>
                                 <td class="px-5 sm:px-6 py-3.5">
                                     <span class="inline-block {{ $badge['class'] }} text-xs font-semibold px-2.5 py-1 rounded-full">{{ $badge['label'] }}</span>
+                                    @include('partials.paid-note', ['claim' => $claim])
                                 </td>
                             </tr>
                         @endforeach

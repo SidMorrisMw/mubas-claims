@@ -302,7 +302,7 @@ class PaymentReferenceTest extends TestCase
         $this->assertStringContainsString(self::VOUCHER, $html);
     }
 
-    public function test_the_lecturers_paid_page_shows_only_the_pdf_download(): void
+    public function test_the_lecturers_paid_page_shows_the_payment_reference_and_the_pdf_download(): void
     {
         $claim = $this->makeClaim(paidWith: self::VOUCHER);
 
@@ -310,7 +310,8 @@ class PaymentReferenceTest extends TestCase
 
         $response->assertOk();
         $response->assertSee('Download PDF', false);
-        $response->assertDontSee('Payment ref');
+        $response->assertSee('Payment reference');
+        $response->assertSee(self::VOUCHER);
         $response->assertDontSee('Back to dashboard');
     }
 }

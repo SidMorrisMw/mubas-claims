@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Enums\ActivityType;
 use App\Models\Claim;
 use Illuminate\Support\Collection;
 
@@ -38,7 +39,26 @@ final readonly class ClaimSummaryData
         public ?int $scriptsPerHour = null,
         /** Claimed timetable sessions that carry a stored non-teaching override. */
         public Collection $overriddenSessions = new Collection,
+        /** Marking rows paid from scripts (empty for a legacy claim), shown as one block. */
+        public Collection $markingDuties = new Collection,
     ) {}
+
+    public function teachingHours(): float
+    {
+        return (float) $this->confirmedSessions->sum('hours');
+    }
+
+    public function odelHours(): float
+    {
+        return (float) $this->odelSessions->sum('hours');
+    }
+
+    public function invigilationHours(): float
+    {
+        return (float) $this->duties
+            ->filter(fn ($duty) => $duty->activity_type === ActivityType::Invigilation)
+            ->sum('hours');
+    }
 
     public function hasBankDetails(): bool
     {

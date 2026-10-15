@@ -107,6 +107,7 @@ class ApprovalsController extends Controller
         $claims = Claim::decidedByAt($stage, $user)
             ->with([
                 'lecturer',
+                'paymentApproval',
                 'approvals' => fn ($query) => $query
                     ->where('stage', $stage)
                     ->where('approver_id', $user->id)

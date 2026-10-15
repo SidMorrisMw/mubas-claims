@@ -6,6 +6,7 @@ use App\Enums\ActivityType;
 use App\Enums\SessionSource;
 use App\Models\AppSetting;
 use App\Models\Claim;
+use App\Models\ClaimSession;
 use Illuminate\Support\Collection;
 
 /**
@@ -65,6 +66,19 @@ class ClaimTotalCalculator
     }
 
     /**
+     * Whether a row is marking that is paid from its scripts. Without a
+     * scripts-per-hour (a legacy claim) no row is: marking rows are then
+     * ordinary duties with their stored hours.
+     */
+    public function isScriptMarking(ClaimSession $row, ?int $scriptsPerHour): bool
+    {
+        return $scriptsPerHour !== null
+            && $row->source === SessionSource::Manual
+            && ! $row->is_odel
+            && $row->activity_type === ActivityType::Marking;
+    }
+
+    /**
      * Totals for a persisted claim, worked out from its confirmed rows.
      *
      * @return array{teaching_hours: float, duty_hours: float, odel_hours: float, marking_hours: float, marking_scripts: int, scripts_per_hour: ?int, total_hours: float, rate_per_hour: float, total_amount: float}
@@ -73,10 +87,7 @@ class ClaimTotalCalculator
     {
         $rows = $claim->sessions()->where('confirmed', true)->get();
 
-        $isMarking = fn ($row) => $scriptsPerHour !== null
-            && $row->source === SessionSource::Manual
-            && ! $row->is_odel
-            && $row->activity_type === ActivityType::Marking;
+        $isMarking = fn ($row) => $this->isScriptMarking($row, $scriptsPerHour);
 
         $markingRows = $rows->filter($isMarking);
         $rest = $rows->reject($isMarking);

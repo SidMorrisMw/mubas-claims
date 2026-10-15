@@ -29,7 +29,7 @@ final readonly class ClaimReviewData
         public ?string $qualificationLabel,
         public float $totalHours,
         public float $totalAmount,
-        public float $scheduledHours,
+        public ?float $scheduledHours,
         public float $teachingHours,
         public float $dutyHours,
         public float $odelHours,
@@ -40,5 +40,8 @@ final readonly class ClaimReviewData
         public float $markingHours = 0.0,
         public int $markingScripts = 0,
         public ?int $scriptsPerHour = null,
+        /** Marking rows paid from scripts (empty for a legacy claim), shown as one block. */
+        public Collection $markingDuties = new Collection,
+        public float $invigilationHours = 0.0,
     ) {}
 }

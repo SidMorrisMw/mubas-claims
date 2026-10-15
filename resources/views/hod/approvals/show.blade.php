@@ -19,17 +19,7 @@
 
     {{-- Verification aid — the first thing to read, turns arithmetic into a glance. --}}
     <div class="bg-[#f7f9fd] border border-gray-100 rounded-xl px-5 py-4">
-        <p class="text-sm text-gray-700">
-            Timetable shows <strong class="text-gray-900">{{ $hoursFmt($data->scheduledHours) }} hours</strong> scheduled in this period.
-            @if ($data->odelSessions->isNotEmpty())
-                This claim has <strong class="text-gray-900">{{ $hoursFmt($data->teachingHours) }} teaching hours</strong>,
-                <strong class="text-gray-900">{{ $hoursFmt($data->dutyHours) }} duty hours</strong>
-                and <strong class="text-gray-900">{{ $hoursFmt($data->odelHours) }} ODeL hours</strong>.
-            @else
-                This claim has <strong class="text-gray-900">{{ $hoursFmt($data->teachingHours) }} teaching hours</strong>
-                and <strong class="text-gray-900">{{ $hoursFmt($data->dutyHours) }} duty hours</strong>.
-            @endif
-        </p>
+        @include('partials.review-hours-line', ['data' => $data, 'hoursFmt' => $hoursFmt])
     </div>
 
     <x-non-teaching-callout :sessions="$data->overriddenSessions" />
@@ -43,6 +33,8 @@
                 <p class="text-sm text-gray-500 mt-1">{{ $claim->period_start->format('d M Y') }} &ndash; {{ $claim->period_end->format('d M Y') }} &middot; submitted {{ $claim->submitted_at?->format('d M Y, g:i A') }}</p>
             </div>
 
+            {{-- Nothing scheduled and nothing claimed: no card. Scheduled but unclaimed stays visible. --}}
+            @if ($data->allTimetableSessions->isNotEmpty())
             <div class="bg-white rounded-xl border border-gray-100 overflow-hidden">
                 <div class="px-5 sm:px-6 py-4 border-b border-gray-100">
                     <h3 class="text-sm font-semibold text-gray-900">Teaching sessions</h3>
@@ -107,6 +99,15 @@
                     </div>
                 </details>
             </div>
+            @endif
+
+            @include('partials.marking-summary', [
+                'markingDuties' => $data->markingDuties,
+                'markingScripts' => $data->markingScripts,
+                'markingHours' => $data->markingHours,
+                'scriptsPerHour' => $data->scriptsPerHour,
+                'showEvidence' => true,
+            ])
 
             @if ($data->duties->isNotEmpty())
                 <div class="bg-white rounded-xl border border-gray-100 overflow-hidden">

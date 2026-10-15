@@ -35,7 +35,12 @@ class ClaimSummaryBuilder
             ->sortBy('session_date')
             ->values();
 
-        $duties = $claim->duties();
+        $scriptsPerHour = $this->calculator->scriptsPerHourFor($claim);
+        $allDuties = $claim->duties();
+        // Marking paid from scripts is shown as its own block; the other
+        // duties keep their card. A legacy claim has no such rows.
+        $markingDuties = $allDuties->filter(fn (ClaimSession $d) => $this->calculator->isScriptMarking($d, $scriptsPerHour))->values();
+        $duties = $allDuties->reject(fn (ClaimSession $d) => $markingDuties->contains('id', $d->id))->values();
         $odelSessions = $claim->odelSessions();
 
         $moduleSummaries = $confirmedSessions
@@ -65,8 +70,6 @@ class ClaimSummaryBuilder
             ])
             ->sortBy('module_code')
             ->values();
-
-        $scriptsPerHour = $this->calculator->scriptsPerHourFor($claim);
 
         if ($claim->isEditable()) {
             // Draft or rejected-and-being-revised: rate and bank details
@@ -114,6 +117,7 @@ class ClaimSummaryBuilder
             markingHours: $totals['marking_hours'],
             markingScripts: $totals['marking_scripts'],
             scriptsPerHour: $scriptsPerHour,
+            markingDuties: $markingDuties,
             bankName: $bankName,
             bankBranch: $bankBranch,
             accountNumber: $accountNumber,

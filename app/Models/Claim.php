@@ -15,6 +15,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Support\Collection;
 
 #[ObservedBy(ClaimObserver::class)]
@@ -55,6 +56,23 @@ class Claim extends Model
     public function approvals(): HasMany
     {
         return $this->hasMany(ClaimApproval::class);
+    }
+
+    /**
+     * The Finance approval that recorded the payment reference. Null for a
+     * claim paid before references existed, or one that is not paid.
+     */
+    public function paymentApproval(): HasOne
+    {
+        return $this->hasOne(ClaimApproval::class)
+            ->where('stage', ApprovalStage::Finance)
+            ->whereNotNull('payment_reference')
+            ->latestOfMany('decided_at');
+    }
+
+    public function paymentReference(): ?string
+    {
+        return $this->paymentApproval?->payment_reference;
     }
 
     /**

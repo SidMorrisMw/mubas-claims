@@ -150,6 +150,13 @@
         font-weight: bold;
     }
 
+    /* The scripts note under a marking line's hours: smaller, so the hours
+       figure Finance reads first stays the prominent part of the cell. */
+    .cell-note {
+        font-size: 8pt;
+        font-weight: normal;
+    }
+
     .divider {
         border: none;
         border-top: 1px solid #000;
@@ -226,8 +233,8 @@
 
     <div class="bank-details">
         <p><strong>BANK ACCOUNT DETAILS</strong></p>
-        <p>Bank Name: {{ $data->summary->bankName ?? '—' }}</p>
-        <p>ACC No: {{ $data->summary->accountNumber ?? '—' }}</p>
+        <p>Bank Name: {{ $data->summary->bankName ?? '-' }}</p>
+        <p>ACC No: {{ $data->summary->accountNumber ?? '-' }}</p>
     </div>
 
     <div class="letterhead">
@@ -253,6 +260,8 @@
         <span class="field-label">(a)</span> Name of Demonstrator/Lecturer: {{ $data->claim->lecturer->name }}
     </div>
 
+    {{-- Course and student counts only make sense with timetable sessions. --}}
+    @if ($data->claim->sessions->where('source', \App\Enums\SessionSource::Timetable)->isNotEmpty())
     <div class="section">
         <p class="section-heading">(b) Details of demonstrating or part-time lectures/tutorials</p>
 
@@ -261,13 +270,13 @@
                 <tr>
                     <th>Course (Code &amp; No.)</th>
                     @foreach ($columns as $column)
-                        <td>{{ trim(($column['class_code'] ?? '').' '.($column['module_code'] ?? $column['module_name'] ?? '—')) }}</td>
+                        <td>{{ trim(($column['class_code'] ?? '').' '.($column['module_code'] ?? $column['module_name'] ?? '-')) }}</td>
                     @endforeach
                 </tr>
                 <tr>
                     <th>Number of students</th>
                     @foreach ($columns as $column)
-                        <td>{{ $column['student_count'] ?? '—' }}</td>
+                        <td>{{ $column['student_count'] ?? '-' }}</td>
                     @endforeach
                 </tr>
             </table>
@@ -278,11 +287,54 @@
             </table>
         @endforelse
     </div>
+    @endif
 
     <div class="section">
         <p class="section-heading">(c) Actual daily contact hours of demonstrating/tutorial/lecturing</p>
 
-        @foreach ($data->weekPages as $pageIndex => $weeks)
+        @php
+            $hoursText = fn ($h) => rtrim(rtrim(number_format((float) $h, 2), '0'), '.');
+            $summary = $data->summary;
+
+            // One line per other duty, and every marking row combined into
+            // one: "Marking" with the derived hours and the scripts in brackets.
+            $dutyLines = $summary->duties->map(function ($duty) use ($hoursText) {
+                $label = $duty->invigilation_type
+                    ? trim(($duty->session_date?->format('d/m/Y') ?? '').' '.$duty->invigilation_type->label())
+                    : $duty->activity_type->label().($duty->description ? ', '.$duty->description : '');
+
+                return ['label' => $label, 'hours' => $hoursText($duty->hours), 'note' => null];
+            })->values();
+
+            if ($summary->markingDuties->isNotEmpty()) {
+                $markedHours = $hoursText($summary->markingHours);
+                $dutyLines->push([
+                    'label' => 'Marking',
+                    'hours' => $markedHours.($markedHours === '1' ? ' hour' : ' hours'),
+                    'note' => '('.$summary->markingScripts.($summary->markingScripts === 1 ? ' script' : ' scripts').' marked)',
+                ]);
+            }
+
+            $hasWeeks = $data->weekPages->first()->isNotEmpty();
+        @endphp
+
+        @if (! $hasWeeks && $dutyLines->isNotEmpty())
+            {{-- No timetable sessions: no empty week grid, just the duties. --}}
+            <table class="grid week-grid">
+                <tr>
+                    <th>Duty</th>
+                    <th>No. of Hours</th>
+                </tr>
+                @foreach ($dutyLines as $line)
+                    <tr class="duty-row">
+                        <td class="date-cell">{{ $line['label'] }}</td>
+                        <td>{{ $line['hours'] }}@if ($line['note'])<br><span class="cell-note">{{ $line['note'] }}</span>@endif</td>
+                    </tr>
+                @endforeach
+            </table>
+        @endif
+
+        @foreach ($hasWeeks ? $data->weekPages : [] as $pageIndex => $weeks)
             <div class="week-page {{ $pageIndex > 0 ? 'continued' : '' }}">
                 @if ($pageIndex > 0)
                     <p class="continued-marker">(continued), Claim {{ $data->claim->reference }}</p>
@@ -311,15 +363,11 @@
                     @endfor
 
                     @if ($loop->last)
-                        @foreach ($data->summary->duties as $duty)
+                        @foreach ($dutyLines as $line)
                             <tr class="duty-row">
-                                @if ($duty->invigilation_type)
-                                    {{-- A dated line with the sitting type as its tag, e.g. "23/05/2026 Deferred". --}}
-                                    <td class="date-cell">{{ $duty->session_date?->format('d/m/Y') }} {{ $duty->invigilation_type->label() }}</td>
-                                @else
-                                    <td class="date-cell">{{ $duty->activity_type->label() }}{{ $duty->description ? ', '.$duty->description : '' }}</td>
-                                @endif
-                                <td>{{ rtrim(rtrim(number_format((float) $duty->hours, 2), '0'), '.') }}</td>
+                                {{-- An invigilation line is dated with its sitting type as the tag. --}}
+                                <td class="date-cell">{{ $line['label'] }}</td>
+                                <td>{{ $line['hours'] }}@if ($line['note'])<br><span class="cell-note">{{ $line['note'] }}</span>@endif</td>
                                 @for ($i = 1; $i < count($weeks); $i++)
                                     <td colspan="2">&nbsp;</td>
                                 @endfor
@@ -366,7 +414,7 @@
                 </tr>
                 @foreach ($data->summary->odelSessions->sortBy(fn ($odel) => $odel->session_date?->timestamp ?? PHP_INT_MAX) as $odel)
                     <tr>
-                        <td class="date-cell">{{ $odel->session_date?->format('d/m/Y') ?? '—' }}</td>
+                        <td class="date-cell">{{ $odel->session_date?->format('d/m/Y') ?? '-' }}</td>
                         <td>{{ $odel->module_name ?: $odel->module_code ?: 'Module not set' }}{{ $odel->module_code && $odel->module_name ? ' ('.$odel->module_code.')' : '' }}</td>
                         <td>{{ $odel->class_code ?: '—' }}</td>
                         <td>{{ rtrim(rtrim(number_format((float) $odel->hours, 2), '0'), '.') }}</td>
@@ -381,6 +429,14 @@
         <span class="field-label">(d)</span> Total contact hours of demonstrating/tutorials/lecturing during the above period:
         <strong>{{ rtrim(rtrim(number_format($data->summary->totalHours, 2), '0'), '.') }} hours</strong>
     </div>
+    @if ($data->summary->markingDuties->isNotEmpty())
+        <div class="field-line">
+            Made up of: teaching {{ $hoursText($data->summary->teachingHours()) }} hours,
+            ODeL {{ $hoursText($data->summary->odelHours()) }} hours,
+            marking {{ $hoursText($data->summary->markingHours) }} hours,
+            invigilation {{ $hoursText($data->summary->invigilationHours()) }} hours
+        </div>
+    @endif
 
     <div class="field-line">
         <span class="field-label">(e)</span> Rate per hour K {{ number_format((float) $data->summary->ratePerHour, 2) }}
@@ -392,7 +448,7 @@
         @endif
         <p class="field-line">
             Signature of Claimant: {{ $data->claim->lecturer->name }}
-            &nbsp;&nbsp;&nbsp; Date: {{ $data->claim->submitted_at?->format('d/m/Y') ?? '—' }}
+            &nbsp;&nbsp;&nbsp; Date: {{ $data->claim->submitted_at?->format('d/m/Y') ?? '-' }}
         </p>
     </div>
 

@@ -2,11 +2,13 @@
 
 namespace App\Services;
 
+use App\Enums\ActivityType;
 use App\Enums\SessionSource;
 use App\Models\Claim;
 use App\Models\ClaimSession;
 use App\Models\Department;
 use Illuminate\Support\Collection;
+use Throwable;
 
 /**
  * Builds the read-only view model for a reviewer looking at one claim —
@@ -34,7 +36,10 @@ class ClaimReviewBuilder
 
         $confirmedSessions = $timetableSessions->where('confirmed', true)->values();
 
-        $duties = $claim->duties();
+        $scriptsPerHour = $this->calculator->scriptsPerHourFor($claim);
+        $allDuties = $claim->duties();
+        $markingDuties = $allDuties->filter(fn (ClaimSession $d) => $this->calculator->isScriptMarking($d, $scriptsPerHour))->values();
+        $duties = $allDuties->reject(fn (ClaimSession $d) => $markingDuties->contains('id', $d->id))->values();
         $odelSessions = $claim->odelSessions();
 
         $moduleSummaries = $confirmedSessions
@@ -67,18 +72,25 @@ class ClaimReviewBuilder
 
         // Same formula as submission, from the frozen snapshot: a legacy
         // claim (null snapshot) comes out exactly as it was stored.
-        $totals = $this->calculator->forClaim($claim, $claim->rate_snapshot ?? 0, $this->calculator->scriptsPerHourFor($claim));
+        $totals = $this->calculator->forClaim($claim, $claim->rate_snapshot ?? 0, $scriptsPerHour);
 
         $department = $lecturer->department_code
             ? Department::where('code', $lecturer->department_code)->first()
             : null;
 
-        $scheduledHours = 0.0;
+        // The "timetable scheduled" figure is only meaningful for a claim
+        // with timetable sessions, and is a nicety: if the live call fails
+        // it is left out rather than failing the review page.
+        $scheduledHours = null;
 
-        if ($lecturer->timetable_username) {
-            $scheduledHours = (float) $this->expander
-                ->expand($lecturer->timetable_username, $claim->period_start, $claim->period_end)
-                ->sum('hours');
+        if ($lecturer->timetable_username && $timetableSessions->isNotEmpty()) {
+            try {
+                $scheduledHours = (float) $this->expander
+                    ->expand($lecturer->timetable_username, $claim->period_start, $claim->period_end)
+                    ->sum('hours');
+            } catch (Throwable) {
+                $scheduledHours = null;
+            }
         }
 
         // Chronological, decided-only — a Dean sees the HOD's decision in
@@ -105,12 +117,16 @@ class ClaimReviewBuilder
             totalAmount: (float) $claim->total_amount,
             scheduledHours: $scheduledHours,
             teachingHours: (float) $confirmedSessions->sum('hours'),
-            dutyHours: $totals['duty_hours'] + $totals['marking_hours'],
+            dutyHours: $totals['duty_hours'],
             odelHours: (float) $odelSessions->sum('hours'),
             decidedApprovals: $decidedApprovals,
             markingHours: $totals['marking_hours'],
             markingScripts: $totals['marking_scripts'],
             scriptsPerHour: $totals['scripts_per_hour'],
+            markingDuties: $markingDuties,
+            invigilationHours: (float) $duties
+                ->filter(fn (ClaimSession $d) => $d->activity_type === ActivityType::Invigilation)
+                ->sum('hours'),
             // Stored values only, never recomputed from the current periods.
             overriddenSessions: $confirmedSessions
                 ->filter(fn (ClaimSession $s) => filled($s->override_reason))

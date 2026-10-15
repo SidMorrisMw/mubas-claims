@@ -231,4 +231,25 @@ class MarkingBuilderTest extends TestCase
             ],
         ])->assertOk()->assertJsonPath('total_hours', 4.5);
     }
+
+    public function test_the_header_asks_for_duties_when_there_are_no_timetable_sessions(): void
+    {
+        $this->builder()
+            ->assertOk()
+            ->assertSee('Add your marking, invigilation or other duties below.')
+            ->assertDontSee('Confirm the sessions you actually taught.');
+    }
+
+    public function test_the_header_keeps_its_wording_when_sessions_exist(): void
+    {
+        $this->claim->sessions()->create([
+            'source' => 'timetable', 'activity_type' => 'teaching', 'session_date' => '2026-11-02', 'day' => 'Monday',
+            'time' => '07:30 - 09:20', 'module_code' => 'CS101', 'class_code' => 'BSE1', 'hours' => 2, 'confirmed' => true,
+        ]);
+
+        $this->builder()
+            ->assertOk()
+            ->assertSee('Confirm the sessions you actually taught.')
+            ->assertDontSee('Add your marking, invigilation or other duties below.');
+    }
 }

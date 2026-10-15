@@ -4,7 +4,13 @@
         <div>
             <p class="text-xs text-gray-500">New claim</p>
             <h1 class="text-lg font-bold text-gray-900 mt-0.5">{{ $periodLabel }}</h1>
-            <p class="text-sm text-gray-500 mt-1">Confirm the sessions you actually taught. Untick anything that didn't run.</p>
+            <p class="text-sm text-gray-500 mt-1">
+                @if ($claim !== null && $sessionsByWeek->isEmpty())
+                    Add your marking, invigilation or other duties below.
+                @else
+                    Confirm the sessions you actually taught. Untick anything that didn't run.
+                @endif
+            </p>
         </div>
         <a href="{{ route('lecturer.claims.create') }}" class="min-h-11 inline-flex items-center justify-center bg-white border border-gray-200 hover:bg-gray-50 text-gray-700 text-sm font-medium px-4 rounded-md transition shrink-0">Change period</a>
     </div>
