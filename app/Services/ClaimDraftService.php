@@ -10,6 +10,9 @@ use App\Models\Claim;
 use App\Models\ClaimSession;
 use App\Models\User;
 use Carbon\CarbonInterface;
+use DomainException;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Collection;
 
 /**
@@ -66,7 +69,7 @@ class ClaimDraftService
             );
         }
 
-        return Claim::create([
+        $claim = Claim::create([
             'lecturer_id' => $lecturer->id,
             'period_type' => $periodType,
             'period_start' => $periodStart,
@@ -74,6 +77,85 @@ class ClaimDraftService
             'period_label' => $periodLabel,
             'status' => ClaimStatus::Draft,
         ]);
+
+        $this->archiveSuperseded($claim);
+
+        return $claim;
+    }
+
+    /**
+     * Permanently removes a draft and everything under it: its sessions,
+     * duties and uploaded evidence. Refused for anything that is not a
+     * draft, or that already has an approval record.
+     *
+     * @throws DomainException
+     */
+    public function deleteDraft(Claim $claim): void
+    {
+        if ($claim->status !== ClaimStatus::Draft) {
+            throw new DomainException('Only a draft can be deleted. This claim has already been submitted.');
+        }
+
+        if ($claim->approvals()->exists()) {
+            throw new DomainException('This draft has an approval record, so it cannot be deleted.');
+        }
+
+        $paths = $claim->sessions()->whereNotNull('evidence_path')->pluck('evidence_path')->all();
+        $id = $claim->id;
+        $reference = $claim->reference;
+
+        DB::transaction(function () use ($claim) {
+            $claim->sessions()->delete();
+            $claim->delete();
+        });
+
+        // After the commit: a failed delete rolls nothing back, a rolled-back one deletes no file.
+        if ($paths !== []) {
+            Storage::disk('local')->delete($paths);
+        }
+
+        app(AuditLog::class)->record('claim.deleted', 'Deleted a draft claim', null, ['claim_id' => $id, 'reference' => $reference]);
+    }
+
+    /**
+     * Removes a returned claim from the lecturer's own lists. Nothing else
+     * reads archived_at, so reviewers and totals are unchanged.
+     *
+     * @throws DomainException
+     */
+    public function archive(Claim $claim): void
+    {
+        if ($claim->status !== ClaimStatus::Rejected) {
+            throw new DomainException('Only a returned claim can be removed from your list.');
+        }
+
+        Claim::whereKey($claim->id)->update(['archived_at' => now()]);
+
+        app(AuditLog::class)->record('claim.archived', 'Removed a returned claim from the lecturer list', $claim, ['claim_id' => $claim->id, 'reference' => $claim->reference]);
+    }
+
+    /**
+     * When a NEW claim comes to cover a period, an older returned claim of
+     * the same lecturer over it can no longer be revised, so it is archived.
+     * Never the claim itself: a resubmission keeps its own row.
+     */
+    public function archiveSuperseded(Claim $newer): void
+    {
+        $older = Claim::query()
+            ->where('lecturer_id', $newer->lecturer_id)
+            ->where('status', ClaimStatus::Rejected)
+            ->whereNull('archived_at')
+            ->where('id', '!=', $newer->id)
+            ->where('period_start', '<=', $newer->period_end)
+            ->where('period_end', '>=', $newer->period_start)
+            ->where(fn ($q) => $q->where('created_at', '<', $newer->created_at)
+                ->orWhere(fn ($tie) => $tie->where('created_at', $newer->created_at)->where('id', '<', $newer->id)))
+            ->get();
+
+        foreach ($older as $claim) {
+            Claim::whereKey($claim->id)->update(['archived_at' => now()]);
+            app(AuditLog::class)->record('claim.archived', 'A returned claim was replaced by a newer claim for the same period', $claim, ['claim_id' => $claim->id, 'reference' => $claim->reference]);
+        }
     }
 
     /**

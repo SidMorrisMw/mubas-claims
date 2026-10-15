@@ -11,6 +11,13 @@
             <h2 class="text-lg font-bold text-gray-900">Your account isn't linked to the timetable system yet</h2>
             <p class="text-sm text-gray-600">Contact your Head of Department so they can link your account before starting a claim.</p>
         </div>
+    @elseif ($allTaken)
+        <div class="bg-white rounded-xl border border-gray-100 p-8 sm:p-10 flex flex-col items-center text-center gap-3 max-w-lg mx-auto">
+            <span class="material-symbols-outlined text-4xl text-[#1c1669]">event_available</span>
+            <h2 class="text-lg font-bold text-gray-900">You already have a claim for every period</h2>
+            <p class="text-sm text-gray-600">There is no period left to start a new claim for. Open My claims to follow or continue the ones you have.</p>
+            <a href="{{ route('lecturer.dashboard') }}" class="min-h-11 inline-flex items-center justify-center bg-[#1c1669] hover:bg-[#15114f] text-white text-sm font-semibold px-5 rounded-md transition mt-2">My claims</a>
+        </div>
     @elseif ($periods->isEmpty())
         <div class="bg-white rounded-xl border border-gray-100 p-8 sm:p-10 flex flex-col items-center text-center gap-3 max-w-lg mx-auto">
             <span class="material-symbols-outlined text-4xl text-[#1c1669]">event_busy</span>
@@ -54,6 +61,10 @@
 
                 <button type="submit" class="w-full min-h-11 bg-[#1c1669] hover:bg-[#15114f] text-white text-sm font-semibold rounded-md transition cursor-pointer">Continue</button>
             </form>
+
+            @if ($someTaken)
+                <p class="px-5 sm:px-6 pb-5 text-xs text-gray-500">Periods you already have a claim for are not listed. See <a href="{{ route('lecturer.dashboard') }}" class="font-semibold text-[#148bc2]">My claims</a>.</p>
+            @endif
         </div>
 
         <div id="period-loading-overlay" class="hidden fixed inset-0 z-50 bg-white/90 flex flex-col items-center justify-center gap-3">

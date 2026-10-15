@@ -13,6 +13,7 @@ use App\Models\Module;
 use App\Models\SchoolClass;
 use App\Models\Semester;
 use App\Services\ClaimDraftService;
+use App\Services\ClaimOverlapGuard;
 use App\Services\ClaimSessionExpander;
 use App\Services\ClaimTotalCalculator;
 use App\Services\NonTeachingPeriods;
@@ -32,6 +33,7 @@ class ClaimBuilderController extends Controller
         protected RosterImporter $rosterImporter,
         protected ClaimDraftService $draftService,
         protected NonTeachingPeriods $periods,
+        protected ClaimOverlapGuard $overlapGuard,
     ) {}
 
     public function selectPeriod(Request $request): View
@@ -39,12 +41,19 @@ class ClaimBuilderController extends Controller
         $user = $request->user();
 
         if (! $user->timetable_username) {
-            return view('lecturer.claims.create', ['notLinked' => true, 'periods' => collect()]);
+            return view('lecturer.claims.create', ['notLinked' => true, 'periods' => collect(), 'allTaken' => false, 'someTaken' => false]);
         }
+
+        // Periods this lecturer already has a blocking claim for are not
+        // offered; the server-side refusal stays as the safety net.
+        $all = $this->expander->availablePeriods($user->timetable_username);
+        $periods = $this->overlapGuard->free($user, $all);
 
         return view('lecturer.claims.create', [
             'notLinked' => false,
-            'periods' => $this->expander->availablePeriods($user->timetable_username),
+            'periods' => $periods,
+            'allTaken' => $all->isNotEmpty() && $periods->isEmpty(),
+            'someTaken' => $periods->count() < $all->count(),
         ]);
     }
 

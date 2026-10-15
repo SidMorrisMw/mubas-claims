@@ -74,7 +74,7 @@ class ClaimTrackRedirectTest extends TestCase
     public function test_it_shows_a_picker_when_there_are_only_past_claims(): void
     {
         $lecturer = $this->makeLecturer();
-        $rejected = $this->makeClaim($lecturer, 'rejected', ['submitted_at' => now()->subDays(10)]);
+        $rejected = $this->makeClaim($lecturer, 'rejected', ['submitted_at' => now()->subDays(10), 'period_start' => '2026-07-01', 'period_end' => '2026-07-31', 'period_label' => 'July 2026']);
         $paid = $this->makeClaim($lecturer, 'paid', ['submitted_at' => now()->subDay(), 'paid_at' => now()]);
 
         $response = $this->actingAs($lecturer)->get(route('lecturer.claims.track'));

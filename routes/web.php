@@ -62,6 +62,7 @@ Route::middleware(['auth', 'role:lecturer'])->prefix('lecturer')->name('lecturer
     Route::post('/claims/{claim}/refresh-sessions', [ClaimDraftController::class, 'refreshSessions'])->name('claims.refreshSessions');
     Route::delete('/claims/{claim}/sessions/{session}', [ClaimDraftController::class, 'destroySession'])->name('claims.destroySession');
     Route::delete('/claims/{claim}', [ClaimDraftController::class, 'destroy'])->name('claims.destroy');
+    Route::post('/claims/{claim}/archive', [ClaimDraftController::class, 'archive'])->name('claims.archive');
 
     Route::get('/claims/{claim}/summary', [ClaimSummaryController::class, 'show'])->name('claims.summary');
     Route::post('/claims/{claim}/submit', [ClaimSubmissionController::class, 'store'])->name('claims.submit');

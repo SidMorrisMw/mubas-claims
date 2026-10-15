@@ -19,7 +19,9 @@ class LecturerClaimsOverviewBuilder
 
     public function build(User $lecturer): LecturerClaimsOverviewData
     {
-        $mine = fn (): Builder => Claim::query()->where('claims.lecturer_id', $lecturer->id);
+        // The lecturer's own lists and counts leave out claims they removed
+        // and returned claims a newer claim has replaced.
+        $mine = fn (): Builder => Claim::query()->where('claims.lecturer_id', $lecturer->id)->visibleToLecturer();
 
         $semesters = $this->semesters->withClaims($mine());
         $selected = $this->semesters->select($semesters, null);

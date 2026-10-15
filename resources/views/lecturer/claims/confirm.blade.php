@@ -12,7 +12,16 @@
                 @endif
             </p>
         </div>
-        <a href="{{ route('lecturer.claims.create') }}" class="min-h-11 inline-flex items-center justify-center bg-white border border-gray-200 hover:bg-gray-50 text-gray-700 text-sm font-medium px-4 rounded-md transition shrink-0">Change period</a>
+        <div class="flex flex-wrap items-center gap-2 shrink-0">
+            <a href="{{ route('lecturer.claims.create') }}" class="min-h-11 inline-flex items-center justify-center bg-white border border-gray-200 hover:bg-gray-50 text-gray-700 text-sm font-medium px-4 rounded-md transition">Change period</a>
+            @if (isset($claim) && $claim->status->value === 'draft')
+                <form method="POST" action="{{ route('lecturer.claims.destroy', $claim) }}" onsubmit="return confirm('Delete this draft? All confirmed sessions, student counts, duties and evidence you have entered will be permanently lost.');">
+                    @csrf
+                    @method('DELETE')
+                    <button type="submit" class="min-h-11 inline-flex items-center justify-center bg-white border border-red-200 hover:bg-red-50 text-red-700 text-sm font-medium px-4 rounded-md transition cursor-pointer">Delete draft</button>
+                </form>
+            @endif
+        </div>
     </div>
 
     @if (session('timetable_notice'))
@@ -251,6 +260,8 @@
                         </button>
                     </div>
 
+                    <p id="duty-feedback" class="hidden px-5 sm:px-6 py-2 text-sm font-medium text-green-700 bg-green-50 border-b border-green-100" role="status" aria-live="polite"></p>
+
                     <div id="duty-rows" class="divide-y divide-gray-100">
                         <div id="duty-empty-state" class="p-6 sm:p-8 text-center {{ $duties->isNotEmpty() ? 'hidden' : '' }}">
                             <p class="text-sm text-gray-500">No extra duties added yet.</p>
@@ -354,6 +365,8 @@
                                 <span class="material-symbols-outlined text-base">add</span> Add ODeL session
                             </button>
                         </div>
+
+                        <p id="odel-feedback" class="hidden px-5 sm:px-6 py-2 text-sm font-medium text-green-700 bg-green-50 border-b border-green-100" role="status" aria-live="polite"></p>
 
                         <div class="hidden lg:grid lg:grid-cols-[1.4fr_0.6fr_1.6fr_1.2fr_36px] lg:gap-2 px-5 sm:px-6 pt-4 text-xs font-semibold text-gray-500 uppercase tracking-wide">
                             <span>Date</span>
@@ -992,6 +1005,7 @@
                     recalc();
                     validateForm();
                     markDirty();
+                    flashFeedback('odel-feedback', 'ODeL session removed');
                 });
             }
 
@@ -1008,6 +1022,8 @@
                 toggleOdelEmptyState();
                 recalc();
                 validateForm();
+
+                return row;
             }
 
             function checkDutyOverlap(row, dateValue) {
@@ -1126,6 +1142,7 @@
                     recalc();
                     validateForm();
                     markDirty();
+                    flashFeedback('duty-feedback', 'Duty removed');
                 });
 
                 checkDutyOverlap(row, row.querySelector('.duty-date').value);
@@ -1145,15 +1162,69 @@
                 toggleDutyEmptyState();
                 recalc();
                 validateForm();
+
+                return row;
             }
 
-            document.getElementById('add-duty-btn').addEventListener('click', addDutyRow);
+            // Feedback for add and remove: a short confirmation near the
+            // action, a scroll to the new item with a brief highlight, focus
+            // in its first field, and the button held for a moment so a
+            // double click cannot add twice.
+            function flashFeedback(id, text) {
+                var el = document.getElementById(id);
+                if (!el) return;
+                el.textContent = text;
+                el.classList.remove('hidden');
+                clearTimeout(el._hideTimer);
+                el._hideTimer = setTimeout(function () { el.classList.add('hidden'); }, 3500);
+            }
+
+            function revealRow(row, focusSelector) {
+                row.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                row.style.transition = 'background-color 0.3s';
+                row.style.backgroundColor = '#fef9c3';
+                setTimeout(function () {
+                    row.style.transition = 'background-color 1.7s';
+                    row.style.backgroundColor = '';
+                }, 300);
+                var field = row.querySelector(focusSelector);
+                if (field) field.focus({ preventScroll: true });
+            }
+
+            function guardedAdd(button, action) {
+                button.addEventListener('click', function () {
+                    if (button.disabled) return;
+                    var original = button.innerHTML;
+                    button.disabled = true;
+                    button.textContent = 'Adding...';
+                    try {
+                        action();
+                    } finally {
+                        setTimeout(function () {
+                            button.innerHTML = original;
+                            button.disabled = false;
+                        }, 700);
+                    }
+                });
+            }
+
+            guardedAdd(document.getElementById('add-duty-btn'), function () {
+                var row = addDutyRow();
+                flashFeedback('duty-feedback', 'Duty ' + document.querySelectorAll('[data-duty-row]').length + ' added');
+                revealRow(row, '.duty-type');
+            });
 
             document.querySelectorAll('[data-duty-row]').forEach(wireDutyRow);
             renumberDuties();
 
             var addOdelBtn = document.getElementById('add-odel-btn');
-            if (addOdelBtn) addOdelBtn.addEventListener('click', addOdelRow);
+            if (addOdelBtn) {
+                guardedAdd(addOdelBtn, function () {
+                    var row = addOdelRow();
+                    flashFeedback('odel-feedback', 'ODeL session ' + document.querySelectorAll('[data-odel-row]').length + ' added');
+                    revealRow(row, 'input, select');
+                });
+            }
 
             document.querySelectorAll('[data-odel-row]').forEach(wireOdelRow);
 

@@ -13,9 +13,11 @@ use App\Models\ClaimSession;
 use App\Services\ClaimAutosaveService;
 use App\Services\ClaimDraftService;
 use App\Services\ClaimSessionExpander;
+use DomainException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\Rule;
 
 /**
@@ -96,7 +98,14 @@ class ClaimDraftController extends Controller
         $this->authorizeEditable($request, $claim);
 
         $user = $request->user();
-        $sessions = $this->expander->expand($user->timetable_username, $claim->period_start, $claim->period_end);
+        try {
+            $sessions = $this->expander->expand($user->timetable_username, $claim->period_start, $claim->period_end);
+        } catch (TimetableRefreshFailedException) {
+            // The draft is left exactly as it was.
+            return redirect()->route('lecturer.claims.sessions', ['period' => $claim->periodKey()])
+                ->with('timetable_notice', 'The timetable could not be reached. Your claim is unchanged. Try again shortly.');
+        }
+
         $this->draftService->reconcileSessions($claim, $sessions);
         $claim->recalculateTotals();
 
@@ -140,12 +149,32 @@ class ClaimDraftController extends Controller
      */
     public function destroy(Request $request, Claim $claim): RedirectResponse
     {
-        abort_unless($claim->lecturer_id === $request->user()->id, 403);
-        abort_unless($claim->status === ClaimStatus::Draft, 403);
+        Gate::authorize('manageOwn', $claim);
 
-        $claim->delete();
+        try {
+            $this->draftService->deleteDraft($claim);
+        } catch (DomainException $e) {
+            return redirect()->route('lecturer.dashboard')->with('timetable_notice', $e->getMessage());
+        }
 
         return redirect()->route('lecturer.dashboard')->with('timetable_success', 'Draft claim deleted.');
+    }
+
+    /**
+     * "Remove from my list" on a returned claim: hides it from the
+     * lecturer's own lists only.
+     */
+    public function archive(Request $request, Claim $claim): RedirectResponse
+    {
+        Gate::authorize('manageOwn', $claim);
+
+        try {
+            $this->draftService->archive($claim);
+        } catch (DomainException $e) {
+            return redirect()->route('lecturer.dashboard')->with('timetable_notice', $e->getMessage());
+        }
+
+        return redirect()->route('lecturer.dashboard')->with('timetable_success', 'The returned claim was removed from your list.');
     }
 
     /**

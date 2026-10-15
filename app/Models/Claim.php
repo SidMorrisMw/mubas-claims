@@ -24,7 +24,7 @@ use Illuminate\Support\Collection;
     'lecturer_id', 'period_type', 'period_start', 'period_end', 'period_label', 'status',
     'qualification_snapshot', 'rate_snapshot', 'scripts_per_hour_snapshot', 'bank_name_snapshot', 'bank_branch_snapshot',
     'account_number_snapshot', 'account_holder_name_snapshot',
-    'total_hours', 'total_amount', 'lecturer_note', 'reference', 'submitted_at', 'paid_at',
+    'total_hours', 'total_amount', 'lecturer_note', 'reference', 'submitted_at', 'paid_at', 'archived_at',
 ])]
 class Claim extends Model
 {
@@ -41,9 +41,43 @@ class Claim extends Model
             'total_amount' => 'decimal:2',
             'submitted_at' => 'datetime',
             'paid_at' => 'datetime',
+            'archived_at' => 'datetime',
             'account_number_snapshot' => EncryptedBankField::class,
             'account_holder_name_snapshot' => EncryptedBankField::class,
         ];
+    }
+
+    /**
+     * What a lecturer sees in their own lists and counts: nothing they have
+     * removed, and no returned claim that a newer blocking claim for an
+     * overlapping period has replaced (worked out here, at read time, so it
+     * also covers claims that existed before archiving did). Reviewers and
+     * totals never use this.
+     */
+    public function scopeVisibleToLecturer(Builder $query): Builder
+    {
+        return $query->whereNull('claims.archived_at')->where(function (Builder $q) {
+            $q->where('claims.status', '!=', ClaimStatus::Rejected->value)
+                ->orWhereNotExists(function ($sub) {
+                    $sub->selectRaw('1')->from('claims as newer')
+                        ->whereColumn('newer.lecturer_id', 'claims.lecturer_id')
+                        ->whereColumn('newer.id', '!=', 'claims.id')
+                        ->where('newer.status', '!=', ClaimStatus::Rejected->value)
+                        ->whereNull('newer.archived_at')
+                        ->whereColumn('newer.period_start', '<=', 'claims.period_end')
+                        ->whereColumn('newer.period_end', '>=', 'claims.period_start')
+                        ->where(function ($later) {
+                            $later->whereColumn('newer.created_at', '>', 'claims.created_at')
+                                ->orWhere(fn ($tie) => $tie->whereColumn('newer.created_at', 'claims.created_at')->whereColumn('newer.id', '>', 'claims.id'));
+                        });
+                });
+        });
+    }
+
+    /** Whether this claim has dropped out of the lecturer's lists (removed, or replaced). */
+    public function isHiddenFromLecturer(): bool
+    {
+        return ! static::query()->visibleToLecturer()->whereKey($this->id)->exists();
     }
 
     public function lecturer(): BelongsTo

@@ -22,6 +22,15 @@ use App\Models\User;
  */
 class ClaimPolicy
 {
+    /**
+     * Deleting a draft and removing a returned claim from a list are the
+     * lecturer's own actions on their own claim, and nobody else's.
+     */
+    public function manageOwn(User $user, Claim $claim): bool
+    {
+        return $user->role === UserRole::Lecturer && $claim->lecturer_id === $user->id;
+    }
+
     public function review(User $user, Claim $claim): bool
     {
         // A draft is the lecturer's private work in progress, not yet

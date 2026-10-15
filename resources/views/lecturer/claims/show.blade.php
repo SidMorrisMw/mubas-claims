@@ -32,12 +32,22 @@
         <div class="bg-amber-50 border border-amber-100 rounded-xl p-5 space-y-3">
             <div>
                 <p class="text-sm font-semibold text-amber-800">This claim was returned to you for changes</p>
-                <p class="text-sm text-amber-700 mt-1">Revise it below, then resubmit. It keeps the same reference throughout.</p>
+                <p class="text-sm text-amber-700 mt-1">{{ $superseded ? 'Your newer claim for this period replaces it.' : 'Revise it below, then resubmit. It keeps the same reference throughout.' }}</p>
             </div>
             @if ($rejectionApproval)
                 <x-approval-signature :approval="$rejectionApproval" class="border border-amber-100 rounded-lg p-4 bg-white" />
             @endif
-            <a href="{{ route('lecturer.claims.sessions', ['period' => $claim->periodKey()]) }}" class="min-h-11 inline-flex items-center justify-center bg-[#1c1669] hover:bg-[#15114f] text-white text-sm font-semibold px-5 rounded-md transition">Revise and resubmit</a>
+            <div class="flex flex-wrap items-center gap-3">
+                @if ($superseded)
+                    <p class="text-sm text-amber-800">A newer claim already covers this period, so this one can no longer be revised.</p>
+                @else
+                    <a href="{{ route('lecturer.claims.sessions', ['period' => $claim->periodKey()]) }}" class="min-h-11 inline-flex items-center justify-center bg-[#1c1669] hover:bg-[#15114f] text-white text-sm font-semibold px-5 rounded-md transition">Revise and resubmit</a>
+                @endif
+                <form method="POST" action="{{ route('lecturer.claims.archive', $claim) }}" onsubmit="return confirm('Remove this returned claim from your list? Your Head of Department and Finance still keep their record of it.');">
+                    @csrf
+                    <button type="submit" class="min-h-11 inline-flex items-center justify-center bg-white border border-gray-200 hover:bg-gray-50 text-gray-700 text-sm font-medium px-4 rounded-md transition cursor-pointer">Remove from my list</button>
+                </form>
+            </div>
         </div>
     @elseif ($claim->status->value !== 'paid')
         <div class="bg-[#f7f9fd] border border-gray-100 text-gray-700 text-sm rounded-xl px-4 py-3">

@@ -120,6 +120,7 @@ class LecturerDashboardService
     protected function claimsWithRejectionInfo(User $user, string $q = '', string $status = 'all'): LengthAwarePaginator
     {
         return $user->claims()
+            ->visibleToLecturer()
             ->searchOwn($q)
             ->when($status !== 'all', fn ($query) => match ($status) {
                 'draft' => $query->where('status', ClaimStatus::Draft),

@@ -259,6 +259,9 @@ class ClaimSubmissionService
             return $freshClaim;
         });
 
+        // Older returned claims over this period can no longer be revised.
+        app(ClaimDraftService::class)->archiveSuperseded($submitted);
+
         return $submitted;
     }
 

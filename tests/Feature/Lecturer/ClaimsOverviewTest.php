@@ -112,7 +112,8 @@ class ClaimsOverviewTest extends TestCase
         $this->claim('submitted', ['total_amount' => 10000]);
         $this->claim('hod_approved', ['total_amount' => 20000]);
         $this->claim('dean_approved', ['total_amount' => 30000]);
-        $this->claim('rejected');
+        // A returned claim for a period no newer claim covers.
+        $this->claim('rejected', ['period_start' => '2026-06-01', 'period_end' => '2026-06-30']);
         $this->claim('draft');
         $this->claim('draft');
 
@@ -326,7 +327,7 @@ class ClaimsOverviewTest extends TestCase
     public function test_the_status_strip_adds_up_to_the_total_claim_count(): void
     {
         foreach (['draft', 'draft', 'submitted', 'hod_approved', 'hod_approved', 'dean_approved', 'rejected'] as $status) {
-            $this->claim($status);
+            $this->claim($status, $status === 'rejected' ? ['period_start' => '2026-06-01', 'period_end' => '2026-06-30'] : []);
         }
         $this->paid();
         $this->paid(reference: 'PV-B');

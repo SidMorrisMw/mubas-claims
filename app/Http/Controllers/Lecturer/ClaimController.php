@@ -47,6 +47,8 @@ class ClaimController extends Controller
             'data' => $this->summaryBuilder->build($claim),
             'timeline' => $this->timelineBuilder->build($claim),
             'rejectionApproval' => $rejectionApproval,
+            // A newer claim already covers this period: nothing to revise.
+            'superseded' => $claim->status === ClaimStatus::Rejected && $claim->isHiddenFromLecturer(),
         ]);
     }
 
@@ -62,12 +64,12 @@ class ClaimController extends Controller
     {
         $lecturer = $request->user();
 
-        $activeClaims = $lecturer->claims()
+        $activeClaims = $lecturer->claims()->visibleToLecturer()
             ->whereIn('status', [ClaimStatus::Submitted, ClaimStatus::HodApproved, ClaimStatus::DeanApproved])
             ->orderByDesc('submitted_at')
             ->get();
 
-        $pastClaims = $lecturer->claims()
+        $pastClaims = $lecturer->claims()->visibleToLecturer()
             ->whereIn('status', [ClaimStatus::Paid, ClaimStatus::Rejected])
             ->orderByDesc('submitted_at')
             ->get();

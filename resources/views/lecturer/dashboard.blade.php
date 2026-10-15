@@ -232,8 +232,12 @@
                                             </form>
                                         </div>
                                     @elseif ($claim->status->value === 'rejected')
-                                        <div class="pt-1">
+                                        <div class="pt-1 space-y-2">
                                             <a href="{{ route('lecturer.claims.sessions', ['period' => $claim->periodKey()]) }}" class="w-full min-h-11 flex items-center justify-center bg-[#1c1669] hover:bg-[#15114f] text-white text-sm font-semibold rounded-md transition">Revise and resubmit</a>
+                                            <form method="POST" action="{{ route('lecturer.claims.archive', $claim) }}" onsubmit="return confirm('Remove this returned claim from your list? Your Head of Department and Finance still keep their record of it.');">
+                                                @csrf
+                                                <button type="submit" class="w-full min-h-11 flex items-center justify-center text-gray-500 hover:text-gray-700 text-sm font-semibold transition cursor-pointer">Remove from my list</button>
+                                            </form>
                                         </div>
                                     @else
                                         <div class="pt-1">
@@ -291,7 +295,13 @@
                                                         </form>
                                                     </div>
                                                 @elseif ($claim->status->value === 'rejected')
-                                                    <a href="{{ route('lecturer.claims.sessions', ['period' => $claim->periodKey()]) }}" class="min-h-11 inline-flex items-center px-3 bg-[#1c1669] hover:bg-[#15114f] text-white text-sm font-semibold rounded-md transition">Revise</a>
+                                                    <div class="inline-flex flex-wrap items-center gap-2">
+                                                        <a href="{{ route('lecturer.claims.sessions', ['period' => $claim->periodKey()]) }}" class="min-h-11 inline-flex items-center px-3 bg-[#1c1669] hover:bg-[#15114f] text-white text-sm font-semibold rounded-md transition">Revise</a>
+                                                        <form method="POST" action="{{ route('lecturer.claims.archive', $claim) }}" onsubmit="return confirm('Remove this returned claim from your list? Your Head of Department and Finance still keep their record of it.');">
+                                                            @csrf
+                                                            <button type="submit" class="min-h-11 inline-flex items-center px-2 text-gray-500 hover:text-gray-700 text-sm font-semibold transition cursor-pointer">Remove</button>
+                                                        </form>
+                                                    </div>
                                                 @else
                                                     <a href="{{ route('lecturer.claims.show', $claim) }}" class="min-h-11 inline-flex items-center px-3 text-[#148bc2] text-sm font-semibold">View claim</a>
                                                 @endif
