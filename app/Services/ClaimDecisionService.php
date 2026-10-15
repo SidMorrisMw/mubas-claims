@@ -12,6 +12,7 @@ use App\Mail\ClaimApprovalOverriddenMail;
 use App\Mail\ClaimApprovedByDeanMail;
 use App\Mail\ClaimApprovedByHodMail;
 use App\Mail\ClaimPaidMail;
+use App\Mail\ClaimProgressMail;
 use App\Mail\ClaimRejectedMail;
 use App\Models\Claim;
 use App\Models\ClaimApproval;
@@ -146,6 +147,12 @@ class ClaimDecisionService
             ApprovalStage::Dean => $this->notifyFinance($claim),
             ApprovalStage::Finance => $this->notifyLecturerPaid($claim),
         };
+
+        // Paid has its own mail; HOD and Dean approvals get a progress update.
+        if ($stage !== ApprovalStage::Finance) {
+            $claim->loadMissing('lecturer');
+            $this->send($claim->lecturer->email, new ClaimProgressMail($claim, $stage->value), 'lecturer progress notification');
+        }
     }
 
     /**

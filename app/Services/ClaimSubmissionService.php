@@ -16,6 +16,7 @@ use App\Exceptions\FutureSessionException;
 use App\Exceptions\NoApplicableRateException;
 use App\Exceptions\NonTeachingOverrideException;
 use App\Exceptions\OdelSessionDateException;
+use App\Mail\ClaimProgressMail;
 use App\Mail\ClaimSubmittedMail;
 use App\Models\AppSetting;
 use App\Models\Claim;
@@ -275,6 +276,8 @@ class ClaimSubmissionService
     public function notifyHod(Claim $claim): void
     {
         $claim->loadMissing('lecturer');
+        $this->notifyLecturerSubmitted($claim);
+
         $departmentCode = $claim->lecturer->department_code;
         $department = $departmentCode ? Department::where('code', $departmentCode)->first() : null;
 
@@ -294,6 +297,18 @@ class ClaimSubmissionService
             Log::error('Failed to send HOD notification email for a submitted claim.', [
                 'claim_id' => $claim->id,
                 'department_email' => $department->email,
+                'message' => $e->getMessage(),
+            ]);
+        }
+    }
+
+    protected function notifyLecturerSubmitted(Claim $claim): void
+    {
+        try {
+            Mail::to($claim->lecturer->email)->send(new ClaimProgressMail($claim, ClaimProgressMail::STAGE_SUBMITTED));
+        } catch (Throwable $e) {
+            Log::error('Failed to send lecturer progress email for a submitted claim.', [
+                'claim_id' => $claim->id,
                 'message' => $e->getMessage(),
             ]);
         }

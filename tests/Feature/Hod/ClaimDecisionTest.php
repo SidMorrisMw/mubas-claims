@@ -142,7 +142,7 @@ class ClaimDecisionTest extends TestCase
         $claim->refresh();
         $this->assertSame('hod_approved', $claim->status->value);
 
-        Mail::assertNothingSent();
+        Mail::assertNotSent(ClaimApprovedByHodMail::class);
         Log::shouldHaveReceived('warning')->atLeast()->once();
     }
 
