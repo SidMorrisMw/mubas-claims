@@ -81,21 +81,7 @@
 
             <div>
                 <h3 class="text-xs font-semibold uppercase tracking-wide text-gray-500">Amount paid, last 6 months</h3>
-                @if ($dash->maxMonthlyPaid <= 0)
-                    <p class="text-sm text-gray-600 mt-2">Nothing has been paid from your department in the last 6 months.</p>
-                @else
-                    <ul class="mt-2 space-y-2">
-                        @foreach ($dash->monthlyPaid as $month)
-                            <li class="flex items-center gap-3 text-sm">
-                                <span class="w-20 shrink-0 whitespace-nowrap text-gray-600">{{ $month['label'] }}</span>
-                                <span class="flex-1 min-w-0 h-3 bg-[#eef1f8] rounded">
-                                    <span class="block h-3 bg-[#1c1669] rounded" style="width: {{ round($month['amount'] / $dash->maxMonthlyPaid * 100) }}%"></span>
-                                </span>
-                                <span class="shrink-0 text-right text-gray-900 font-medium">{{ number_format($month['amount'], 0) }}</span>
-                            </li>
-                        @endforeach
-                    </ul>
-                @endif
+                @include('partials.monthly-paid-bars', ['months' => $dash->monthlyPaid, 'max' => $dash->maxMonthlyPaid, 'scope' => 'from your department '])
             </div>
 
             <div class="lg:col-span-2">
@@ -168,21 +154,19 @@
                     <table class="w-full text-left text-sm">
                         <thead class="bg-[#f7f9fd] text-gray-500 text-xs border-b border-gray-100">
                             <tr>
-                                <th class="px-5 sm:px-6 py-3 font-medium">&nbsp;</th>
-                                <th class="px-4 py-3 font-medium">Claim</th>
-                                <th class="px-4 py-3 font-medium">Lecturer</th>
-                                <th class="px-4 py-3 font-medium">Period</th>
-                                <th class="px-4 py-3 font-medium text-right">Hours</th>
-                                <th class="px-4 py-3 font-medium text-right">Amount</th>
-                                <th class="px-4 py-3 font-medium">Submitted</th>
-                                <th class="px-5 sm:px-6 py-3 font-medium text-right">&nbsp;</th>
+                                <th class="px-3 sm:px-4 py-3 font-medium">&nbsp;</th>
+                                <th class="px-3 py-3 font-medium">Claim and lecturer</th>
+                                <th class="px-3 py-3 font-medium">Period and hours</th>
+                                <th class="px-3 py-3 font-medium text-right">Amount</th>
+                                <th class="px-3 py-3 font-medium">Submitted</th>
+                                <th class="px-3 sm:px-4 py-3 font-medium text-right">&nbsp;</th>
                             </tr>
                         </thead>
                         <tbody class="divide-y divide-gray-100">
                             @foreach ($claims as $claim)
                                 @php $viewed = $viewedClaimIds->contains($claim->id); @endphp
                                 <tr class="hover:bg-gray-50/70 transition">
-                                    <td class="px-5 sm:px-6 py-3.5 whitespace-nowrap">
+                                    <td class="px-3 sm:px-4 py-3.5 whitespace-nowrap">
                                         <label class="min-h-11 min-w-11 flex items-center justify-center cursor-pointer" title="{{ $viewed ? '' : 'Open this claim before approving' }}">
                                             @if ($viewed)
                                                 <input type="checkbox" x-model="selected" value="{{ $claim->id }}" class="w-4 h-4 accent-[#1c1669] rounded cursor-pointer">
@@ -191,16 +175,18 @@
                                             @endif
                                         </label>
                                     </td>
-                                    <td class="px-4 py-3.5 font-semibold text-gray-900 whitespace-nowrap">{{ $claim->reference }}</td>
-                                    <td class="px-4 py-3.5">
-                                        <p class="font-medium text-gray-900 whitespace-nowrap">{{ $claim->lecturer->name }}</p>
-                                        <p class="text-xs text-gray-500 whitespace-nowrap">{{ $claim->qualification_snapshot?->label() }}</p>
+                                    <td class="px-3 py-3.5">
+                                        <p class="font-semibold text-gray-900 whitespace-nowrap">{{ $claim->reference }}</p>
+                                        <p class="font-medium text-gray-900 break-words">{{ $claim->lecturer->name }}</p>
+                                        <p class="text-xs text-gray-500">{{ $claim->qualification_snapshot?->label() }}</p>
                                     </td>
-                                    <td class="px-4 py-3.5 text-gray-600 whitespace-nowrap">{{ $claim->period_label ?? $claim->period_start->format('d M Y') }}</td>
-                                    <td class="px-4 py-3.5 text-right text-gray-900 whitespace-nowrap">{{ $hoursFmt($claim->total_hours) }}</td>
-                                    <td class="px-4 py-3.5 text-right font-semibold text-gray-900 whitespace-nowrap">MWK {{ number_format((float) $claim->total_amount, 2) }}</td>
-                                    <td class="px-4 py-3.5 text-gray-500 whitespace-nowrap">{{ $claim->submitted_at->diffForHumans() }}</td>
-                                    <td class="px-5 sm:px-6 py-3.5 text-right whitespace-nowrap">
+                                    <td class="px-3 py-3.5 text-gray-600">
+                                        <p>{{ $claim->period_label ?? $claim->period_start->format('d M Y') }}</p>
+                                        <p class="text-xs text-gray-500">{{ $hoursFmt($claim->total_hours) }} hrs</p>
+                                    </td>
+                                    <td class="px-3 py-3.5 text-right font-semibold text-gray-900 whitespace-nowrap">MWK {{ number_format((float) $claim->total_amount, 2) }}</td>
+                                    <td class="px-3 py-3.5 text-gray-500">{{ $claim->submitted_at->diffForHumans() }}</td>
+                                    <td class="px-3 sm:px-4 py-3.5 text-right whitespace-nowrap">
                                         <a href="{{ route('hod.approvals.show', $claim) }}" class="min-h-11 inline-flex items-center bg-[#1c1669] hover:bg-[#15114f] text-white text-xs font-semibold px-3 rounded-md transition">Review</a>
                                     </td>
                                 </tr>

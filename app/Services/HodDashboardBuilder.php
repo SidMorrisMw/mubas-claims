@@ -4,7 +4,6 @@ namespace App\Services;
 
 use App\Enums\ClaimStatus;
 use App\Models\Claim;
-use App\Models\Semester;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Carbon;
@@ -21,12 +20,12 @@ class HodDashboardBuilder
 {
     protected const STATUSES = ['submitted', 'hod_approved', 'dean_approved', 'paid', 'rejected'];
 
-    public function __construct(protected ClaimSessionExpander $expander) {}
+    public function __construct(protected ClaimSemesters $semesters) {}
 
     public function build(User $hod, ?int $semesterId = null): HodDashboardData
     {
-        $semesters = $this->semestersWithClaims($hod);
-        $selected = $this->selectedSemester($semesters, $semesterId);
+        $semesters = $this->semesters->withClaims($this->department($hod));
+        $selected = $this->semesters->select($semesters, $semesterId);
 
         $inSemester = fn (Builder $q) => $selected
             ? $q->whereDate('claims.period_start', '>=', $selected['start'])->whereDate('claims.period_start', '<=', $selected['end'])
@@ -44,7 +43,7 @@ class HodDashboardBuilder
                 $statusCounts[$row->status instanceof ClaimStatus ? $row->status->value : $row->status] = (int) $row->total;
             });
 
-        $monthlyPaid = $this->monthlyPaid($hod);
+        $monthlyPaid = PaidByMonth::last($this->department($hod));
 
         return new HodDashboardData(
             semesters: $semesters->map(fn ($s) => ['id' => $s['id'], 'label' => $s['label'], 'claims' => $s['claims']])->values(),
@@ -67,88 +66,6 @@ class HodDashboardBuilder
             ->join('users', 'users.id', '=', 'claims.lecturer_id')
             ->where('users.department_code', $hod->department_code)
             ->where('claims.status', '!=', ClaimStatus::Draft->value);
-    }
-
-    /**
-     * Semesters (de-duplicated by name and dates) that have at least one
-     * department claim starting inside them, latest first.
-     *
-     * @return Collection<int, array{id: int, label: string, start: string, end: string, claims: int}>
-     */
-    protected function semestersWithClaims(User $hod): Collection
-    {
-        $startsByDate = $this->department($hod)
-            ->selectRaw('date(claims.period_start) as d, count(*) as total')
-            ->groupBy(DB::raw('date(claims.period_start)'))
-            ->pluck('total', 'd');
-
-        return Semester::query()->orderBy('start_date')->get()
-            ->map(function (Semester $semester) use ($startsByDate) {
-                $start = $this->expander->parseDate($semester->start_date)?->toDateString();
-                $end = $this->expander->parseDate($semester->end_date)?->toDateString();
-
-                if (! $start || ! $end) {
-                    return null;
-                }
-
-                return [
-                    'id' => (int) $semester->external_id,
-                    'label' => $semester->pickerLabel(),
-                    'start' => $start,
-                    'end' => $end,
-                    'claims' => (int) $startsByDate->filter(fn ($total, $date) => $date >= $start && $date <= $end)->sum(),
-                    'key' => $semester->cleanName().'|'.$start.'|'.$end,
-                ];
-            })
-            ->filter()
-            ->unique('key')
-            ->filter(fn ($semester) => $semester['claims'] > 0)
-            ->sortByDesc('start')
-            ->values();
-    }
-
-    /**
-     * The requested semester if it has claims, otherwise the one that
-     * contains today, otherwise the latest with claims.
-     *
-     * @param  Collection<int, array<string, mixed>>  $semesters
-     * @return array<string, mixed>|null
-     */
-    protected function selectedSemester(Collection $semesters, ?int $semesterId): ?array
-    {
-        $today = ClaimDay::today()->toDateString();
-
-        return $semesters->firstWhere('id', $semesterId)
-            ?? $semesters->first(fn ($s) => $s['start'] <= $today && $today <= $s['end'])
-            ?? $semesters->first();
-    }
-
-    /**
-     * Amount paid in each of the last six calendar months, oldest first,
-     * zero-filled.
-     *
-     * @return Collection<int, array{label: string, amount: float}>
-     */
-    protected function monthlyPaid(User $hod): Collection
-    {
-        $first = ClaimDay::today()->startOfMonth()->subMonths(5);
-
-        $monthExpression = DB::connection()->getDriverName() === 'sqlite'
-            ? "strftime('%Y-%m', claims.paid_at)"
-            : "DATE_FORMAT(claims.paid_at, '%Y-%m')";
-
-        $paid = $this->department($hod)
-            ->where('claims.status', ClaimStatus::Paid->value)
-            ->where('claims.paid_at', '>=', $first->copy()->startOfDay())
-            ->selectRaw("{$monthExpression} as month, sum(claims.total_amount) as amount")
-            ->groupBy(DB::raw($monthExpression))
-            ->pluck('amount', 'month');
-
-        return collect(range(0, 5))->map(function (int $offset) use ($first, $paid) {
-            $month = $first->copy()->addMonths($offset);
-
-            return ['label' => $month->format('M Y'), 'amount' => (float) ($paid[$month->format('Y-m')] ?? 0)];
-        });
     }
 
     /**

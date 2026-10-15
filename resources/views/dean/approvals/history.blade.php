@@ -26,6 +26,8 @@
         <a href="{{ route('dean.approvals.history') }}" class="min-h-11 inline-flex items-center bg-[#1c1669] text-white text-sm font-medium px-4 rounded-md transition">History</a>
     </div>
 
+    @include('partials.claim-search', ['action' => route('dean.approvals.history'), 'q' => $q, 'status' => $status])
+
     <section class="bg-white rounded-xl border border-gray-100 overflow-hidden">
         <div class="px-5 sm:px-6 py-4 border-b border-gray-100">
             <h2 class="text-sm font-semibold text-gray-900">Claims you've processed</h2>
@@ -34,7 +36,13 @@
         @if ($claims->isEmpty())
             <div class="p-6 sm:p-8 flex flex-col items-center text-center gap-3">
                 <span class="material-symbols-outlined text-4xl text-[#1c1669]">history</span>
-                <p class="text-sm text-gray-600 max-w-sm">You haven't approved or rejected a claim yet. Decisions you make will show up here.</p>
+                @if ($q !== '')
+                    <p class="text-sm text-gray-600 max-w-sm">No claims match "{{ $q }}".</p>
+                @elseif ($status !== 'all')
+                    <p class="text-sm text-gray-600 max-w-sm">No {{ $status }} claims in your history.</p>
+                @else
+                    <p class="text-sm text-gray-600 max-w-sm">You haven't approved or rejected a claim yet. Decisions you make will show up here.</p>
+                @endif
             </div>
         @else
             {{-- Below sm: stacked cards --}}
@@ -70,35 +78,37 @@
                 <table class="w-full text-left text-sm">
                     <thead class="bg-[#f7f9fd] text-gray-500 text-xs border-b border-gray-100">
                         <tr>
-                            <th class="px-5 sm:px-6 py-3 font-medium">Claim</th>
-                            <th class="px-4 py-3 font-medium">Lecturer</th>
-                            <th class="px-4 py-3 font-medium">Period</th>
-                            <th class="px-4 py-3 font-medium text-right">Total</th>
-                            <th class="px-4 py-3 font-medium">Your decision</th>
-                            <th class="px-4 py-3 font-medium">Approval ref</th>
-                            <th class="px-4 py-3 font-medium">Comment</th>
-                            <th class="px-5 sm:px-6 py-3 font-medium">Status now</th>
+                            <th class="px-3 sm:px-4 py-3 font-medium">Claim and lecturer</th>
+                            <th class="px-3 py-3 font-medium">Period</th>
+                            <th class="px-3 py-3 font-medium text-right">Total</th>
+                            <th class="px-3 py-3 font-medium">Your decision</th>
+                            <th class="px-3 py-3 font-medium">Comment</th>
+                            <th class="px-3 sm:px-4 py-3 font-medium">Status now</th>
                         </tr>
                     </thead>
                     <tbody class="divide-y divide-gray-100">
                         @foreach ($claims as $claim)
                             @php $decision = $claim->approvals->first(); $badge = $statusBadge($claim); @endphp
                             <tr class="hover:bg-gray-50/70 transition cursor-pointer" onclick="window.location='{{ route('dean.approvals.show', $claim) }}'">
-                                <td class="px-5 sm:px-6 py-3.5 font-semibold text-gray-900 whitespace-nowrap">{{ $claim->reference }}</td>
-                                <td class="px-4 py-3.5 text-gray-900 whitespace-nowrap">{{ $claim->lecturer->name }}</td>
-                                <td class="px-4 py-3.5 text-gray-600 whitespace-nowrap">{{ $claim->period_label ?? $claim->period_start->format('d M Y') }}</td>
-                                <td class="px-4 py-3.5 text-right font-semibold text-gray-900 whitespace-nowrap">MWK {{ number_format((float) $claim->total_amount, 2) }}</td>
-                                <td class="px-4 py-3.5 whitespace-nowrap">
+                                <td class="px-3 sm:px-4 py-3.5">
+                                    <p class="font-semibold text-gray-900 whitespace-nowrap">{{ $claim->reference }}</p>
+                                    <p class="text-gray-900 break-words">{{ $claim->lecturer->name }}</p>
+                                </td>
+                                <td class="px-3 py-3.5 text-gray-600">{{ $claim->period_label ?? $claim->period_start->format('d M Y') }}</td>
+                                <td class="px-3 py-3.5 text-right font-semibold text-gray-900 whitespace-nowrap">MWK {{ number_format((float) $claim->total_amount, 2) }}</td>
+                                <td class="px-3 py-3.5">
                                     @if ($decision)
                                         <span class="{{ $decision->decision->value === 'approved' ? 'text-green-700' : 'text-amber-700' }} font-medium">
                                             {{ $decision->decision->value === 'approved' ? 'Approved' : 'Rejected' }}
                                         </span>
                                         <span class="text-gray-500"> &middot; {{ $decision->decided_at?->format('d M Y') }}</span>
+                                        @if ($decision->reference)
+                                            <p class="text-xs text-gray-500 break-words">Approval ref {{ $decision->reference }}</p>
+                                        @endif
                                     @endif
                                 </td>
-                                <td class="px-4 py-3.5 text-gray-600 whitespace-nowrap">{{ $decision?->reference ?? '—' }}</td>
-                                <td class="px-4 py-3.5 text-gray-600 max-w-xs break-words whitespace-normal">{{ $decision?->comment ?? '—' }}</td>
-                                <td class="px-5 sm:px-6 py-3.5">
+                                <td class="px-3 py-3.5 text-gray-600 max-w-[12rem] break-words whitespace-normal">{{ $decision?->comment ?? '-' }}</td>
+                                <td class="px-3 sm:px-4 py-3.5">
                                     <span class="inline-block {{ $badge['class'] }} text-xs font-semibold px-2.5 py-1 rounded-full">{{ $badge['label'] }}</span>
                                     @include('partials.paid-note', ['claim' => $claim])
                                 </td>
@@ -107,6 +117,7 @@
                     </tbody>
                 </table>
             </div>
+            @include('partials.pager', ['paginator' => $claims])
         @endif
     </section>
 
