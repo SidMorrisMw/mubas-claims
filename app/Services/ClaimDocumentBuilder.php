@@ -11,6 +11,8 @@ use App\Models\Department;
 use App\Models\User;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
+use Barryvdh\DomPDF\Facade\Pdf;
+use Barryvdh\DomPDF\PDF as PdfDocument;
 use Illuminate\Support\Facades\Storage;
 
 /**
@@ -80,9 +82,60 @@ class ClaimDocumentBuilder
 
         return match (true) {
             $lines <= 12 => 'comfortable',
-            $lines <= 26 => 'normal',
+            $lines <= 17 => 'normal',
             default => 'compact',
         };
+    }
+
+    /**
+     * The claim form as a rendered PDF, with a running header on every
+     * page after the first (claim reference, claimant, "Page x of y") and
+     * "Page 1 of y" on the first when there is more than one page.
+     */
+    public function pdf(ClaimDocumentData $data): PdfDocument
+    {
+        $pdf = Pdf::loadView('documents.claim-form', ['data' => $data]);
+        $pdf->render();
+
+        $dompdf = $pdf->getDomPDF();
+        $font = $dompdf->getFontMetrics()->getFont('Times-Roman');
+        $left = 45.0;
+        $size = 9;
+
+        $dompdf->getCanvas()->page_script(function (int $page, int $count, $canvas, $metrics) use ($data, $font, $left, $size) {
+            $line = static::runningHeader($data, $page, $count);
+            $y = 14;
+
+            if ($line['left'] !== '') {
+                $canvas->text($left, $y, $line['left'], $font, $size);
+            }
+
+            if ($line['right'] !== '') {
+                $width = $metrics->getTextWidth($line['right'], $font, $size);
+                $canvas->text($canvas->get_width() - $left - $width, $y, $line['right'], $font, $size);
+            }
+        });
+
+        return $pdf;
+    }
+
+    /**
+     * What the running header says on a page: nothing on a one-page form,
+     * "Page 1 of n" on the first of several, and the claim reference,
+     * claimant and "Page x of n" on every continuation page.
+     *
+     * @return array{left: string, right: string}
+     */
+    public static function runningHeader(ClaimDocumentData $data, int $page, int $count): array
+    {
+        if ($count <= 1) {
+            return ['left' => '', 'right' => ''];
+        }
+
+        return [
+            'left' => $page > 1 ? 'Claim '.$data->claim->reference.' | '.$data->claim->lecturer->name : '',
+            'right' => "Page {$page} of {$count}",
+        ];
     }
 
     /**

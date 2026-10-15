@@ -28,5 +28,7 @@ final readonly class LecturerClaimsOverviewData
         public array $statusCounts,
         /** @var Collection<int, array{period: string, reference: ?string, reason: ?string, by: string, fix_url: string}> */
         public Collection $rejected,
+        /** The single draft's own page, when there is exactly one. */
+        public ?string $draftUrl = null,
     ) {}
 }

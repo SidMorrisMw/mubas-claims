@@ -194,7 +194,7 @@ class ClaimSessionExpander
                 // semester record with the same name and dates as a real one,
                 // and that must not surface as two identical-looking options.
                 // Two records with the same year and number are one option.
-                $dedupeKey = $semester->semester_number !== null
+                $dedupeKey = $semester->number() !== null
                     ? 'n|'.$semester->fullLabel()
                     : $semester->cleanName().'|'.$start->toDateString().'|'.$end->toDateString();
 

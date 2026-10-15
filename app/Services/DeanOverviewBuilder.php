@@ -190,7 +190,7 @@ class DeanOverviewBuilder
             ->selectRaw('users.department_code as dept, sum(claims.total_amount) as amount')
             ->groupBy('users.department_code')
             ->get()
-            ->map(fn ($row) => ['name' => $names[$row->dept] ?? $row->dept, 'amount' => (float) $row->amount])
+            ->map(fn ($row) => ['code' => (string) $row->dept, 'name' => $names[$row->dept] ?? $row->dept, 'amount' => (float) $row->amount])
             ->sortBy('name')
             ->values();
     }
@@ -215,6 +215,7 @@ class DeanOverviewBuilder
                     'reference' => (string) $claim->reference,
                     'lecturer' => $claim->lecturer->name,
                     'department' => $names[$claim->lecturer->department_code] ?? (string) $claim->lecturer->department_code,
+                    'department_code' => (string) $claim->lecturer->department_code,
                     'days' => $days,
                     'overdue' => $days > self::OVERDUE_AFTER_DAYS,
                 ];

@@ -44,6 +44,9 @@ class LecturerClaimsOverviewBuilder
         $count = fn (string $status) => $byStatus[$status]['count'] ?? 0;
         $waiting = collect(['submitted', 'hod_approved', 'dean_approved']);
 
+        // Up to two drafts, always one query, so the link can open a lone draft directly.
+        $drafts = $mine()->where('claims.status', ClaimStatus::Draft->value)->limit(2)->get();
+
         $monthlyPaid = PaidByMonth::last($mine());
 
         return new LecturerClaimsOverviewData(
@@ -54,6 +57,7 @@ class LecturerClaimsOverviewBuilder
             waitingCount: (int) $waiting->sum(fn ($status) => $count($status)),
             rejectedCount: $count('rejected'),
             draftCount: $count('draft'),
+            draftUrl: $count('draft') === 1 ? $this->draftUrl($drafts->first()) : null,
             lastPayment: $this->lastPayment($mine()),
             monthlyPaid: $monthlyPaid,
             maxMonthlyPaid: (float) $monthlyPaid->max('amount'),
@@ -67,6 +71,12 @@ class LecturerClaimsOverviewBuilder
             ],
             rejected: $this->rejected($mine()),
         );
+    }
+
+    /** The one draft's own page, so "Continue your draft" opens it directly. */
+    protected function draftUrl(?Claim $draft): ?string
+    {
+        return $draft ? route('lecturer.claims.sessions', ['period' => $draft->periodKey()]) : null;
     }
 
     /**

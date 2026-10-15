@@ -17,6 +17,13 @@
 @endphp
 
 <x-app-layout title="Payment Claims">
+<style>
+    /* Arriving from "N drafts" or "N returned": the list scrolls into view and flashes once. */
+    html { scroll-behavior: smooth; }
+    .claims-list:target { animation: claims-list-flash 2s ease-out; scroll-margin-top: 16px; }
+    @keyframes claims-list-flash { 0% { box-shadow: 0 0 0 4px #fde68a; } 100% { box-shadow: 0 0 0 4px transparent; } }
+</style>
+
 
     @unless (auth()->user()->hasBankDetails())
         <div class="bg-amber-50 border border-amber-100 rounded-xl px-4 py-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
@@ -105,7 +112,10 @@
             <div class="p-5 sm:p-6 space-y-6">
                 <dl class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4 text-sm">
                     <div class="bg-[#f7f9fd] rounded-lg p-4">
-                        <dt class="text-gray-500">Paid this semester{{ $ov->semester ? ' ('.$ov->semester['label'].')' : '' }}</dt>
+                        <dt class="text-gray-500">Paid this semester</dt>
+                        @if ($ov->semester)
+                            <dd class="text-xs text-gray-500">{{ $ov->semester['label'] }}</dd>
+                        @endif
                         <dd class="text-lg font-bold text-gray-900 mt-0.5">MWK {{ number_format($ov->paidThisSemester, 2) }}</dd>
                         <dd class="text-gray-600">{{ $ov->paidThisSemesterCount }} claim{{ $ov->paidThisSemesterCount === 1 ? '' : 's' }}</dd>
                     </div>
@@ -120,10 +130,15 @@
                             <dd class="text-gray-600 mt-0.5">Nothing needs your action.</dd>
                         @else
                             @if ($ov->rejectedCount > 0)
-                                <dd class="mt-0.5"><a href="{{ route('lecturer.dashboard', ['status' => 'rejected']) }}" class="text-lg font-bold text-amber-700 underline">{{ $ov->rejectedCount }} returned</a></dd>
+                                <dd class="mt-0.5"><a href="{{ route('lecturer.dashboard', ['status' => 'rejected']) }}#claims-list" class="text-lg font-bold text-amber-700 underline">{{ $ov->rejectedCount }} returned</a></dd>
                             @endif
                             @if ($ov->draftCount > 0)
-                                <dd class="mt-0.5"><a href="{{ route('lecturer.dashboard', ['status' => 'draft']) }}" class="text-lg font-bold text-[#1c1669] underline">{{ $ov->draftCount }} draft{{ $ov->draftCount === 1 ? '' : 's' }}</a></dd>
+                                @if ($ov->draftUrl)
+                                    {{-- One draft: straight to its own page to continue it. --}}
+                                    <dd class="mt-0.5"><a href="{{ $ov->draftUrl }}" class="text-lg font-bold text-[#1c1669] underline">Continue your draft</a></dd>
+                                @else
+                                    <dd class="mt-0.5"><a href="{{ route('lecturer.dashboard', ['status' => 'draft']) }}#claims-list" class="text-lg font-bold text-[#1c1669] underline">{{ $ov->draftCount }} drafts</a></dd>
+                                @endif
                             @endif
                         @endif
                     </div>
@@ -185,7 +200,7 @@
 
                 @include('partials.claim-search', ['action' => route('lecturer.dashboard'), 'q' => $q, 'status' => $status, 'placeholder' => 'Claim reference or period, e.g. CLM-2026-10 or October', 'statusOptions' => ['all' => 'All', 'draft' => 'Draft', 'submitted' => 'Submitted', 'in_approval' => 'In approval', 'paid' => 'Paid', 'rejected' => 'Rejected']])
 
-                <section class="bg-white rounded-xl border border-gray-100 overflow-hidden">
+                <section id="claims-list" class="claims-list bg-white rounded-xl border border-gray-100 overflow-hidden">
                     <div class="px-5 sm:px-6 py-4 border-b border-gray-100">
                         <h2 class="text-sm font-semibold text-gray-900">Your claims</h2>
                     </div>

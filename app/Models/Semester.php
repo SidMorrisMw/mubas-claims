@@ -30,14 +30,28 @@ class Semester extends Model
     }
 
     /**
-     * Just the academic-year portion, e.g. "Semester , 2025/2026" -> "2025/2026" —
-     * paired with the admin-set semester_number in fullLabel().
+     * The academic year only, e.g. "2026/2027", taken with a strict pattern
+     * from wherever it sits in the name ("Semester 1, 2026/2027" and
+     * "Semester , 2026/2027" both give "2026/2027"). Empty when the name
+     * carries none. Never a stripped remainder, so a number in the name
+     * can not leak into the label.
      */
     protected function academicYear(): string
     {
-        $withoutLabel = preg_replace('/^\s*semester\s*/i', '', (string) $this->name);
+        return preg_match('~\b(\d{4})\s*/\s*(\d{4})\b~', (string) $this->name, $m) ? $m[1].'/'.$m[2] : '';
+    }
 
-        return trim(preg_replace('/\s+/', ' ', str_replace(',', '', $withoutLabel)));
+    /**
+     * The semester number: the admin-set one, otherwise the one the name
+     * itself carries ("Semester 2, 2025/2026"), otherwise none.
+     */
+    public function number(): ?int
+    {
+        if ($this->semester_number !== null) {
+            return (int) $this->semester_number;
+        }
+
+        return preg_match('~\bsemester\s*(\d+)\b~i', (string) $this->name, $m) ? (int) $m[1] : null;
     }
 
     /**
@@ -48,13 +62,15 @@ class Semester extends Model
      */
     public function fullLabel(): string
     {
-        if ($this->semester_number === null) {
+        $number = $this->number();
+
+        if ($number === null) {
             return $this->cleanName();
         }
 
         $year = $this->academicYear();
 
-        return $year !== '' ? "Semester {$this->semester_number} ({$year})" : "Semester {$this->semester_number}";
+        return $year !== '' ? "Semester {$number} ({$year})" : "Semester {$number}";
     }
 
     /** Kept for old callers: badges now carry the same label as everywhere else. */
@@ -93,12 +109,14 @@ class Semester extends Model
      */
     public function pickerLabel(): string
     {
-        if ($this->semester_number === null) {
+        $number = $this->number();
+
+        if ($number === null) {
             return $this->cleanName();
         }
 
         $year = $this->academicYear();
 
-        return $year !== '' ? "Semester {$this->semester_number}, {$year}" : "Semester {$this->semester_number}";
+        return $year !== '' ? "Semester {$number}, {$year}" : "Semester {$number}";
     }
 }

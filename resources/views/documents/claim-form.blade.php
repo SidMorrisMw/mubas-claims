@@ -36,8 +36,30 @@
     }
 
     td.header-bank,
-    td.header-spacer {
-        width: 34%;
+    td.header-qr {
+        width: 33%;
+    }
+
+    td.header-qr {
+        text-align: right;
+    }
+
+    img.qr {
+        width: 19mm;
+        height: 19mm;
+    }
+
+    .qr-caption {
+        font-size: 9pt;
+        color: #444;
+    }
+
+    .system-note {
+        text-align: center;
+        font-size: 9pt;
+        font-style: italic;
+        color: #444;
+        margin: 0 0 4px;
     }
 
     td.header-crest {
@@ -51,8 +73,8 @@
 
     img.crest {
         /* Both set from the image's real proportions (1651 x 1646), so it is never squeezed. */
-        width: 62px;
-        height: 62px;
+        width: 100px;
+        height: 100px;
         margin: 0 auto;
         display: block;
     }
@@ -147,6 +169,10 @@
 
     table.week-layout td.right {
         padding-left: 4px;
+    }
+
+    .closing {
+        page-break-inside: avoid;
     }
 
     .week-block {
@@ -302,11 +328,6 @@
         margin: 0 0 3px;
     }
 
-    body.density-compact footer.doc-footer {
-        margin-top: 2px;
-        padding-top: 2px;
-    }
-
     body.density-compact .field-line {
         margin: 2px 0;
     }
@@ -316,23 +337,19 @@
     }
 
     body.density-compact img.crest {
-        width: 46px;
-        height: 46px;
+        width: 84px;
+        height: 84px;
+    }
+
+    body.density-compact img.qr {
+        width: 17mm;
+        height: 17mm;
     }
 
     body.density-compact .divider {
         margin: 2px 0;
     }
 
-    footer.doc-footer {
-        page-break-inside: avoid;
-        margin-top: 4px;
-        padding-top: 3px;
-        border-top: 1px solid #999;
-        font-size: 8.5pt;
-        color: #444;
-        text-align: center;
-    }
 </style>
 </head>
 <body class="density-{{ $data->density }}">
@@ -350,13 +367,19 @@
                     <img src="{{ $data->crestDataUri }}" class="crest">
                 @endif
             </td>
-            <td class="header-spacer"></td>
+            <td class="header-qr">
+                @if ($data->qrDataUri)
+                    <img src="{{ $data->qrDataUri }}" class="qr">
+                    <p class="qr-caption">Scan to verify this claim</p>
+                @endif
+            </td>
         </tr>
     </table>
 
     <div class="letterhead">
         <div class="form-title">CLAIM FORM FOR PART-TIME APPOINTMENT</div>
     </div>
+    <p class="system-note">System-generated document, no physical signature required. Claim reference: {{ $data->claim->reference }}.</p>
 
     @if ($data->stampText)
         <div class="stamp-banner {{ $data->stampText === 'REJECTED' ? 'rejected' : '' }}">{{ $data->stampText }}</div>
@@ -529,6 +552,7 @@
         @endif
     </div>
 
+    <div class="closing">
     <div class="field-line">
         <span class="field-label">(d)</span> Total contact hours of demonstrating/tutorials/lecturing during the above period:
         <strong>{{ rtrim(rtrim(number_format($data->summary->totalHours, 2), '0'), '.') }} hours</strong>
@@ -656,26 +680,7 @@
             <p class="empty-note">Awaiting payment processing.</p>
         @endif
     </div>
-
-    <footer class="doc-footer">
-        @if ($data->qrDataUri)
-            <table style="width: 100%; border-collapse: collapse;">
-                <tr>
-                    <td style="text-align: left; vertical-align: middle; font-size: 8.5pt; color: #444;">
-                        This is a system-generated document and does not require a physical signature.
-                        Claim reference: {{ $data->claim->reference }}.
-                    </td>
-                    <td style="width: 30mm; text-align: center; vertical-align: middle; font-size: 7.5pt; color: #444;">
-                        <img src="{{ $data->qrDataUri }}" style="width: 18mm; height: 18mm;"><br>
-                        Scan to verify this claim
-                    </td>
-                </tr>
-            </table>
-        @else
-            This is a system-generated document and does not require a physical signature.
-            Claim reference: {{ $data->claim->reference }}.
-        @endif
-    </footer>
+    </div>
 
 </body>
 </html>

@@ -40,12 +40,12 @@
         <div class="px-5 sm:px-6 py-4 border-b border-gray-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <h2 class="text-sm font-semibold text-gray-900">Your school</h2>
             @if ($overview->semesters->isNotEmpty())
-                <form method="GET" action="{{ route('dean.approvals') }}" class="flex gap-2 items-center w-full sm:w-auto">
+                <form method="GET" action="{{ route('dean.approvals') }}" class="flex flex-col sm:flex-row gap-2 sm:items-center w-full sm:w-auto">
                     @if ($q !== '')
                         <input type="hidden" name="q" value="{{ $q }}">
                     @endif
                     <label for="semester" class="sr-only">Semester</label>
-                    <select id="semester" name="semester" class="min-h-11 min-w-0 flex-1 sm:flex-none bg-[#eef1f8] border border-transparent rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#1c1669]/25">
+                    <select id="semester" name="semester" class="semester-select min-h-11 min-w-0 w-full sm:w-auto sm:min-w-[18rem] flex-1 sm:flex-none bg-[#eef1f8] border border-transparent rounded-md pl-3 pr-10 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#1c1669]/25">
                         @foreach ($overview->semesters as $semester)
                             <option value="{{ $semester['id'] }}" @selected($overview->selectedSemester && $overview->selectedSemester['id'] === $semester['id'])>{{ $semester['label'] }}</option>
                         @endforeach
@@ -65,7 +65,7 @@
                     <div class="sm:hidden mt-2 divide-y divide-gray-100">
                         @foreach ($overview->departments as $row)
                             <div class="py-3 text-sm">
-                                <p class="font-medium text-gray-900">{{ $row['name'] }}</p>
+                                <p class="font-medium text-gray-900">@include('partials.department-label', ['code' => $row['code'] ?? null, 'name' => $row['name']])</p>
                                 <p class="text-gray-600">{{ $row['claims'] }} claims &middot; {{ $hoursFmt($row['hours']) }} hrs &middot; MWK {{ number_format($row['amount'], 2) }}</p>
                                 <p class="text-xs text-gray-500">Submitted {{ $row['submitted'] }}, awaiting you {{ $row['awaiting_dean'] }}, approved by Dean {{ $row['dean_approved'] }}, paid {{ $row['paid'] }}, rejected {{ $row['rejected'] }}</p>
                             </div>
@@ -91,7 +91,7 @@
                             <tbody class="divide-y divide-gray-100">
                                 @foreach ($overview->departments as $row)
                                     <tr>
-                                        <td class="py-2 pr-3 text-gray-900 break-words">{{ $row['name'] }}</td>
+                                        <td class="py-2 pr-3 text-gray-900 break-words">@include('partials.department-label', ['code' => $row['code'] ?? null, 'name' => $row['name']])</td>
                                         <td class="py-2 px-2 text-right">{{ $row['claims'] }}</td>
                                         <td class="py-2 px-2 text-right">{{ $hoursFmt($row['hours']) }}</td>
                                         <td class="py-2 px-2 text-right whitespace-nowrap">{{ number_format($row['amount'], 2) }}</td>
@@ -127,7 +127,7 @@
                     @else
                         <ul class="mt-2 divide-y divide-gray-100 text-sm">
                             @foreach ($overview->committed as $row)
-                                <li class="flex justify-between gap-3 py-2"><span class="text-gray-900 break-words min-w-0">{{ $row['name'] }}</span><span class="shrink-0 text-gray-700">MWK {{ number_format($row['amount'], 2) }}</span></li>
+                                <li class="flex justify-between gap-3 py-2"><span class="text-gray-900 break-words min-w-0">@include('partials.department-label', ['code' => $row['code'] ?? null, 'name' => $row['name']])</span><span class="shrink-0 text-gray-700">MWK {{ number_format($row['amount'], 2) }}</span></li>
                             @endforeach
                             <li class="flex justify-between gap-3 py-2 font-medium text-gray-900"><span>Total</span><span class="shrink-0">MWK {{ number_format($overview->committedTotal, 2) }}</span></li>
                         </ul>
@@ -181,7 +181,7 @@
                     <ul class="divide-y divide-gray-100 text-sm">
                         @foreach ($overview->ageing as $row)
                             <li class="flex items-center justify-between gap-3 py-2">
-                                <span class="min-w-0 break-words text-gray-900">{{ $row['reference'] }} <span class="text-gray-500">{{ $row['lecturer'] }}, {{ $row['department'] }}</span></span>
+                                <span class="min-w-0 break-words text-gray-900">{{ $row['reference'] }} <span class="text-gray-500">{{ $row['lecturer'] }}, @include('partials.department-label', ['code' => $row['department_code'] ?? null, 'name' => $row['department']])</span></span>
                                 <span class="shrink-0 {{ $row['overdue'] ? 'text-amber-800 bg-amber-50 font-medium px-2 py-0.5 rounded-full' : 'text-gray-600' }}">{{ $row['days'] }} day{{ $row['days'] === 1 ? '' : 's' }}{{ $row['overdue'] ? ', over 7' : '' }}</span>
                             </li>
                         @endforeach

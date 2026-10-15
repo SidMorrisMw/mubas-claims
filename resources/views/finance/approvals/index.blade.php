@@ -68,7 +68,7 @@
                     <div class="sm:hidden mt-2 divide-y divide-gray-100">
                         @foreach ($fin->departments as $row)
                             <div class="py-3 text-sm">
-                                <p class="font-medium text-gray-900">{{ $row['name'] }}</p>
+                                <p class="font-medium text-gray-900">@include('partials.department-label', ['code' => $row['code'] ?? null, 'name' => $row['name']])</p>
                                 <p class="text-gray-600">Awaiting {{ $row['awaiting_count'] }} &middot; MWK {{ number_format($row['awaiting_amount'], 2) }}</p>
                                 <p class="text-gray-600">Paid this month {{ $row['paid_count'] }} &middot; MWK {{ number_format($row['paid_amount'], 2) }}</p>
                             </div>
@@ -89,7 +89,7 @@
                             <tbody class="divide-y divide-gray-100">
                                 @foreach ($fin->departments as $row)
                                     <tr>
-                                        <td class="py-2 pr-3 text-gray-900 break-words">{{ $row['name'] }}</td>
+                                        <td class="py-2 pr-3 text-gray-900 break-words">@include('partials.department-label', ['code' => $row['code'] ?? null, 'name' => $row['name']])</td>
                                         <td class="py-2 px-2 text-right">{{ $row['awaiting_count'] }}</td>
                                         <td class="py-2 px-2 text-right whitespace-nowrap">{{ number_format($row['awaiting_amount'], 2) }}</td>
                                         <td class="py-2 px-2 text-right">{{ $row['paid_count'] }}</td>

@@ -24,7 +24,6 @@ class ClaimDocumentController extends Controller
 
         $data = $this->documentBuilder->build($claim);
 
-        return Pdf::loadView('documents.claim-form', ['data' => $data])
-            ->download($claim->reference.'.pdf');
+        return $this->documentBuilder->pdf($data)->download($claim->reference.'.pdf');
     }
 }

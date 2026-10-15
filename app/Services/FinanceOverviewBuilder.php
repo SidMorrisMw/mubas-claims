@@ -49,6 +49,7 @@ class FinanceOverviewBuilder
 
         $departments = $awaitingBy->keys()->merge($paidBy->keys())->unique()
             ->map(fn (string $code) => [
+                'code' => $code,
                 'name' => $code === '' ? 'No department' : ($names[$code] ?? $code),
                 'awaiting_count' => $awaitingBy[$code]['count'] ?? 0,
                 'awaiting_amount' => $awaitingBy[$code]['amount'] ?? 0.0,

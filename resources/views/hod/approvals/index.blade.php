@@ -43,12 +43,12 @@
         <div class="px-5 sm:px-6 py-4 border-b border-gray-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <h2 class="text-sm font-semibold text-gray-900">Your department</h2>
             @if ($dash->semesters->isNotEmpty())
-                <form method="GET" action="{{ route('hod.approvals') }}" class="flex gap-2 items-center w-full sm:w-auto">
+                <form method="GET" action="{{ route('hod.approvals') }}" class="flex flex-col sm:flex-row gap-2 sm:items-center w-full sm:w-auto">
                     @if ($q !== '')
                         <input type="hidden" name="q" value="{{ $q }}">
                     @endif
                     <label for="semester" class="sr-only">Semester</label>
-                    <select id="semester" name="semester" class="min-h-11 min-w-0 flex-1 sm:flex-none bg-[#eef1f8] border border-transparent rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#1c1669]/25">
+                    <select id="semester" name="semester" class="semester-select min-h-11 min-w-0 w-full sm:w-auto sm:min-w-[18rem] flex-1 sm:flex-none bg-[#eef1f8] border border-transparent rounded-md pl-3 pr-10 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#1c1669]/25">
                         @foreach ($dash->semesters as $semester)
                             <option value="{{ $semester['id'] }}" @selected($dash->selectedSemester && $dash->selectedSemester['id'] === $semester['id'])>{{ $semester['label'] }}</option>
                         @endforeach
