@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Enums\ApprovalStage;
+use App\Casts\EncryptedBankField;
 use App\Enums\ClaimStatus;
 use App\Enums\Qualification;
 use App\Enums\SessionSource;
@@ -40,6 +41,8 @@ class Claim extends Model
             'total_amount' => 'decimal:2',
             'submitted_at' => 'datetime',
             'paid_at' => 'datetime',
+            'account_number_snapshot' => EncryptedBankField::class,
+            'account_holder_name_snapshot' => EncryptedBankField::class,
         ];
     }
 

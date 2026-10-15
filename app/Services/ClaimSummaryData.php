@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Casts\EncryptedBankField;
 use App\Enums\ActivityType;
 use App\Models\Claim;
 use Illuminate\Support\Collection;
@@ -66,26 +67,9 @@ final readonly class ClaimSummaryData
             && filled($this->accountNumber) && filled($this->accountHolderName);
     }
 
-    /**
-     * Every digit masked except the last four, grouping/separator
-     * characters dropped entirely — e.g. "1234 5678 90" -> "•••••••90".
-     */
+    /** Last four digits only. The masking rule lives in EncryptedBankField::mask(). */
     public function maskedAccountNumber(): ?string
     {
-        if (! $this->accountNumber) {
-            return null;
-        }
-
-        $digits = preg_replace('/\D/', '', $this->accountNumber);
-
-        if ($digits === null || $digits === '') {
-            return $this->accountNumber;
-        }
-
-        if (strlen($digits) <= 4) {
-            return $digits;
-        }
-
-        return str_repeat('•', strlen($digits) - 4).substr($digits, -4);
+        return EncryptedBankField::mask($this->accountNumber);
     }
 }

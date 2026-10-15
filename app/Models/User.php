@@ -3,9 +3,12 @@
 namespace App\Models;
 
 // use Illuminate\Contracts\Auth\MustVerifyEmail;
+use App\Casts\EncryptedBankField;
 use App\Enums\InviteStatus;
 use App\Enums\Qualification;
 use App\Enums\UserRole;
+use App\Mail\BankDetailsChangedMail;
+use App\Services\AuditLog;
 use Database\Factories\UserFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
@@ -15,6 +18,9 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Mail;
+use Throwable;
 
 #[Fillable([
     'name',
@@ -51,6 +57,9 @@ class User extends Authenticatable
      */
     public const INVITE_EXPIRY_DAYS = 7;
 
+    /** The four bank fields whose change is reported to the user. */
+    public const BANK_FIELDS = ['bank_name', 'bank_branch', 'account_number', 'account_holder_name'];
+
     /**
      * Get the attributes that should be cast.
      *
@@ -65,9 +74,46 @@ class User extends Authenticatable
             'qualification' => Qualification::class,
             'teaches_odel' => 'boolean',
             'is_active' => 'boolean',
+            'account_number' => EncryptedBankField::class,
+            'account_holder_name' => EncryptedBankField::class,
             'invited_at' => 'datetime',
             'invite_accepted_at' => 'datetime',
         ];
+    }
+
+    /**
+     * Whenever a bank field changes, by any path that saves the model, the
+     * user is emailed and an audit entry written. Field names only, never
+     * values, in both.
+     */
+    protected static function booted(): void
+    {
+        static::updated(function (self $user) {
+            $changed = array_values(array_filter(
+                self::BANK_FIELDS,
+                fn (string $field) => $user->wasChanged($field),
+            ));
+
+            if ($changed === []) {
+                return;
+            }
+
+            app(AuditLog::class)->record('user.bank_changed', "Bank details changed for {$user->name}", $user, [
+                'user_id' => $user->id,
+                'fields' => $changed,
+            ]);
+
+            try {
+                Mail::to($user->email)->send(new BankDetailsChangedMail($user));
+            } catch (Throwable $e) {
+                Log::error('Failed to send bank details changed email.', ['user_id' => $user->id, 'message' => $e->getMessage()]);
+            }
+        });
+    }
+
+    public function maskedAccountNumber(): ?string
+    {
+        return EncryptedBankField::mask($this->account_number);
     }
 
     public function claims(): HasMany
