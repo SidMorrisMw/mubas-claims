@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Exceptions\TimetableRefreshFailedException;
 use App\Models\Semester;
 use App\Models\TimetableLecturer;
 use Carbon\CarbonInterface;
@@ -56,7 +57,7 @@ class ClaimSessionExpander
      *     room: ?string, semester_id: mixed, semester_name: ?string, semester_short: ?string, window_known: bool,
      * }>
      */
-    public function expand(string $username, CarbonInterface $periodStart, CarbonInterface $periodEnd): Collection
+    public function expand(string $username, CarbonInterface $periodStart, CarbonInterface $periodEnd, ?Collection $knownSessions = null): Collection
     {
         $periodEnd = $this->effectivePeriodEnd($periodEnd);
 
@@ -70,7 +71,7 @@ class ClaimSessionExpander
             return collect();
         }
 
-        $sessions = $this->client->getLecturerSessions($username, fresh: true);
+        $sessions = $knownSessions ?? $this->client->getLecturerSessions($username, fresh: true);
 
         if ($sessions->isEmpty()) {
             return collect();
@@ -141,6 +142,39 @@ class ClaimSessionExpander
         }
 
         return $occurrences->sortBy('session_date')->values();
+    }
+
+    /**
+     * expand(), but when the timetable service is down it falls back to the
+     * lecturer's last known sessions. With no stored copy the original
+     * TimetableRefreshFailedException propagates unchanged.
+     *
+     * @return array{sessions: Collection, fallback_used: bool, fallback_synced_at: ?Carbon} fallback_synced_at is null when the copy used carries no sync time.
+     *
+     * @throws TimetableRefreshFailedException
+     */
+    public function expandWithFallback(string $username, CarbonInterface $periodStart, CarbonInterface $periodEnd): array
+    {
+        try {
+            return ['sessions' => $this->expand($username, $periodStart, $periodEnd), 'fallback_used' => false, 'fallback_synced_at' => null];
+        } catch (TimetableRefreshFailedException $e) {
+            $lastKnown = $this->client->lastKnownSessions($username);
+
+            if ($lastKnown === null) {
+                throw $e;
+            }
+
+            Log::warning('Claim builder: timetable unavailable, using last known sessions', [
+                'username' => $username,
+                'synced_at' => $lastKnown['synced_at']?->toIso8601String(),
+            ]);
+
+            return [
+                'sessions' => $this->expand($username, $periodStart, $periodEnd, $lastKnown['sessions']),
+                'fallback_used' => true,
+                'fallback_synced_at' => $lastKnown['synced_at'],
+            ];
+        }
     }
 
     /**

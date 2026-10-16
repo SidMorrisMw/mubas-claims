@@ -136,8 +136,11 @@ class ClaimBuilderController extends Controller
         $driftNotice = false;
         $missingIds = [];
 
+        $fallbackUsed = false;
+        $fallbackSyncedAt = null;
+
         try {
-            $freshSessions = $this->expander->expand($user->timetable_username, $periodStart, $periodEnd);
+            ['sessions' => $freshSessions, 'fallback_used' => $fallbackUsed, 'fallback_synced_at' => $fallbackSyncedAt] = $this->expander->expandWithFallback($user->timetable_username, $periodStart, $periodEnd);
         } catch (TimetableRefreshFailedException) {
             $freshSessions = null;
             $fetchFailed = true;
@@ -232,6 +235,8 @@ class ClaimBuilderController extends Controller
             'scriptsPerHour' => $totals['scripts_per_hour'],
             'driftNotice' => $driftNotice,
             'fetchFailed' => $fetchFailed,
+            'fallbackUsed' => $fallbackUsed,
+            'fallbackSyncedAt' => $fallbackSyncedAt?->copy()->timezone(config('app.timezone')),
         ]);
     }
 
@@ -300,6 +305,8 @@ class ClaimBuilderController extends Controller
             'totals' => null,
             'driftNotice' => false,
             'fetchFailed' => false,
+            'fallbackUsed' => false,
+            'fallbackSyncedAt' => null,
         ]);
     }
 

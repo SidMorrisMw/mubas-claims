@@ -68,6 +68,15 @@
         <div class="grid grid-cols-1 lg:grid-cols-3 gap-5 items-start pb-28 lg:pb-0">
 
             <div class="min-w-0 lg:col-span-2 space-y-4">
+                @if ($fallbackUsed ?? false)
+                    <div class="bg-amber-50 border border-amber-100 text-amber-800 text-sm rounded-xl px-4 py-3" data-timetable-fallback>
+                        @if ($fallbackSyncedAt)
+                            Timetable service unavailable. Showing sessions last synced on {{ $fallbackSyncedAt->format('j M Y, H:i') }}.
+                        @else
+                            Timetable service unavailable. Showing the last synced sessions.
+                        @endif
+                    </div>
+                @endif
                 @if ($fetchFailed)
                     <div class="bg-amber-50 border border-amber-100 text-amber-800 text-sm rounded-xl px-4 py-3">
                         We couldn't reach the timetable system just now, so your sessions could not be updated. Anything already on this claim is kept, and you can still add your duties.

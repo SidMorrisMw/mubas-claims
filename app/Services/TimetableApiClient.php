@@ -193,6 +193,12 @@ class TimetableApiClient
         Cache::put($dataKey, $sessions->all(), now()->addMinutes($ttlMinutes));
         $this->markFetched($username);
 
+        // A partly failed fetch is incomplete, so it must not replace a
+        // complete last known copy.
+        if ($fetch['failed'] === 0) {
+            $this->storeLastKnown($username, $sessions);
+        }
+
         Log::debug('Timetable: final deduped sessions for lecturer', [
             'username' => $username,
             'session_count' => $sessions->count(),
@@ -224,6 +230,55 @@ class TimetableApiClient
         $meta = Cache::get($this->fetchedAtCacheKey(trim($username)));
 
         return isset($meta['fetched_at']) ? Carbon::parse($meta['fetched_at']) : null;
+    }
+
+    /**
+     * The last complete set of sessions successfully fetched for a lecturer,
+     * kept with no expiry (unlike the 24 hour working cache) so a timetable
+     * outage can still be answered. Only a successful fetch writes it; a
+     * failed refresh never touches it.
+     *
+     * When no stored copy exists, the lecturer's regular (24 hour) sessions
+     * cache entry is used instead, if still present. It is read only, never
+     * written back as a stored copy, and its sync time may be unknown.
+     *
+     * @return array{sessions: Collection, synced_at: ?Carbon}|null Null when neither exists.
+     */
+    public function lastKnownSessions(string $username): ?array
+    {
+        $username = trim($username);
+        $stored = Cache::get($this->lastKnownCacheKey($username));
+
+        if (is_array($stored) && isset($stored['sessions'], $stored['synced_at']) && is_array($stored['sessions'])) {
+            return [
+                'sessions' => collect($stored['sessions']),
+                'synced_at' => Carbon::parse($stored['synced_at']),
+            ];
+        }
+
+        $cached = Cache::get($this->sessionsCacheKey($username));
+
+        if (! is_array($cached)) {
+            return null;
+        }
+
+        return [
+            'sessions' => collect($cached),
+            'synced_at' => $this->lastFetchedAt($username),
+        ];
+    }
+
+    protected function storeLastKnown(string $username, Collection $sessions): void
+    {
+        Cache::forever($this->lastKnownCacheKey($username), [
+            'sessions' => $sessions->all(),
+            'synced_at' => now()->toIso8601String(),
+        ]);
+    }
+
+    protected function lastKnownCacheKey(string $username): string
+    {
+        return "timetable:sessions:{$username}:last_known";
     }
 
     protected function sessionsCacheKey(string $username): string
