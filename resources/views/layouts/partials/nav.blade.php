@@ -13,6 +13,9 @@
     <a href="{{ route('lecturer.claims.track') }}" class="{{ request()->routeIs('lecturer.claims.track') ? $activeClass : $idleClass }}">
         <span class="material-symbols-outlined text-lg">timeline</span> Track claim
     </a>
+    <a href="{{ route('reports.show') }}" class="{{ request()->routeIs('reports.*') ? $activeClass : $idleClass }}">
+        <span class="material-symbols-outlined text-lg">assessment</span> Reports
+    </a>
 @elseif ($user->isHod())
     <a href="{{ route('hod.approvals') }}" class="{{ request()->routeIs('hod.approvals') ? $activeClass : $idleClass }}">
         <span class="material-symbols-outlined text-lg">rate_review</span> Claims to review
@@ -23,6 +26,9 @@
     <a href="{{ route('hod.lecturers') }}" class="{{ request()->routeIs('hod.lecturers*') ? $activeClass : $idleClass }}">
         <span class="material-symbols-outlined text-lg">person_add</span> Part-time lecturers
     </a>
+    <a href="{{ route('reports.show') }}" class="{{ request()->routeIs('reports.*') ? $activeClass : $idleClass }}">
+        <span class="material-symbols-outlined text-lg">assessment</span> Reports
+    </a>
 @elseif ($user->isDean())
     <a href="{{ route('dean.approvals') }}" class="{{ request()->routeIs('dean.approvals') ? $activeClass : $idleClass }}">
         <span class="material-symbols-outlined text-lg">fact_check</span> Claims to review
@@ -30,12 +36,18 @@
     <a href="{{ route('dean.approvals.history') }}" class="{{ request()->routeIs('dean.approvals.history') ? $activeClass : $idleClass }}">
         <span class="material-symbols-outlined text-lg">history</span> History
     </a>
+    <a href="{{ route('reports.show') }}" class="{{ request()->routeIs('reports.*') ? $activeClass : $idleClass }}">
+        <span class="material-symbols-outlined text-lg">assessment</span> Reports
+    </a>
 @elseif ($user->isFinance())
     <a href="{{ route('finance.approvals') }}" class="{{ request()->routeIs('finance.approvals') ? $activeClass : $idleClass }}">
         <span class="material-symbols-outlined text-lg">payments</span> Claims to pay
     </a>
     <a href="{{ route('finance.approvals.history') }}" class="{{ request()->routeIs('finance.approvals.history') ? $activeClass : $idleClass }}">
         <span class="material-symbols-outlined text-lg">history</span> History
+    </a>
+    <a href="{{ route('reports.show') }}" class="{{ request()->routeIs('reports.*') ? $activeClass : $idleClass }}">
+        <span class="material-symbols-outlined text-lg">assessment</span> Reports
     </a>
 @elseif ($user->isAdmin())
     <a href="{{ route('admin.dashboard') }}" class="{{ request()->routeIs('admin.dashboard') ? $activeClass : $idleClass }}">

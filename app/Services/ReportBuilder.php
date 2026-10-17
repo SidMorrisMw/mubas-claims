@@ -1,0 +1,546 @@
+<?php
+
+namespace App\Services;
+
+use App\Enums\ApprovalDecision;
+use App\Enums\ApprovalStage;
+use App\Enums\ClaimStatus;
+use App\Enums\UserRole;
+use App\Models\Claim;
+use App\Models\ClaimApproval;
+use App\Models\Department;
+use App\Models\School;
+use App\Models\User;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
+
+/**
+ * The Reports page and its PDF, for the lecturer, HOD, Dean and Finance.
+ * One query service feeds both, so the page and the PDF cannot disagree.
+ *
+ * Every figure comes from the stored claim totals, scoped by role: a
+ * lecturer sees their own claims, a HOD their department, a Dean their
+ * school, Finance everything. Drafts are never counted.
+ *
+ * Filters: a semester (ClaimSemesters grouping, none = all combined), a
+ * month, and what the month means. "Month claimed for" matches claims with
+ * a confirmed session dated in the month; "Month paid" matches paid claims
+ * whose payment fell in the month (Blantyre time). Open-claim sections
+ * (waiting lists, the payment backlog) are unpaid by nature, so the month
+ * only narrows them on the "claimed for" basis.
+ */
+class ReportBuilder
+{
+    public const BACKLOG_BUCKETS = ['0-7 days', '8-14 days', '15+ days'];
+
+    protected const WAITING_LIST_LIMIT = 10;
+
+    /** Semester groups of the user's whole scope, worked out once per build. */
+    protected ?Collection $semesterGroups = null;
+
+    public function __construct(protected ClaimSemesters $semesters) {}
+
+    public function build(User $user, ReportFilters $filters): ReportData
+    {
+        $this->semesterGroups = null;
+
+        $body = match ($user->role) {
+            UserRole::Lecturer => $this->lecturer($user, $filters),
+            UserRole::Hod => $this->hod($user, $filters),
+            UserRole::Dean => $this->dean($user, $filters),
+            UserRole::Finance => $this->finance($user, $filters),
+            default => abort(403),
+        };
+
+        return new ReportData(
+            role: $user->role->value,
+            title: $user->role->label().' report',
+            scope: $this->scopeLabel($user),
+            filterSummary: $this->filterSummary($user, $filters),
+            body: $body,
+            generatedAt: now()->timezone(ClaimDay::TIMEZONE),
+        );
+    }
+
+    /**
+     * What the filter form offers this user.
+     *
+     * @return array{semesters: Collection<int, array{id: int, label: string}>, departments: Collection<string, string>, hasDepartment: bool}
+     */
+    public function options(User $user): array
+    {
+        $this->semesterGroups = null;
+
+        return [
+            'semesters' => $this->groups($user)->map(fn ($s) => ['id' => $s['id'], 'label' => $s['label']])->values(),
+            'departments' => $this->departmentChoices($user),
+            'hasDepartment' => $this->hasDepartmentFilter($user),
+        ];
+    }
+
+    public function hasDepartmentFilter(User $user): bool
+    {
+        return in_array($user->role, [UserRole::Dean, UserRole::Finance], true);
+    }
+
+    // Lecturer
+
+    /** @return array<string, mixed> */
+    protected function lecturer(User $user, ReportFilters $f): array
+    {
+        $claims = $this->scope($user, $f)
+            ->with('paymentApproval')
+            ->select('claims.*')
+            ->orderByDesc('claims.period_start')
+            ->orderByDesc('claims.id')
+            ->get();
+
+        $paid = $claims->where('status', ClaimStatus::Paid);
+        $pending = $claims->whereIn('status', [ClaimStatus::Submitted, ClaimStatus::HodApproved, ClaimStatus::DeanApproved]);
+
+        $days = $paid->filter(fn (Claim $c) => $c->paid_at && $c->submitted_at)
+            ->map(fn (Claim $c) => ($c->paid_at->getTimestamp() - $c->submitted_at->getTimestamp()) / 86400);
+
+        return [
+            'paid_amount' => (float) $paid->sum('total_amount'),
+            'pending_amount' => (float) $pending->sum('total_amount'),
+            'average_days_to_paid' => $days->isEmpty() ? null : round((float) $days->avg(), 1),
+            'by_status' => $this->statusRows($claims->groupBy(fn (Claim $c) => $c->status->value)->map->count()),
+            'claims' => $claims->map(fn (Claim $c) => [
+                'reference' => (string) $c->reference,
+                'period' => (string) ($c->period_label ?? $c->period_start->format('M Y')),
+                'status' => $c->status->label(),
+                'hours' => (float) $c->total_hours,
+                'amount' => (float) $c->total_amount,
+                'paid_on' => $c->paid_at?->timezone(ClaimDay::TIMEZONE)->format('j M Y'),
+            ])->values(),
+        ];
+    }
+
+    // HOD
+
+    /** @return array<string, mixed> */
+    protected function hod(User $user, ReportFilters $f): array
+    {
+        $waiting = $this->scope($user, $f, open: true)
+            ->where('claims.status', ClaimStatus::Submitted->value)
+            ->wherePendingAt(ApprovalStage::Hod)
+            ->with('lecturer')
+            ->select('claims.*')
+            ->get()
+            ->map(fn (Claim $c) => [
+                'reference' => (string) $c->reference,
+                'lecturer' => $c->lecturer->name,
+                'amount' => (float) $c->total_amount,
+                'days' => $this->daysSince($c->submitted_at),
+                'id' => $c->id,
+            ])
+            ->sortBy([['days', 'desc'], ['id', 'asc']])->values();
+
+        $perLecturer = $this->scope($user, $f)->toBase()
+            ->selectRaw('users.name as lecturer, users.id as lecturer_id, claims.status as status, count(*) as total, sum(claims.total_hours) as hours, sum(claims.total_amount) as amount')
+            ->groupBy('users.id', 'users.name', 'claims.status')
+            ->get()
+            ->groupBy('lecturer_id')
+            ->map(fn (Collection $rows) => [
+                'lecturer' => $rows->first()->lecturer,
+                'claims' => (int) $rows->sum('total'),
+                'hours' => (float) $rows->sum('hours'),
+                'amount' => (float) $rows->sum('amount'),
+                'statuses' => $this->orderedStatuses($rows)->map(fn ($row) => [
+                    'status' => ClaimStatus::from($row->status)->label(),
+                    'claims' => (int) $row->total,
+                    'hours' => (float) $row->hours,
+                    'amount' => (float) $row->amount,
+                ])->values(),
+            ])
+            ->sortBy('lecturer', SORT_NATURAL | SORT_FLAG_CASE)->values();
+
+        $rejections = ClaimApproval::query()
+            ->where('decision', ApprovalDecision::Rejected->value)
+            ->whereIn('claim_id', $this->scope($user, $f)->select('claims.id'))
+            ->with(['claim.lecturer'])
+            ->orderByDesc('decided_at')->orderByDesc('id')
+            ->get();
+
+        return [
+            'waiting' => $waiting,
+            'waiting_amount' => (float) $waiting->sum('amount'),
+            'per_lecturer' => $perLecturer,
+            'totals' => [
+                'claims' => (int) $perLecturer->sum('claims'),
+                'hours' => (float) $perLecturer->sum('hours'),
+                'amount' => (float) $perLecturer->sum('amount'),
+            ],
+            'rejection_count' => $rejections->count(),
+            // The reasons are shown only where one was actually stored.
+            'rejections' => $rejections->filter(fn (ClaimApproval $a) => filled($a->comment))->map(fn (ClaimApproval $a) => [
+                'reference' => (string) $a->claim->reference,
+                'lecturer' => $a->claim->lecturer->name,
+                'stage' => $a->stage->label(),
+                'date' => $a->decided_at?->timezone(ClaimDay::TIMEZONE)->format('j M Y'),
+                'reason' => (string) $a->comment,
+            ])->values(),
+        ];
+    }
+
+    // Dean
+
+    /** @return array<string, mixed> */
+    protected function dean(User $user, ReportFilters $f): array
+    {
+        $open = $this->statusCounts($this->scope($user, $f, open: true)
+            ->whereIn('claims.status', [ClaimStatus::Submitted->value, ClaimStatus::HodApproved->value, ClaimStatus::DeanApproved->value]));
+        $paid = $this->statusCounts($this->scope($user, $f)->where('claims.status', ClaimStatus::Paid->value));
+
+        $oldest = $this->scope($user, $f, open: true)
+            ->where('claims.status', ClaimStatus::HodApproved->value)
+            ->wherePendingAt(ApprovalStage::Dean)
+            ->with('lecturer')
+            ->select('claims.*')
+            ->addSelect(DB::raw($this->approvedAtSql(ApprovalStage::Hod).' as hod_approved_at'))
+            ->get()
+            ->map(fn (Claim $c) => [
+                'reference' => (string) $c->reference,
+                'lecturer' => $c->lecturer->name,
+                'department' => $this->departmentLabel($c->lecturer->department_code),
+                'amount' => (float) $c->total_amount,
+                'days' => $this->daysSince($c->getAttribute('hod_approved_at') ?? $c->submitted_at),
+                'id' => $c->id,
+            ])
+            ->sortBy([['days', 'desc'], ['id', 'asc']])->values();
+
+        $departments = $this->departmentRows($this->scope($user, $f));
+
+        return [
+            'stages' => [
+                'With the HOD' => $open->get('submitted', 0),
+                'With the Dean' => $open->get('hod_approved', 0),
+                'With Finance' => $open->get('dean_approved', 0),
+                'Paid' => $paid->get('paid', 0),
+            ],
+            'waiting_total' => $oldest->count(),
+            'oldest' => $oldest->take(self::WAITING_LIST_LIMIT)->values(),
+            'stage_days' => $this->stageAverages($this->scope($user, $f)),
+            'departments' => $departments,
+            'totals' => [
+                'claims' => (int) $departments->sum('claims'),
+                'hours' => (float) $departments->sum('hours'),
+                'amount' => (float) $departments->sum('amount'),
+            ],
+        ];
+    }
+
+    // Finance
+
+    /** @return array<string, mixed> */
+    protected function finance(User $user, ReportFilters $f): array
+    {
+        $backlog = $this->scope($user, $f, open: true)
+            ->where('claims.status', ClaimStatus::DeanApproved->value)
+            ->wherePendingAt(ApprovalStage::Finance)
+            ->with('lecturer')
+            ->select('claims.*')
+            ->addSelect(DB::raw($this->approvedAtSql(ApprovalStage::Dean).' as dean_approved_at'))
+            ->get()
+            ->map(fn (Claim $c) => [
+                'reference' => (string) $c->reference,
+                'lecturer' => $c->lecturer->name,
+                'department' => $this->departmentLabel($c->lecturer->department_code),
+                'amount' => (float) $c->total_amount,
+                'days' => $this->daysSince($c->getAttribute('dean_approved_at') ?? $c->submitted_at),
+                'id' => $c->id,
+            ])
+            ->sortBy([['days', 'desc'], ['id', 'asc']])->values();
+
+        $buckets = collect(self::BACKLOG_BUCKETS)->mapWithKeys(fn (string $label) => [$label => ['count' => 0, 'amount' => 0.0]])->all();
+
+        foreach ($backlog as $row) {
+            $label = $row['days'] <= 7 ? self::BACKLOG_BUCKETS[0] : ($row['days'] <= 14 ? self::BACKLOG_BUCKETS[1] : self::BACKLOG_BUCKETS[2]);
+            $buckets[$label] = ['count' => $buckets[$label]['count'] + 1, 'amount' => $buckets[$label]['amount'] + $row['amount']];
+        }
+
+        $paidClaims = $this->scope($user, $f)
+            ->where('claims.status', ClaimStatus::Paid->value)
+            ->with(['lecturer', 'paymentApproval'])
+            ->select('claims.*')
+            ->orderBy('claims.paid_at')->orderBy('claims.id')
+            ->get();
+
+        $byMonth = $paidClaims->filter(fn (Claim $c) => $c->paid_at)
+            ->groupBy(fn (Claim $c) => $c->paid_at->copy()->timezone(ClaimDay::TIMEZONE)->format('Y-m'))
+            ->sortKeys()
+            ->map(fn (Collection $g, string $month) => [
+                'month' => Carbon::parse($month.'-01')->format('F Y'),
+                'count' => $g->count(),
+                'amount' => (float) $g->sum('total_amount'),
+            ])->values();
+
+        $byDepartment = $paidClaims
+            ->groupBy(fn (Claim $c) => (string) $c->lecturer->department_code)
+            ->map(fn (Collection $g, string $code) => [
+                'department' => $this->departmentLabel($code),
+                'count' => $g->count(),
+                'amount' => (float) $g->sum('total_amount'),
+            ])
+            ->sortBy('department', SORT_NATURAL | SORT_FLAG_CASE)->values();
+
+        return [
+            'backlog_count' => $backlog->count(),
+            'backlog_amount' => (float) $backlog->sum('amount'),
+            'buckets' => $buckets,
+            'backlog' => $backlog,
+            'paid_count' => $paidClaims->count(),
+            'paid_amount' => (float) $paidClaims->sum('total_amount'),
+            'paid_by_month' => $byMonth,
+            'paid_by_department' => $byDepartment,
+            'reconciliation' => $paidClaims->map(fn (Claim $c) => [
+                'payment_reference' => $c->paymentReference(),
+                'paid_on' => $c->paid_at?->timezone(ClaimDay::TIMEZONE)->format('j M Y'),
+                'lecturer' => $c->lecturer->name,
+                'amount' => (float) $c->total_amount,
+            ])->values(),
+        ];
+    }
+
+    // Scoping
+
+    /**
+     * The user's claims, never drafts. The department filter is added on
+     * top of the role scope, so it can only narrow it.
+     */
+    protected function base(User $user, ?ReportFilters $f): Builder
+    {
+        $query = Claim::query()
+            ->join('users', 'users.id', '=', 'claims.lecturer_id')
+            ->where('claims.status', '!=', ClaimStatus::Draft->value);
+
+        match ($user->role) {
+            UserRole::Lecturer => $query->where('claims.lecturer_id', $user->id)->visibleToLecturer(),
+            UserRole::Hod => $query->where('users.department_code', $user->department_code),
+            UserRole::Dean => $query->whereIn('users.department_code', $this->schoolCodes($user) ?: ['']),
+            UserRole::Finance => $query,
+            default => abort(403),
+        };
+
+        // Only a department the user may see counts, so an outside code is ignored, not an empty report.
+        if ($f?->department !== null && $this->departmentChoices($user)->has($f->department)) {
+            $query->where('users.department_code', $f->department);
+        }
+
+        return $query;
+    }
+
+    /** @return Collection<int, array<string, mixed>> */
+    protected function groups(User $user): Collection
+    {
+        return $this->semesterGroups ??= $this->semesters->withClaims($this->base($user, null));
+    }
+
+    /**
+     * The base scope with the semester and month applied. $open is for
+     * sections about unpaid claims, which a "Month paid" filter must not
+     * empty.
+     */
+    protected function scope(User $user, ReportFilters $f, bool $open = false): Builder
+    {
+        $query = $this->base($user, $f);
+
+        if ($f->semester !== null && ($group = $this->groups($user)->firstWhere('id', $f->semester))) {
+            $query->whereIn('claims.id', $group['claim_ids']);
+        }
+
+        if ($f->month !== null && ! ($open && $f->paidBasis())) {
+            if ($f->paidBasis()) {
+                $query->where('claims.status', ClaimStatus::Paid->value)
+                    ->where('claims.paid_at', '>=', $f->monthStartUtc())
+                    ->where('claims.paid_at', '<', $f->monthEndUtc());
+            } else {
+                $next = Carbon::parse($f->monthFirstDay())->addMonth()->toDateString();
+
+                $query->whereExists(fn ($sub) => $sub->selectRaw('1')->from('claim_sessions as s')
+                    ->whereColumn('s.claim_id', 'claims.id')
+                    ->where('s.confirmed', true)
+                    ->where('s.session_date', '>=', $f->monthFirstDay())
+                    ->where('s.session_date', '<', $next));
+            }
+        }
+
+        return $query;
+    }
+
+    // Helpers
+
+    /** @return array<int, string> */
+    protected function schoolCodes(User $dean): array
+    {
+        return $dean->school_code === null ? [] : Department::where('school_code', $dean->school_code)->pluck('code')->all();
+    }
+
+    /** @return Collection<string, string> code => "Full name (CODE)" */
+    protected function departmentChoices(User $user): Collection
+    {
+        if (! $this->hasDepartmentFilter($user)) {
+            return collect();
+        }
+
+        $query = Department::query()->orderBy('name');
+
+        if ($user->role === UserRole::Dean) {
+            $query->where('school_code', $user->school_code ?? '');
+        }
+
+        return $query->get()->mapWithKeys(fn (Department $d) => [$d->code => $this->departmentLabel($d->code)]);
+    }
+
+    protected function departmentLabel(?string $code): string
+    {
+        if ($code === null || $code === '') {
+            return 'No department';
+        }
+
+        $name = Department::where('code', $code)->value('name');
+
+        return $name ? "{$name} ({$code})" : $code;
+    }
+
+    /**
+     * Claims, hours and amount per department.
+     *
+     * @return Collection<int, array{department: string, claims: int, hours: float, amount: float}>
+     */
+    protected function departmentRows(Builder $claims): Collection
+    {
+        return $claims->toBase()
+            ->selectRaw('users.department_code as dept, count(*) as total, sum(claims.total_hours) as hours, sum(claims.total_amount) as amount')
+            ->groupBy('users.department_code')
+            ->get()
+            ->map(fn ($row) => [
+                'department' => $this->departmentLabel($row->dept),
+                'claims' => (int) $row->total,
+                'hours' => (float) $row->hours,
+                'amount' => (float) $row->amount,
+            ])
+            ->sortBy('department', SORT_NATURAL | SORT_FLAG_CASE)->values();
+    }
+
+    /** @return Collection<string, int> status value => claims */
+    protected function statusCounts(Builder $claims): Collection
+    {
+        return $claims->toBase()
+            ->selectRaw('claims.status as status, count(*) as total')
+            ->groupBy('claims.status')
+            ->get()
+            ->mapWithKeys(fn ($row) => [$row->status => (int) $row->total]);
+    }
+
+    /**
+     * Counts in pipeline order, only for statuses that occur.
+     *
+     * @param  Collection<string, int>  $counts
+     * @return Collection<int, array{status: string, claims: int}>
+     */
+    protected function statusRows(Collection $counts): Collection
+    {
+        return collect(ClaimStatus::cases())
+            ->filter(fn (ClaimStatus $s) => $counts->get($s->value, 0) > 0)
+            ->map(fn (ClaimStatus $s) => ['status' => $s->label(), 'claims' => $counts->get($s->value)])
+            ->values();
+    }
+
+    protected function orderedStatuses(Collection $rows): Collection
+    {
+        $order = collect(ClaimStatus::cases())->map->value->flip();
+
+        return $rows->sortBy(fn ($row) => $order[$row->status] ?? 99);
+    }
+
+    /**
+     * Average days a claim spent at each stage: submission to the HOD's
+     * approval, then to the Dean's, then to payment. A claim counts toward
+     * a stage only if it has both ends of it; null when none do.
+     *
+     * @return array<string, float|null>
+     */
+    protected function stageAverages(Builder $claims): array
+    {
+        $rows = (clone $claims)->get(['claims.id', 'claims.submitted_at', 'claims.paid_at']);
+
+        $decided = ClaimApproval::query()
+            ->whereIn('claim_id', (clone $claims)->select('claims.id'))
+            ->where('decision', ApprovalDecision::Approved->value)
+            ->whereNotNull('decided_at')
+            ->get(['claim_id', 'stage', 'decided_at'])
+            ->groupBy('claim_id')
+            ->map(fn (Collection $g) => $g->groupBy(fn ($a) => $a->stage->value)->map(fn (Collection $s) => $s->max('decided_at')));
+
+        $average = function (callable $pair) use ($rows, $decided) {
+            $days = $rows->map(function ($claim) use ($pair, $decided) {
+                [$from, $to] = $pair($claim, $decided->get($claim->id, collect()));
+
+                return $from && $to ? max(0, ($to->getTimestamp() - $from->getTimestamp()) / 86400) : null;
+            })->filter(fn ($d) => $d !== null);
+
+            return $days->isEmpty() ? null : round((float) $days->avg(), 1);
+        };
+
+        return [
+            'HOD' => $average(fn ($c, $d) => [$c->submitted_at, $d->get('hod')]),
+            'Dean' => $average(fn ($c, $d) => [$d->get('hod'), $d->get('dean')]),
+            'Finance' => $average(fn ($c, $d) => [$d->get('dean'), $c->paid_at]),
+        ];
+    }
+
+    protected function approvedAtSql(ApprovalStage $stage): string
+    {
+        return "(select max(a.decided_at) from claim_approvals a where a.claim_id = claims.id and a.stage = '{$stage->value}' and a.decision = 'approved')";
+    }
+
+    protected function daysSince(mixed $moment): int
+    {
+        if ($moment === null) {
+            return 0;
+        }
+
+        return max(0, (int) floor((now()->getTimestamp() - Carbon::parse($moment)->getTimestamp()) / 86400));
+    }
+
+    /** @return array<string, string> */
+    protected function filterSummary(User $user, ReportFilters $f): array
+    {
+        $semester = $f->semester !== null ? $this->groups($user)->firstWhere('id', $f->semester) : null;
+
+        $summary = [
+            'Semester' => $semester['label'] ?? 'All semesters',
+            'Month' => $f->month ? Carbon::parse($f->month.'-01')->format('F Y') : 'All months',
+            'Month means' => $f->paidBasis() ? 'Month paid' : 'Month claimed for',
+        ];
+
+        if ($this->hasDepartmentFilter($user)) {
+            $summary['Department'] = $f->department !== null && $this->departmentChoices($user)->has($f->department)
+                ? $this->departmentLabel($f->department)
+                : 'All departments';
+        }
+
+        return $summary;
+    }
+
+    protected function scopeLabel(User $user): string
+    {
+        return match ($user->role) {
+            UserRole::Lecturer => 'Own claims: '.$user->name,
+            UserRole::Hod => 'Department: '.$this->departmentLabel($user->department_code),
+            UserRole::Dean => 'School: '.$this->schoolLabel($user),
+            default => 'All schools and departments',
+        };
+    }
+
+    protected function schoolLabel(User $dean): string
+    {
+        $school = $dean->school_code ? School::where('code', $dean->school_code)->first() : null;
+
+        return $school ? "{$school->name} ({$school->code})" : (string) ($dean->school_code ?? 'No school');
+    }
+}

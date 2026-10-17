@@ -1,0 +1,392 @@
+<?php
+
+namespace Tests\Feature\Reports;
+
+use App\Enums\ApprovalDecision;
+use App\Enums\ApprovalStage;
+use App\Enums\UserRole;
+use App\Models\Claim;
+use App\Models\ClaimApproval;
+use App\Models\Department;
+use App\Models\School;
+use App\Models\Semester;
+use App\Models\User;
+use App\Services\ReportBuilder;
+use App\Services\ReportFilters;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
+use Tests\TestCase;
+
+/**
+ * The Reports page and PDF. "Today" is 15 Nov 2026, 10:00.
+ */
+class ReportsTest extends TestCase
+{
+    use RefreshDatabase;
+
+    protected User $lecturer;
+
+    protected User $otherLecturer;
+
+    protected User $hod;
+
+    protected User $dean;
+
+    protected User $finance;
+
+    protected User $admin;
+
+    protected int $seq = 0;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        Carbon::setTestNow('2026-11-15 10:00:00');
+
+        School::create(['id' => 1, 'code' => 'SCI', 'name' => 'School of Science']);
+        School::create(['id' => 2, 'code' => 'ART', 'name' => 'School of Arts']);
+        Department::create(['id' => 1, 'code' => 'CS', 'name' => 'Computer Science', 'school_code' => 'SCI']);
+        Department::create(['id' => 2, 'code' => 'IS', 'name' => 'Information Systems', 'school_code' => 'SCI']);
+        Department::create(['id' => 3, 'code' => 'LIT', 'name' => 'Literature', 'school_code' => 'ART']);
+
+        Semester::create(['external_id' => 1, 'name' => 'Semester 1, 2026/2027', 'start_date' => '2026-09-01', 'end_date' => '2026-12-31', 'semester_number' => 1]);
+        Semester::create(['external_id' => 2, 'name' => 'Semester 2, 2026/2027', 'start_date' => '2027-01-01', 'end_date' => '2027-05-31', 'semester_number' => 2]);
+
+        $this->lecturer = $this->lecturer('Lecturer One', 'CS');
+        $this->otherLecturer = $this->lecturer('Lecturer Two', 'CS');
+        $this->hod = User::factory()->create(['role' => UserRole::Hod, 'department_code' => 'CS', 'name' => 'Head CS']);
+        $this->dean = User::factory()->create(['role' => UserRole::Dean, 'school_code' => 'SCI', 'name' => 'Dean Science']);
+        $this->finance = User::factory()->create(['role' => UserRole::Finance, 'name' => 'Finance Officer']);
+        $this->admin = User::factory()->create(['role' => UserRole::Admin, 'name' => 'Admin']);
+    }
+
+    protected function tearDown(): void
+    {
+        Carbon::setTestNow();
+
+        parent::tearDown();
+    }
+
+    protected function lecturer(string $name, string $dept): User
+    {
+        return User::factory()->create(['role' => UserRole::Lecturer, 'department_code' => $dept, 'name' => $name, 'qualification' => 'Bachelors']);
+    }
+
+    /**
+     * A claim with one confirmed timetable session on $workDate in the
+     * given semester, and the approvals its status implies.
+     *
+     * @param  array<string, mixed>  $attributes
+     */
+    protected function claim(User $lecturer, string $status, int $amount = 40000, string $workDate = '2026-10-10', int $semester = 1, array $attributes = [], ?string $paymentRef = null): Claim
+    {
+        $this->seq++;
+
+        // hod_at and dean_at are approval dates, not claim columns.
+        $approvalDates = array_intersect_key($attributes, ['hod_at' => 1, 'dean_at' => 1]);
+        $attributes = array_diff_key($attributes, $approvalDates);
+
+        $claim = Claim::create([
+            'lecturer_id' => $lecturer->id, 'period_type' => 'monthly',
+            'period_start' => $workDate, 'period_end' => $workDate, 'period_label' => 'Period '.$this->seq,
+            'status' => 'draft',
+        ]);
+
+        Claim::whereKey($claim->id)->update($attributes + [
+            'status' => $status,
+            'qualification_snapshot' => 'Bachelors', 'rate_snapshot' => 8000,
+            'total_hours' => 5, 'total_amount' => $amount,
+            'reference' => sprintf('CLM-T-%04d', $this->seq),
+            'submitted_at' => Carbon::now()->subDays(30),
+        ]);
+
+        DB::table('claim_sessions')->insert([
+            'claim_id' => $claim->id, 'source' => 'timetable', 'activity_type' => 'teaching',
+            'session_date' => $workDate, 'semester_id' => $semester, 'hours' => 5, 'confirmed' => true,
+            'created_at' => now(), 'updated_at' => now(),
+        ]);
+
+        $decide = fn (ApprovalStage $stage, $at, ?string $pay = null) => ClaimApproval::create([
+            'claim_id' => $claim->id, 'approver_id' => User::factory()->create(['role' => UserRole::Hod])->id,
+            'stage' => $stage, 'decision' => ApprovalDecision::Approved, 'decided_at' => $at, 'payment_reference' => $pay,
+        ]);
+        $pending = fn (ApprovalStage $stage) => ClaimApproval::create(['claim_id' => $claim->id, 'approver_id' => null, 'stage' => $stage, 'decision' => null]);
+
+        match ($status) {
+            'submitted' => $pending(ApprovalStage::Hod),
+            'hod_approved' => [$decide(ApprovalStage::Hod, $approvalDates['hod_at'] ?? Carbon::now()->subDays(2)), $pending(ApprovalStage::Dean)],
+            'dean_approved' => [
+                $decide(ApprovalStage::Hod, Carbon::now()->subDays(25)),
+                $decide(ApprovalStage::Dean, $approvalDates['dean_at'] ?? Carbon::now()->subDays(3)),
+                $pending(ApprovalStage::Finance),
+            ],
+            'paid' => [
+                $decide(ApprovalStage::Hod, Carbon::now()->subDays(25)),
+                $decide(ApprovalStage::Dean, Carbon::now()->subDays(20)),
+                $decide(ApprovalStage::Finance, $attributes['paid_at'] ?? Carbon::now()->subDays(5), $paymentRef ?? 'PV-'.$this->seq),
+            ],
+            'rejected' => ClaimApproval::create([
+                'claim_id' => $claim->id, 'approver_id' => $this->hod->id, 'stage' => ApprovalStage::Hod,
+                'decision' => ApprovalDecision::Rejected, 'decided_at' => Carbon::now()->subDays(4), 'comment' => 'Hours do not match the timetable',
+            ]),
+            default => null,
+        };
+
+        return $claim->fresh();
+    }
+
+    protected function report(User $user, ReportFilters $filters = new ReportFilters): array
+    {
+        return app(ReportBuilder::class)->build($user, $filters)->body;
+    }
+
+    // Role scoping
+
+    public function test_a_lecturer_sees_only_their_own_claims(): void
+    {
+        $own = $this->claim($this->lecturer, 'paid', 30000);
+        $this->claim($this->lecturer, 'submitted', 12000);
+        $other = $this->claim($this->otherLecturer, 'paid', 99000);
+
+        $this->actingAs($this->lecturer)->get(route('reports.show'))
+            ->assertOk()->assertSee($own->reference)->assertDontSee($other->reference);
+
+        $body = $this->report($this->lecturer);
+
+        $this->assertSame(30000.0, $body['paid_amount']);
+        $this->assertSame(12000.0, $body['pending_amount']);
+        $this->assertCount(2, $body['claims']);
+    }
+
+    public function test_a_lecturer_average_days_from_submitted_to_paid(): void
+    {
+        $this->claim($this->lecturer, 'paid', 1000, attributes: ['submitted_at' => '2026-11-01 08:00:00', 'paid_at' => '2026-11-05 08:00:00']);
+        $this->claim($this->lecturer, 'paid', 1000, attributes: ['submitted_at' => '2026-11-01 08:00:00', 'paid_at' => '2026-11-07 08:00:00']);
+
+        $this->assertSame(5.0, $this->report($this->lecturer)['average_days_to_paid']);
+    }
+
+    public function test_a_hod_sees_only_their_department(): void
+    {
+        $mine = $this->claim($this->lecturer, 'submitted', 20000);
+        $isLecturer = $this->lecturer('Lecturer IS', 'IS');
+        $theirs = $this->claim($isLecturer, 'submitted', 50000);
+
+        $this->actingAs($this->hod)->get(route('reports.show'))
+            ->assertOk()->assertSee($mine->reference)->assertDontSee($theirs->reference)
+            ->assertSee('Computer Science (CS)');
+
+        $body = $this->report($this->hod);
+
+        $this->assertSame(20000.0, $body['totals']['amount']);
+        $this->assertCount(1, $body['waiting']);
+    }
+
+    public function test_a_hod_waiting_list_is_oldest_first_and_rejection_reasons_show_when_stored(): void
+    {
+        $this->claim($this->lecturer, 'submitted', 1000, attributes: ['submitted_at' => Carbon::now()->subDays(3)]);
+        $this->claim($this->otherLecturer, 'submitted', 1000, attributes: ['submitted_at' => Carbon::now()->subDays(9)]);
+        $this->claim($this->lecturer, 'rejected', 1000);
+
+        $body = $this->report($this->hod);
+
+        $this->assertSame([9, 3], $body['waiting']->pluck('days')->all());
+        $this->assertSame(1, $body['rejection_count']);
+        $this->assertSame('Hours do not match the timetable', $body['rejections'][0]['reason']);
+    }
+
+    public function test_a_dean_sees_only_their_school(): void
+    {
+        $mine = $this->claim($this->lecturer, 'hod_approved', 20000);
+        $arts = $this->lecturer('Lecturer Arts', 'LIT');
+        $theirs = $this->claim($arts, 'hod_approved', 50000);
+
+        $this->actingAs($this->dean)->get(route('reports.show'))
+            ->assertOk()->assertSee($mine->reference)->assertDontSee($theirs->reference)
+            ->assertSee('School of Science (SCI)')->assertDontSee('Literature (LIT)');
+
+        $body = $this->report($this->dean);
+
+        $this->assertSame(20000.0, $body['totals']['amount']);
+        $this->assertSame(1, $body['stages']['With the Dean']);
+    }
+
+    public function test_finance_sees_every_school(): void
+    {
+        $this->claim($this->lecturer, 'dean_approved', 20000);
+        $this->claim($this->lecturer('Lecturer Arts', 'LIT'), 'dean_approved', 50000);
+
+        $this->actingAs($this->finance)->get(route('reports.show'))->assertOk();
+
+        $this->assertSame(70000.0, $this->report($this->finance)['backlog_amount']);
+    }
+
+    // Filters
+
+    public function test_the_month_claimed_for_filter_changes_the_totals(): void
+    {
+        $this->claim($this->lecturer, 'paid', 10000, '2026-10-10');
+        $this->claim($this->lecturer, 'paid', 25000, '2026-11-03');
+
+        $this->assertSame(35000.0, $this->report($this->lecturer)['paid_amount']);
+        $this->assertSame(10000.0, $this->report($this->lecturer, new ReportFilters(month: '2026-10'))['paid_amount']);
+        $this->assertSame(25000.0, $this->report($this->lecturer, new ReportFilters(month: '2026-11'))['paid_amount']);
+    }
+
+    public function test_the_month_paid_filter_uses_the_payment_date_not_the_work_date(): void
+    {
+        $this->claim($this->lecturer, 'paid', 10000, '2026-09-10', attributes: ['paid_at' => '2026-10-20 08:00:00']);
+        $this->claim($this->lecturer, 'paid', 25000, '2026-10-10', attributes: ['paid_at' => '2026-11-04 08:00:00']);
+
+        $paidOct = new ReportFilters(month: '2026-10', basis: ReportFilters::BASIS_PAID);
+        $claimedOct = new ReportFilters(month: '2026-10', basis: ReportFilters::BASIS_CLAIMED);
+
+        $this->assertSame(10000.0, $this->report($this->finance, $paidOct)['paid_amount']);
+        $this->assertSame(25000.0, $this->report($this->finance, $claimedOct)['paid_amount']);
+    }
+
+    public function test_a_month_paid_filter_does_not_empty_the_open_backlog(): void
+    {
+        $this->claim($this->lecturer, 'dean_approved', 15000);
+
+        $body = $this->report($this->finance, new ReportFilters(month: '2026-10', basis: ReportFilters::BASIS_PAID));
+
+        $this->assertSame(1, $body['backlog_count']);
+    }
+
+    public function test_all_semesters_combines_two_semesters(): void
+    {
+        $this->claim($this->lecturer, 'paid', 10000, '2026-10-10', semester: 1);
+        $this->claim($this->lecturer, 'paid', 25000, '2027-02-10', semester: 2);
+
+        $all = $this->report($this->lecturer);
+        $first = $this->report($this->lecturer, new ReportFilters(semester: 1));
+        $second = $this->report($this->lecturer, new ReportFilters(semester: 2));
+
+        $this->assertSame(35000.0, $all['paid_amount']);
+        $this->assertSame(10000.0, $first['paid_amount']);
+        $this->assertSame(25000.0, $second['paid_amount']);
+        $this->assertSame($all['paid_amount'], $first['paid_amount'] + $second['paid_amount']);
+    }
+
+    public function test_the_department_filter_narrows_dean_and_finance_but_never_widens_a_dean(): void
+    {
+        $this->claim($this->lecturer, 'paid', 10000);
+        $this->claim($this->lecturer('Lecturer IS', 'IS'), 'paid', 25000);
+        $this->claim($this->lecturer('Lecturer Arts', 'LIT'), 'paid', 70000);
+
+        $this->assertSame(10000.0, $this->report($this->dean, new ReportFilters(department: 'CS'))['totals']['amount']);
+        $this->assertSame(35000.0, $this->report($this->dean, new ReportFilters(department: 'LIT'))['totals']['amount'], 'a department outside the school is ignored');
+        $this->assertSame(70000.0, $this->report($this->finance, new ReportFilters(department: 'LIT'))['paid_amount']);
+    }
+
+    public function test_a_hod_cannot_widen_their_report_with_a_department_parameter(): void
+    {
+        $this->claim($this->lecturer('Lecturer IS', 'IS'), 'submitted', 25000);
+
+        $this->actingAs($this->hod)->get(route('reports.show', ['department' => 'IS']))->assertOk();
+
+        $this->assertSame(0, $this->report($this->hod, new ReportFilters(department: 'IS'))['totals']['claims']);
+    }
+
+    // Finance figures
+
+    public function test_the_backlog_total_and_ageing_buckets(): void
+    {
+        $now = Carbon::now();
+
+        foreach ([[0, 1000], [7, 2000], [8, 4000], [14, 8000], [15, 16000], [40, 32000]] as [$daysAgo, $amount]) {
+            $this->claim($this->lecturer, 'dean_approved', $amount, attributes: ['dean_at' => $now->copy()->subDays($daysAgo)]);
+        }
+        $this->claim($this->lecturer, 'paid', 99999);
+
+        $body = $this->report($this->finance);
+
+        $this->assertSame(6, $body['backlog_count']);
+        $this->assertSame(63000.0, $body['backlog_amount']);
+        $this->assertSame(['count' => 2, 'amount' => 3000.0], $body['buckets']['0-7 days']);
+        $this->assertSame(['count' => 2, 'amount' => 12000.0], $body['buckets']['8-14 days']);
+        $this->assertSame(['count' => 2, 'amount' => 48000.0], $body['buckets']['15+ days']);
+        $this->assertSame([40, 15, 14, 8, 7, 0], $body['backlog']->pluck('days')->all());
+    }
+
+    public function test_paid_summary_and_reconciliation_rows(): void
+    {
+        $this->claim($this->lecturer, 'paid', 10000, attributes: ['paid_at' => '2026-10-20 08:00:00'], paymentRef: 'PV-100');
+        $this->claim($this->lecturer('Lecturer IS', 'IS'), 'paid', 25000, attributes: ['paid_at' => '2026-11-04 08:00:00'], paymentRef: 'PV-200');
+
+        $body = $this->report($this->finance);
+
+        $this->assertSame(2, $body['paid_count']);
+        $this->assertSame(35000.0, $body['paid_amount']);
+        $this->assertSame(['October 2026', 'November 2026'], $body['paid_by_month']->pluck('month')->all());
+        $this->assertSame(['Computer Science (CS)', 'Information Systems (IS)'], $body['paid_by_department']->pluck('department')->all());
+        $this->assertSame(['PV-100', 'PV-200'], $body['reconciliation']->pluck('payment_reference')->all());
+        $this->assertSame('Lecturer One', $body['reconciliation'][0]['lecturer']);
+    }
+
+    public function test_the_dean_report_counts_stages_and_ages_the_oldest_waiting_claim(): void
+    {
+        $this->claim($this->lecturer, 'submitted');
+        $this->claim($this->lecturer, 'hod_approved', attributes: ['hod_at' => Carbon::now()->subDays(6)]);
+        $this->claim($this->otherLecturer, 'hod_approved', attributes: ['hod_at' => Carbon::now()->subDays(12)]);
+        $this->claim($this->lecturer, 'dean_approved');
+        $this->claim($this->lecturer, 'paid');
+
+        $body = $this->report($this->dean);
+
+        $this->assertSame(['With the HOD' => 1, 'With the Dean' => 2, 'With Finance' => 1, 'Paid' => 1], $body['stages']);
+        $this->assertSame([12, 6], $body['oldest']->pluck('days')->all());
+        $this->assertSame('Computer Science (CS)', $body['oldest'][0]['department']);
+    }
+
+    // Page and PDF access
+
+    public function test_the_pdf_is_returned_for_the_four_roles(): void
+    {
+        $this->claim($this->lecturer, 'paid');
+        $this->claim($this->lecturer, 'dean_approved');
+
+        foreach ([$this->lecturer, $this->hod, $this->dean, $this->finance] as $user) {
+            $response = $this->actingAs($user)->get(route('reports.pdf', ['semester' => 1, 'month' => '2026-10']));
+
+            $response->assertOk();
+            $this->assertStringStartsWith('application/pdf', $response->headers->get('Content-Type'), $user->role->value);
+            $this->assertStringStartsWith('%PDF', $response->getContent());
+        }
+    }
+
+    public function test_an_admin_is_forbidden_from_the_page_and_the_pdf(): void
+    {
+        $this->actingAs($this->admin)->get(route('reports.show'))->assertForbidden();
+        $this->actingAs($this->admin)->get(route('reports.pdf'))->assertForbidden();
+    }
+
+    public function test_a_guest_is_sent_to_login(): void
+    {
+        $this->get(route('reports.show'))->assertRedirect(route('login'));
+        $this->get(route('reports.pdf'))->assertRedirect(route('login'));
+    }
+
+    public function test_the_sidebar_has_a_reports_link_for_the_four_roles_but_not_admin(): void
+    {
+        $this->claim($this->lecturer, 'paid');
+
+        foreach ([$this->lecturer, $this->hod, $this->dean, $this->finance] as $user) {
+            $this->actingAs($user)->get(route('reports.show'))->assertSee(route('reports.show'), false);
+        }
+
+        $this->actingAs($this->admin)->get(route('admin.dashboard'))->assertOk()->assertDontSee(route('reports.show'), false);
+    }
+
+    public function test_the_page_download_link_carries_the_chosen_filters(): void
+    {
+        $this->claim($this->lecturer, 'paid');
+
+        $this->actingAs($this->finance)->get(route('reports.show', ['semester' => 1, 'month' => '2026-10', 'basis' => 'paid', 'department' => 'CS']))
+            ->assertOk()
+            ->assertSee(e(route('reports.pdf', ['semester' => 1, 'month' => '2026-10', 'basis' => 'paid', 'department' => 'CS'])), false);
+    }
+}

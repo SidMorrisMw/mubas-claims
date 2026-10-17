@@ -22,6 +22,7 @@ use App\Http\Controllers\Lecturer\ClaimSubmissionController;
 use App\Http\Controllers\Lecturer\ClaimSummaryController;
 use App\Http\Controllers\Lecturer\DashboardController as LecturerDashboardController;
 use App\Http\Controllers\ProfileController;
+use App\Http\Controllers\ReportController;
 use App\Http\Controllers\SignatureController;
 use Illuminate\Support\Facades\Route;
 
@@ -163,6 +164,13 @@ Route::middleware('auth')->group(function () {
     Route::patch('/profile', [ProfileController::class, 'update'])->name('profile.update');
     Route::patch('/profile/bank-details', [BankDetailsController::class, 'update'])->name('profile.bankDetails.update');
     Route::patch('/profile/signature', [SignatureController::class, 'update'])->name('profile.signature.update');
+
+    // Lecturer, HOD, Dean and Finance each get their own scoped report; the
+    // controller reads the scope from the signed-in user, never the URL.
+    Route::middleware('role:lecturer,hod,dean,finance')->group(function () {
+        Route::get('/reports', [ReportController::class, 'show'])->name('reports.show');
+        Route::get('/reports/pdf', [ReportController::class, 'pdf'])->name('reports.pdf');
+    });
 
     Route::get('/signatures/{user}', [SignatureController::class, 'show'])->name('signatures.show');
 
