@@ -131,18 +131,23 @@ class SyncTimetableData extends Command
             return null;
         }
 
-        return Department::updateOrCreate(
-            ['id' => $record['id']],
-            [
-                'code' => $record['code'],
-                'code_2' => $record['code_2'] ?? null,
-                'code_3' => $record['code_3'] ?? null,
-                'name' => $record['name'] ?? '',
-                'email' => $record['email'] ?? null,
-                'school_code' => $record['school_code'] ?? null,
-                'synced_at' => now(),
-            ]
-        );
+        $attributes = [
+            'code' => $record['code'],
+            'code_2' => $record['code_2'] ?? null,
+            'code_3' => $record['code_3'] ?? null,
+            'name' => $record['name'] ?? '',
+            'email' => $record['email'] ?? null,
+            'school_code' => $record['school_code'] ?? null,
+            'synced_at' => now(),
+        ];
+
+        // The email is where the HOD's notifications go. A value already held
+        // locally (set by hand) is never replaced by the API's; an empty one is filled.
+        if (filled(Department::whereKey($record['id'])->value('email'))) {
+            unset($attributes['email']);
+        }
+
+        return Department::updateOrCreate(['id' => $record['id']], $attributes);
     }
 
     protected function upsertSemester(array $record): ?Semester

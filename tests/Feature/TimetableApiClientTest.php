@@ -242,4 +242,121 @@ class TimetableApiClientTest extends TestCase
         // Whichever semester_id was encountered first wins for display — either is valid.
         $this->assertContains($sessions->first()['semester_id'], [1, 3]);
     }
+
+    // Cache lifetime by semester age
+
+    protected function semesterRow(int $id, string $start, string $end): Semester
+    {
+        return Semester::create(['external_id' => $id, 'name' => "Semester {$id}", 'start_date' => $start, 'end_date' => $end, 'status' => 'active']);
+    }
+
+    protected function ttl(\Illuminate\Support\Collection $semesters): int
+    {
+        return (new \App\Services\TimetableFreshnessPolicy)->cacheTtlMinutesFor($semesters);
+    }
+
+    public function test_the_cache_ttl_is_1440_then_10080_then_43200_as_the_semester_ages(): void
+    {
+        $semester = $this->semesterRow(3, '2026-02-02', '2026-06-26');
+        $at = fn (string $date) => \Illuminate\Support\Carbon::setTestNow(\Illuminate\Support\Carbon::parse($date, 'Africa/Blantyre'));
+
+        $at('2026-02-02 08:00');
+        $this->assertSame(1440, $this->ttl(collect([$semester])));
+        $at('2026-02-22 23:00');
+        $this->assertSame(1440, $this->ttl(collect([$semester])), 'day 20 is still settling');
+        $at('2026-02-23 08:00');
+        $this->assertSame(10080, $this->ttl(collect([$semester])), 'day 21 onward is running');
+        $at('2026-06-26 23:00');
+        $this->assertSame(10080, $this->ttl(collect([$semester])), 'the end date itself is still running');
+        $at('2026-06-27 08:00');
+        $this->assertSame(43200, $this->ttl(collect([$semester])));
+
+        \Illuminate\Support\Carbon::setTestNow();
+    }
+
+    public function test_the_values_and_the_threshold_come_from_config(): void
+    {
+        config(['timetable.cache_ttl_minutes' => ['settling' => 1, 'running' => 2, 'ended' => 3], 'timetable.settling_days' => 5]);
+        $semester = $this->semesterRow(3, '2026-02-02', '2026-06-26');
+
+        \Illuminate\Support\Carbon::setTestNow(\Illuminate\Support\Carbon::parse('2026-02-06 08:00', 'Africa/Blantyre'));
+        $this->assertSame(1, $this->ttl(collect([$semester])));
+        \Illuminate\Support\Carbon::setTestNow(\Illuminate\Support\Carbon::parse('2026-02-07 08:00', 'Africa/Blantyre'));
+        $this->assertSame(2, $this->ttl(collect([$semester])));
+        \Illuminate\Support\Carbon::setTestNow(\Illuminate\Support\Carbon::parse('2026-07-01 08:00', 'Africa/Blantyre'));
+        $this->assertSame(3, $this->ttl(collect([$semester])));
+
+        \Illuminate\Support\Carbon::setTestNow();
+    }
+
+    public function test_two_concurrent_semesters_use_the_shortest_ttl(): void
+    {
+        $old = $this->semesterRow(3, '2026-02-02', '2026-06-26');
+        $new = $this->semesterRow(4, '2026-06-22', '2026-10-30');
+
+        // The first has ended, the second started 5 days ago.
+        \Illuminate\Support\Carbon::setTestNow(\Illuminate\Support\Carbon::parse('2026-06-27 08:00', 'Africa/Blantyre'));
+        $this->assertSame(1440, $this->ttl(collect([$old, $new])));
+        // Once the second is past settling too, the shortest of running and ended applies.
+        \Illuminate\Support\Carbon::setTestNow(\Illuminate\Support\Carbon::parse('2026-08-01 08:00', 'Africa/Blantyre'));
+        $this->assertSame(10080, $this->ttl(collect([$old, $new])));
+
+        \Illuminate\Support\Carbon::setTestNow();
+    }
+
+    public function test_a_cached_result_really_expires_at_the_stage_ttl_and_a_refresh_bypasses_it(): void
+    {
+        \Illuminate\Support\Carbon::setTestNow(\Illuminate\Support\Carbon::parse('2026-07-15 08:00', 'Africa/Blantyre'));
+        $this->semesterRow(3, '2026-02-02', '2026-06-26');
+        TimetableLecturer::create(['username' => 'enkhoma', 'modules' => [['module_code' => 'CS101', 'class_code' => 'BSE1', 'semester_id' => 3]]]);
+
+        $slot = fn (string $room) => ['data' => [['lecturer' => 'enkhoma', 'day' => 'Monday', 'time' => '07:30 - 09:20', 'module_code' => 'CS101', 'name' => 'Intro', 'room' => $room]]];
+        Http::fake(['https://timetable.test/api/v1/class-timetable/BSE1/3' => Http::sequence()->push($slot('A'))->push($slot('B'))->push($slot('C'))]);
+
+        $client = new TimetableApiClient;
+        $this->assertSame('A', $client->getLecturerSessions('enkhoma')->first()['room']);
+
+        // Ended semester: still served from the cache after a month...
+        \Illuminate\Support\Carbon::setTestNow(now()->addMinutes(43199));
+        $this->assertSame('A', $client->getLecturerSessions('enkhoma')->first()['room']);
+
+        // ...and a manual refresh ignores the fresh cache and rewrites it.
+        $this->assertSame('B', $client->getLecturerSessions('enkhoma', fresh: true)->first()['room']);
+        $this->assertSame('B', $client->getLecturerSessions('enkhoma')->first()['room']);
+
+        // Past the TTL the next ordinary read fetches again.
+        \Illuminate\Support\Carbon::setTestNow(now()->addMinutes(43201));
+        $this->assertSame('C', $client->getLecturerSessions('enkhoma')->first()['room']);
+
+        \Illuminate\Support\Carbon::setTestNow();
+    }
+
+    public function test_the_last_known_copy_and_the_outage_fallback_work_as_before(): void
+    {
+        \Illuminate\Support\Carbon::setTestNow(\Illuminate\Support\Carbon::parse('2026-03-10 08:00', 'Africa/Blantyre'));
+        $this->semesterRow(3, '2026-02-02', '2026-06-26');
+        TimetableLecturer::create(['username' => 'enkhoma', 'modules' => [['module_code' => 'CS101', 'class_code' => 'BSE1', 'semester_id' => 3]]]);
+
+        Http::fake(['https://timetable.test/api/v1/class-timetable/BSE1/3' => Http::sequence()
+            ->push(['data' => [['lecturer' => 'enkhoma', 'day' => 'Monday', 'time' => '07:30 - 09:20', 'module_code' => 'CS101', 'name' => 'Intro', 'room' => 'A']]])
+            ->push('down', 500)]);
+
+        $client = new TimetableApiClient;
+        $client->getLecturerSessions('enkhoma', fresh: true);
+
+        // The working cache lapses, then the timetable is down.
+        \Illuminate\Support\Carbon::setTestNow(now()->addMinutes(1441));
+
+        try {
+            $client->getLecturerSessions('enkhoma', fresh: true);
+            $this->fail('An outage must still throw.');
+        } catch (TimetableRefreshFailedException) {
+        }
+
+        $lastKnown = $client->lastKnownSessions('enkhoma');
+        $this->assertNotNull($lastKnown);
+        $this->assertSame('A', $lastKnown['sessions']->first()['room']);
+
+        \Illuminate\Support\Carbon::setTestNow();
+    }
 }
