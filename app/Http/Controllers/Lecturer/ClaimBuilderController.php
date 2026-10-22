@@ -54,6 +54,7 @@ class ClaimBuilderController extends Controller
             'periods' => $periods,
             'allTaken' => $all->isNotEmpty() && $periods->isEmpty(),
             'someTaken' => $periods->count() < $all->count(),
+            'pendingSemesters' => $this->expander->pendingSemesters($user->timetable_username),
         ]);
     }
 
@@ -116,7 +117,7 @@ class ClaimBuilderController extends Controller
         // The picker is the list of what can be claimed, but only a NEW
         // draft is held to it: resuming an existing draft or rejected claim
         // (whatever period key it was created with) is never blocked.
-        $resumable = $this->draftService->findResumable($user, $periodType, $periodStart, $periodEnd);
+        $resumable = $this->draftService->findResumable($user, $periodType, $periodStart, $periodEnd, $periodLabel);
 
         if (! $resumable && ! $this->expander->isOffered($user->timetable_username, $periodType, $periodStart, $periodEnd)) {
             return $this->blockedView($periodLabel, "That period isn't available to claim. Choose a period from the list.", $teachesOdel, $odelModules, $odelClasses, $odelBaseClasses);
@@ -147,6 +148,7 @@ class ClaimBuilderController extends Controller
         }
 
         if ($freshSessions !== null) {
+            $freshSessions = $this->draftService->limitToClaim($claim, $freshSessions);
             $alreadySeeded = $claim->sessions()->where('source', SessionSource::Timetable)->exists();
 
             if (! $alreadySeeded) {

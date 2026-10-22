@@ -33,6 +33,10 @@
                 <p class="text-sm text-gray-500 mt-1">{{ $claim->period_start->format('d M Y') }} &ndash; {{ $claim->period_end->format('d M Y') }} &middot; submitted {{ $claim->submitted_at?->format('d M Y, g:i A') }}</p>
             </div>
 
+            {{-- A whole-semester claim is shown month by month; a monthly claim keeps the cards below. --}}
+            @if ($data->months)
+                @include('partials.semester-months', ['data' => $data])
+            @else
             {{-- Nothing scheduled and nothing claimed: no card. Scheduled but unclaimed stays visible. --}}
             @if ($data->allTimetableSessions->isNotEmpty())
             <div class="bg-white rounded-xl border border-gray-100 overflow-hidden">
@@ -170,6 +174,8 @@
                         @endforeach
                     </div>
                 </div>
+            @endif
+
             @endif
 
             @if ($data->classSummaries->isNotEmpty())

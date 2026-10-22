@@ -46,7 +46,7 @@ class ClaimDocumentBuilder
         $deanApproval = $this->latestApprovalFor($claim, ApprovalStage::Dean);
         $financeApproval = $this->latestApprovalFor($claim, ApprovalStage::Finance);
 
-        return new ClaimDocumentData(
+        $data = new ClaimDocumentData(
             claim: $claim,
             summary: $summary,
             departmentName: $department?->name,
@@ -62,6 +62,87 @@ class ClaimDocumentBuilder
             stampText: $this->stampText($claim),
             qrDataUri: $this->verification->qrDataUri($claim),
             density: $this->densityFor($weeks, $summary),
+        );
+
+        return $summary->months === null ? $data : $this->withMonthSections($data);
+    }
+
+    /**
+     * A whole-semester document: the same approvals, signatures and stamp,
+     * with one standard form per month. Only the summary page carries the QR
+     * code, and the sections are laid out at one fixed density.
+     */
+    protected function withMonthSections(ClaimDocumentData $data): ClaimDocumentData
+    {
+        $summary = $data->summary;
+
+        $sections = $summary->months->map(function (array $month) use ($data, $summary) {
+            $classes = $month['sessions']
+                ->filter(fn (ClaimSession $s) => filled($s->class_code) && filled($s->module_code))
+                ->unique(fn (ClaimSession $s) => $s->class_code.'|'.$s->module_code)
+                ->map(fn (ClaimSession $s) => ['class_code' => $s->class_code, 'module_code' => $s->module_code, 'module_name' => $s->module_name, 'student_count' => $s->student_count])
+                ->sortBy('module_code')->values();
+
+            $monthSummary = new ClaimSummaryData(
+                claim: $summary->claim,
+                moduleSummaries: collect(),
+                classSummaries: $classes,
+                confirmedSessions: $month['sessions'],
+                duties: $month['duties'],
+                odelSessions: $month['odelSessions'],
+                ratePerHour: $summary->ratePerHour,
+                qualificationLabel: $summary->qualificationLabel,
+                rateError: null,
+                totalHours: $month['hours'],
+                totalAmount: $month['amount'],
+                bankName: $summary->bankName,
+                bankBranch: $summary->bankBranch,
+                accountNumber: $summary->accountNumber,
+                accountHolderName: $summary->accountHolderName,
+                markingHours: $month['marking_hours'],
+                markingScripts: $month['marking_scripts'],
+                scriptsPerHour: $summary->scriptsPerHour,
+                overriddenSessions: $month['sessions']->filter(fn (ClaimSession $s) => filled($s->override_reason))->values(),
+                markingDuties: $month['markingDuties'],
+            );
+
+            return new ClaimDocumentData(
+                claim: $data->claim,
+                summary: $monthSummary,
+                departmentName: $data->departmentName,
+                weeks: $this->buildWeeks($month['sessions']),
+                hodApproval: $data->hodApproval,
+                deanApproval: $data->deanApproval,
+                financeApproval: $data->financeApproval,
+                hodSignatureDataUri: $data->hodSignatureDataUri,
+                deanSignatureDataUri: $data->deanSignatureDataUri,
+                financeSignatureDataUri: $data->financeSignatureDataUri,
+                lecturerSignatureDataUri: $data->lecturerSignatureDataUri,
+                crestDataUri: $data->crestDataUri,
+                stampText: $data->stampText,
+                qrDataUri: null,
+                density: 'normal',
+                sectionLabel: $month['label'],
+            );
+        });
+
+        return new ClaimDocumentData(
+            claim: $data->claim,
+            summary: $summary,
+            departmentName: $data->departmentName,
+            weeks: collect(),
+            hodApproval: $data->hodApproval,
+            deanApproval: $data->deanApproval,
+            financeApproval: $data->financeApproval,
+            hodSignatureDataUri: $data->hodSignatureDataUri,
+            deanSignatureDataUri: $data->deanSignatureDataUri,
+            financeSignatureDataUri: $data->financeSignatureDataUri,
+            lecturerSignatureDataUri: $data->lecturerSignatureDataUri,
+            crestDataUri: $data->crestDataUri,
+            stampText: $data->stampText,
+            qrDataUri: $data->qrDataUri,
+            density: 'normal',
+            sections: $sections,
         );
     }
 
@@ -94,7 +175,7 @@ class ClaimDocumentBuilder
      */
     public function pdf(ClaimDocumentData $data): PdfDocument
     {
-        $pdf = Pdf::loadView('documents.claim-form', ['data' => $data]);
+        $pdf = Pdf::loadView($data->sections !== null ? 'documents.semester-claim-form' : 'documents.claim-form', ['data' => $data]);
         $pdf->render();
 
         $dompdf = $pdf->getDomPDF();

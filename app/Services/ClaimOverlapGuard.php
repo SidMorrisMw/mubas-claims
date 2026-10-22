@@ -16,19 +16,24 @@ use Illuminate\Support\Collection;
  */
 class ClaimOverlapGuard
 {
-    public function overlaps(User $lecturer, CarbonInterface $start, CarbonInterface $end, ?Claim $excluding = null): bool
+    public function overlaps(User $lecturer, CarbonInterface $start, CarbonInterface $end, ?Claim $excluding = null, string $periodType = 'monthly', ?string $label = null): bool
     {
-        return $this->findOverlapping($lecturer, $start, $end, $excluding) !== null;
+        return $this->findOverlapping($lecturer, $start, $end, $excluding, $periodType, $label) !== null;
     }
 
     /**
      * Same rule as overlaps(), but returns the actual conflicting claim —
      * for callers (like a blocked resubmission) that need to name it
      * rather than just refuse.
+     *
+     * A semester claim is the one exception to "any overlap blocks": it may
+     * sit beside monthly claims (their sessions are left out of it session by
+     * session), so it only conflicts with another claim for the same semester.
      */
-    public function findOverlapping(User $lecturer, CarbonInterface $start, CarbonInterface $end, ?Claim $excluding = null): ?Claim
+    public function findOverlapping(User $lecturer, CarbonInterface $start, CarbonInterface $end, ?Claim $excluding = null, string $periodType = 'monthly', ?string $label = null): ?Claim
     {
         return $this->blocking($lecturer)
+            ->when($periodType === 'semester', fn ($query) => $query->where('period_type', 'semester')->where('period_label', $label))
             ->when($excluding, fn ($query) => $query->where('id', '!=', $excluding->id))
             ->where('period_start', '<=', $end)
             ->where('period_end', '>=', $start)
@@ -57,13 +62,14 @@ class ClaimOverlapGuard
      */
     public function free(User $lecturer, Collection $periods): Collection
     {
-        $taken = $this->blocking($lecturer)->get(['period_start', 'period_end']);
+        $taken = $this->blocking($lecturer)->get(['period_start', 'period_end', 'period_type', 'period_label']);
 
         return $periods->reject(function (array $period) use ($taken) {
-            [, $start, $end] = array_pad(explode('|', $period['key'], 4), 4, null);
+            [$type, $start, $end, $label] = array_pad(explode('|', $period['key'], 4), 4, null);
 
             return $start !== null && $end !== null && $taken->contains(
-                fn (Claim $claim) => $claim->period_start->toDateString() <= $end && $claim->period_end->toDateString() >= $start
+                fn (Claim $claim) => ($type !== 'semester' || ($claim->period_type === 'semester' && $claim->period_label === $label))
+                    && $claim->period_start->toDateString() <= $end && $claim->period_end->toDateString() >= $start
             );
         })->values();
     }

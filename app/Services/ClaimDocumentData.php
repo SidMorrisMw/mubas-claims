@@ -37,5 +37,9 @@ final readonly class ClaimDocumentData
         public ?string $qrDataUri,
         /** comfortable, normal or compact: how tightly the form is set for its row count. */
         public string $density,
+        /** Whole-semester claims: one standard form section per month (each a ClaimDocumentData). Null otherwise. */
+        public ?Collection $sections = null,
+        /** Set on a month section: the month it covers. */
+        public ?string $sectionLabel = null,
     ) {}
 }

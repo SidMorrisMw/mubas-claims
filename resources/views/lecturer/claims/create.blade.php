@@ -49,10 +49,14 @@
                                 @endforeach
                             </optgroup>
                         @endif
-                        @if ($semesters->isNotEmpty())
-                            <optgroup label="Full semester">
+                        @if ($semesters->isNotEmpty() || ($pendingSemesters ?? collect())->isNotEmpty())
+                            <optgroup label="Whole semester">
                                 @foreach ($semesters as $option)
                                     <option value="{{ $option['key'] }}">{{ $option['label'] }}</option>
+                                @endforeach
+                                {{-- Not open until the semester's end date has passed. --}}
+                                @foreach (($pendingSemesters ?? collect()) as $pending)
+                                    <option value="" disabled>{{ $pending['label'] }} (opens {{ $pending['opens'] }})</option>
                                 @endforeach
                             </optgroup>
                         @endif

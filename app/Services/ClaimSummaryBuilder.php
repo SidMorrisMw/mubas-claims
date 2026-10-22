@@ -22,6 +22,7 @@ class ClaimSummaryBuilder
         protected ClaimSessionExpander $expander,
         protected NonTeachingSessionGuard $nonTeaching,
         protected ClaimTotalCalculator $calculator,
+        protected SemesterClaimMonths $semesterMonths,
     ) {}
 
     public function build(Claim $claim): ClaimSummaryData
@@ -127,6 +128,9 @@ class ClaimSummaryBuilder
             overriddenSessions: $confirmedSessions
                 ->filter(fn (ClaimSession $s) => filled($s->override_reason))
                 ->values(),
+            months: $claim->period_type === 'semester'
+                ? $this->semesterMonths->group($claim, $ratePerHour ?? 0, $scriptsPerHour)
+                : null,
         );
     }
 

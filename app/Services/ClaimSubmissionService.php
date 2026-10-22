@@ -80,6 +80,33 @@ class ClaimSubmissionService
     }
 
     /**
+     * A semester claim may sit beside monthly claims, so the range guard is
+     * not enough: none of its ticked sessions may also be ticked on another
+     * live claim, and the semester must have ended (Blantyre time).
+     *
+     * @throws ClaimOverlapException
+     */
+    protected function assertNotClaimedElsewhere(Claim $claim): void
+    {
+        if ($claim->period_type !== 'semester') {
+            return;
+        }
+
+        if ($claim->period_end->gte(ClaimDay::today())) {
+            throw new ClaimOverlapException('A whole-semester claim can only be submitted after the semester has ended.');
+        }
+
+        $taken = app(ClaimDraftService::class)->claimedElsewhere($claim)->flip();
+        $own = $claim->sessions()->where('source', SessionSource::Timetable)->where('confirmed', true)->get();
+
+        $duplicates = $own->filter(fn ($s) => $taken->has(app(ClaimDraftService::class)->keyFor($s)));
+
+        if ($duplicates->isNotEmpty()) {
+            throw new ClaimOverlapException("{$duplicates->count()} of these sessions are already on another of your claims. Open your claim to refresh it, then submit again.");
+        }
+    }
+
+    /**
      * A ticked timetable session dated after today cannot be paid. The
      * expander never produces one; this is the server-side backstop so a
      * stored row (an old draft, a crafted write) can never be submitted.
@@ -200,7 +227,7 @@ class ClaimSubmissionService
             // same period in the meantime. Revising and resubmitting the
             // rejected one must not silently create two active claims for
             // the same work.
-            $conflicting = $this->overlapGuard->findOverlapping($lecturer, $freshClaim->period_start, $freshClaim->period_end, excluding: $freshClaim);
+            $conflicting = $this->overlapGuard->findOverlapping($lecturer, $freshClaim->period_start, $freshClaim->period_end, $freshClaim, $freshClaim->period_type, $freshClaim->period_label);
 
             if ($conflicting) {
                 throw new ClaimOverlapException(
@@ -209,6 +236,7 @@ class ClaimSubmissionService
                 );
             }
 
+            $this->assertNotClaimedElsewhere($freshClaim);
             $this->assertNoFutureSessions($freshClaim);
             $this->assertOdelSessionDatesAreValid($freshClaim);
             $this->assertDutyDatesAreValid($freshClaim);

@@ -10,6 +10,9 @@
 
 <x-non-teaching-callout :sessions="$data->overriddenSessions" />
 
+@if ($data->months)
+    @include('partials.semester-months', ['data' => $data])
+@else
 <div class="bg-white rounded-xl border border-gray-100 overflow-hidden">
     <div class="px-5 sm:px-6 py-4 border-b border-gray-100">
         <h3 class="text-sm font-semibold text-gray-900">Teaching sessions</h3>
@@ -128,6 +131,8 @@
             @endforeach
         </div>
     </div>
+@endif
+
 @endif
 
 @if ($data->classSummaries->isNotEmpty())

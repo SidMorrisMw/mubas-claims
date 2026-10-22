@@ -8,6 +8,7 @@ use App\Enums\SessionSource;
 use App\Exceptions\ClaimOverlapException;
 use App\Models\Claim;
 use App\Models\ClaimSession;
+use App\Models\Semester;
 use App\Models\User;
 use Carbon\CarbonInterface;
 use DomainException;
@@ -32,9 +33,12 @@ class ClaimDraftService
     /**
      * The draft or rejected claim for exactly this period, if there is one.
      */
-    public function findResumable(User $lecturer, string $periodType, CarbonInterface $periodStart, CarbonInterface $periodEnd): ?Claim
+    public function findResumable(User $lecturer, string $periodType, CarbonInterface $periodStart, CarbonInterface $periodEnd, ?string $periodLabel = null): ?Claim
     {
         return Claim::query()
+            // Two semesters can run on the same dates, so a semester claim is
+            // told apart by its label as well.
+            ->when($periodType === 'semester', fn ($query) => $query->where('period_label', $periodLabel))
             ->whereIn('status', [ClaimStatus::Draft, ClaimStatus::Rejected])
             ->where('lecturer_id', $lecturer->id)
             ->where('period_type', $periodType)
@@ -57,13 +61,13 @@ class ClaimDraftService
      */
     public function startOrResume(User $lecturer, string $periodType, CarbonInterface $periodStart, CarbonInterface $periodEnd, string $periodLabel): Claim
     {
-        $existing = $this->findResumable($lecturer, $periodType, $periodStart, $periodEnd);
+        $existing = $this->findResumable($lecturer, $periodType, $periodStart, $periodEnd, $periodLabel);
 
         if ($existing) {
             return $existing;
         }
 
-        if ($this->overlapGuard->overlaps($lecturer, $periodStart, $periodEnd)) {
+        if ($this->overlapGuard->overlaps($lecturer, $periodStart, $periodEnd, null, $periodType, $periodLabel)) {
             throw new ClaimOverlapException(
                 "Lecturer #{$lecturer->id} already has a claim overlapping {$periodStart->toDateString()} - {$periodEnd->toDateString()}."
             );
@@ -156,6 +160,52 @@ class ClaimDraftService
             Claim::whereKey($claim->id)->update(['archived_at' => now()]);
             app(AuditLog::class)->record('claim.archived', 'A returned claim was replaced by a newer claim for the same period', $claim, ['claim_id' => $claim->id, 'reference' => $claim->reference]);
         }
+    }
+
+    /**
+     * What a semester claim may be built from: only its own semester's
+     * sessions (two semesters run at once, never mixed), and none already
+     * ticked on another of the lecturer's live claims. Any other claim is
+     * returned untouched.
+     *
+     * @param  Collection<int, array<string, mixed>>  $fresh
+     * @return Collection<int, array<string, mixed>>
+     */
+    public function limitToClaim(Claim $claim, Collection $fresh): Collection
+    {
+        if ($claim->period_type !== 'semester') {
+            return $fresh;
+        }
+
+        $labels = Semester::labelsFor($fresh->pluck('semester_id'));
+        $taken = $this->claimedElsewhere($claim)->flip();
+
+        return $fresh
+            ->filter(fn (array $s) => $labels->get((string) $s['semester_id']) === $claim->period_label)
+            ->reject(fn (array $s) => $taken->has($this->occurrenceKey($s)))
+            ->values();
+    }
+
+    /**
+     * Occurrence keys of timetable sessions ticked on the lecturer's other
+     * non-rejected claims within this claim's period (a monthly claim, or a
+     * draft of one, already has them).
+     *
+     * @return Collection<int, string>
+     */
+    public function claimedElsewhere(Claim $claim): Collection
+    {
+        $others = $this->overlapGuard->blocking($claim->lecturer)->where('id', '!=', $claim->id)->pluck('id');
+
+        return ClaimSession::query()
+            ->whereIn('claim_id', $others)
+            ->where('source', SessionSource::Timetable)
+            ->where('confirmed', true)
+            ->whereDate('session_date', '>=', $claim->period_start->toDateString())
+            ->whereDate('session_date', '<=', $claim->period_end->toDateString())
+            ->get()
+            ->map(fn (ClaimSession $s) => $this->occurrenceKey($this->fieldsOf($s)))
+            ->values();
     }
 
     /**
@@ -290,6 +340,11 @@ class ClaimDraftService
             ->map(fn ($id) => (int) $id)
             ->values()
             ->all();
+    }
+
+    public function keyFor(ClaimSession $session): string
+    {
+        return $this->occurrenceKey($this->fieldsOf($session));
     }
 
     /**

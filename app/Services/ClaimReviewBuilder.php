@@ -22,6 +22,7 @@ class ClaimReviewBuilder
     public function __construct(
         protected ClaimSessionExpander $expander,
         protected ClaimTotalCalculator $calculator,
+        protected SemesterClaimMonths $semesterMonths,
     ) {}
 
     public function build(Claim $claim): ClaimReviewData
@@ -83,7 +84,7 @@ class ClaimReviewBuilder
         // it is left out rather than failing the review page.
         $scheduledHours = null;
 
-        if ($lecturer->timetable_username && $timetableSessions->isNotEmpty()) {
+        if ($claim->period_type !== 'semester' && $lecturer->timetable_username && $timetableSessions->isNotEmpty()) {
             try {
                 $scheduledHours = (float) $this->expander
                     ->expand($lecturer->timetable_username, $claim->period_start, $claim->period_end)
@@ -131,6 +132,9 @@ class ClaimReviewBuilder
             overriddenSessions: $confirmedSessions
                 ->filter(fn (ClaimSession $s) => filled($s->override_reason))
                 ->values(),
+            months: $claim->period_type === 'semester'
+                ? $this->semesterMonths->group($claim, $claim->rate_snapshot ?? 0, $scriptsPerHour)
+                : null,
         );
     }
 }

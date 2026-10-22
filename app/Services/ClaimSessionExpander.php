@@ -302,6 +302,38 @@ class ClaimSessionExpander
     }
 
     /**
+     * The semesters the lecturer teaches in that cannot be claimed whole yet
+     * (the end date has not passed in Blantyre). Shown disabled in the picker
+     * with the first day they open; never offered, so isOffered() is unchanged.
+     *
+     * @return Collection<int, array{label: string, opens: string}>
+     */
+    public function pendingSemesters(string $username): Collection
+    {
+        $lecturer = TimetableLecturer::where('username', trim($username))->first();
+
+        if (! $lecturer) {
+            return collect();
+        }
+
+        $semesterIds = collect($lecturer->modules ?? [])->pluck('semester_id')->filter()->unique()->values();
+        $today = ClaimDay::today();
+
+        return Semester::whereIn('external_id', $semesterIds)->orderBy('start_date')->get()
+            ->map(function (Semester $semester) use ($today) {
+                $start = $this->parseDate($semester->start_date);
+                $end = $this->parseDate($semester->end_date);
+
+                return $start && $end && $start->lte($end) && $end->gte($today)
+                    ? ['label' => $semester->pickerLabel(), 'opens' => $end->copy()->addDay()->format('d M Y')]
+                    : null;
+            })
+            ->filter()
+            ->unique('label')
+            ->values();
+    }
+
+    /**
      * Whether a period is in the offered list, matched on type and dates
      * (the label is display only). Used to hold a NEW draft to the picker.
      */

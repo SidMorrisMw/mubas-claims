@@ -42,6 +42,8 @@ final readonly class ClaimSummaryData
         public Collection $overriddenSessions = new Collection,
         /** Marking rows paid from scripts (empty for a legacy claim), shown as one block. */
         public Collection $markingDuties = new Collection,
+        /** Whole-semester claims only: the claim month by month, each with a subtotal. Null for a monthly claim. */
+        public ?Collection $months = null,
     ) {}
 
     public function teachingHours(): float

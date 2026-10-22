@@ -105,8 +105,8 @@ class ClaimCleanupTest extends TestCase
 
         $page->assertSee('August 2026')->assertSee('October 2026');
         $page->assertDontSee('<option value="monthly|2026-09-01|2026-09-30|September 2026">', false);
-        // The whole-semester option overlaps it too.
-        $page->assertDontSee('Full semester');
+        // A whole semester may sit beside a monthly claim (its sessions are left out one by one).
+        $page->assertSee('value="semester|2026-08-03|2026-10-30|Semester 1 (2026/2027)"', false);
         $page->assertSee('Periods you already have a claim for are not listed');
     }
 
@@ -132,9 +132,9 @@ class ClaimCleanupTest extends TestCase
         $free = $guard->free($this->lecturer, $all)->pluck('key')->all();
 
         foreach ($all as $period) {
-            [, $start, $end] = explode('|', $period['key']);
+            [$type, $start, $end, $label] = explode('|', $period['key']);
 
-            $refused = $guard->overlaps($this->lecturer, Carbon::parse($start), Carbon::parse($end));
+            $refused = $guard->overlaps($this->lecturer, Carbon::parse($start), Carbon::parse($end), null, $type, $label);
             $this->assertSame(! $refused, in_array($period['key'], $free, true), "picker and refusal disagree on {$period['key']}");
         }
     }
@@ -142,6 +142,7 @@ class ClaimCleanupTest extends TestCase
     public function test_when_every_period_is_taken_there_is_a_clear_message(): void
     {
         $this->claim('submitted', '2026-01-01', '2026-12-31');
+        $this->claim('submitted', '2026-08-03', '2026-10-30', ['period_type' => 'semester', 'period_label' => 'Semester 1 (2026/2027)']);
 
         $this->picker()
             ->assertSee('You already have a claim for every period')

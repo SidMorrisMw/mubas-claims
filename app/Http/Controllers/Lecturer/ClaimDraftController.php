@@ -106,7 +106,7 @@ class ClaimDraftController extends Controller
                 ->with('timetable_notice', 'The timetable could not be reached. Your claim is unchanged. Try again shortly.');
         }
 
-        $this->draftService->reconcileSessions($claim, $sessions);
+        $this->draftService->reconcileSessions($claim, $this->draftService->limitToClaim($claim, $sessions));
         $claim->recalculateTotals();
 
         return redirect()->route('lecturer.claims.sessions', ['period' => $claim->periodKey()])
@@ -127,7 +127,7 @@ class ClaimDraftController extends Controller
         // dropped: its flag, or a live look at the timetable, must say so.
         if (! $session->stale) {
             try {
-                $live = $this->expander->expand($request->user()->timetable_username, $claim->period_start, $claim->period_end);
+                $live = $this->draftService->limitToClaim($claim, $this->expander->expand($request->user()->timetable_username, $claim->period_start, $claim->period_end));
                 $gone = in_array($session->id, $this->draftService->missingSessionIds($claim, $live), true);
             } catch (TimetableRefreshFailedException) {
                 $gone = false;

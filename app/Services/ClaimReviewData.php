@@ -43,5 +43,7 @@ final readonly class ClaimReviewData
         /** Marking rows paid from scripts (empty for a legacy claim), shown as one block. */
         public Collection $markingDuties = new Collection,
         public float $invigilationHours = 0.0,
+        /** Whole-semester claims only: the claim month by month, each with a subtotal. Null for a monthly claim. */
+        public ?Collection $months = null,
     ) {}
 }
