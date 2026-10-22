@@ -12,6 +12,10 @@ class AppSetting extends Model
 
     public const DEFAULT_SCRIPTS_PER_HOUR = 6;
 
+    public const REMIND_AFTER_DAYS = 'remind_after_days';
+
+    public const DEFAULT_REMIND_AFTER_DAYS = 7;
+
     protected $primaryKey = 'key';
 
     public $incrementing = false;
@@ -38,5 +42,13 @@ class AppSetting extends Model
         $value = (int) static::get(self::SCRIPTS_PER_HOUR);
 
         return $value >= 1 ? $value : self::DEFAULT_SCRIPTS_PER_HOUR;
+    }
+
+    /** A stalled claim is reminded after this many whole days, and again every this many days. */
+    public static function remindAfterDays(): int
+    {
+        $value = (int) static::get(self::REMIND_AFTER_DAYS);
+
+        return $value >= 1 ? $value : self::DEFAULT_REMIND_AFTER_DAYS;
     }
 }

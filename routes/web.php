@@ -140,6 +140,7 @@ Route::middleware(['auth', 'role:admin'])->prefix('admin')->name('admin.')->grou
     Route::get('/rates', [AdminRatesController::class, 'index'])->name('rates.index');
     Route::post('/rates', [AdminRatesController::class, 'store'])->name('rates.store');
     Route::patch('/rates/scripts-per-hour', [AdminRatesController::class, 'updateScriptsPerHour'])->name('rates.scriptsPerHour.update');
+    Route::patch('/rates/remind-after', [AdminRatesController::class, 'updateRemindAfterDays'])->name('rates.remindAfter.update');
 
     Route::get('/semesters', [AdminSemestersController::class, 'index'])->name('semesters.index');
     Route::patch('/semesters/{semester}', [AdminSemestersController::class, 'update'])->name('semesters.update');

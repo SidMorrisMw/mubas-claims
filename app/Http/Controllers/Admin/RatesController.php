@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Admin;
 use App\Enums\Qualification;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\StoreHourlyRateRequest;
+use App\Http\Requests\Admin\UpdateRemindAfterDaysRequest;
 use App\Http\Requests\Admin\UpdateScriptsPerHourRequest;
 use App\Models\AppSetting;
 use App\Models\HourlyRate;
@@ -36,6 +37,7 @@ class RatesController extends Controller
             'current' => $current,
             'history' => $history,
             'scriptsPerHour' => AppSetting::scriptsPerHour(),
+            'remindAfterDays' => AppSetting::remindAfterDays(),
         ]);
     }
 
@@ -50,6 +52,18 @@ class RatesController extends Controller
         ]);
 
         return redirect()->route('admin.rates.index')->with('success', 'Scripts per hour updated.');
+    }
+
+    public function updateRemindAfterDays(UpdateRemindAfterDaysRequest $request): RedirectResponse
+    {
+        $old = AppSetting::remindAfterDays();
+        $new = (int) $request->validated('remind_after_days');
+
+        AppSetting::set(AppSetting::REMIND_AFTER_DAYS, (string) $new, Auth::id());
+
+        $this->audit->record('settings.remind_after_days', 'Changed remind after (days)', null, ['old' => $old, 'new' => $new]);
+
+        return redirect()->route('admin.rates.index')->with('success', 'Reminder setting updated.');
     }
 
     public function store(StoreHourlyRateRequest $request): RedirectResponse

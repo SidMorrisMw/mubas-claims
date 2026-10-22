@@ -243,15 +243,20 @@ class ClaimDecisionService
         };
     }
 
-    protected function send(string $email, Mailable $mailable, string $description): void
+    /** Sends best-effort: a failure is logged, never thrown. Returns whether it was sent. */
+    public function send(string $email, Mailable $mailable, string $description): bool
     {
         try {
             Mail::to($email)->send($mailable);
+
+            return true;
         } catch (Throwable $e) {
             Log::error("Failed to send {$description}.", [
                 'email' => $email,
                 'message' => $e->getMessage(),
             ]);
+
+            return false;
         }
     }
 
@@ -262,7 +267,7 @@ class ClaimDecisionService
      * then the school's general contact email, then nothing — logged for
      * admin attention rather than blocking the HOD's approval.
      */
-    protected function resolveDeanEmail(Claim $claim): ?string
+    public function resolveDeanEmail(Claim $claim): ?string
     {
         $claim->loadMissing('lecturer');
 

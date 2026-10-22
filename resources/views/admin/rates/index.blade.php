@@ -47,6 +47,25 @@
         </form>
     </section>
 
+    <section class="bg-white rounded-xl border border-gray-100 p-5 sm:p-6">
+        <h2 class="text-sm font-semibold text-gray-900">Reminders</h2>
+        <p class="text-sm text-gray-500 mt-0.5">A claim that has waited this many whole days at one stage is reminded about, and again every this many days. The reviewer gets one digest and the lecturer one short email.</p>
+
+        <form method="POST" action="{{ route('admin.rates.remindAfter.update') }}" class="mt-4 flex flex-col sm:flex-row sm:items-end gap-3">
+            @csrf
+            @method('PATCH')
+            <div class="space-y-1.5 sm:w-56">
+                <label for="remind_after_days" class="text-sm text-gray-700 block">Remind after (days)</label>
+                <input type="number" step="1" min="1" max="90" id="remind_after_days" name="remind_after_days" value="{{ old('remind_after_days', $remindAfterDays) }}" required
+                    class="w-full min-h-11 bg-[#eef1f8] border border-transparent rounded-md px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-[#1c1669]/25 focus:border-[#1c1669]/40 transition">
+                @error('remind_after_days')
+                    <p class="text-sm text-red-600">{{ $message }}</p>
+                @enderror
+            </div>
+            <button type="submit" class="min-h-11 bg-[#1c1669] hover:bg-[#15114f] text-white text-sm font-semibold px-5 rounded-md transition cursor-pointer">Save</button>
+        </form>
+    </section>
+
     <div class="grid grid-cols-1 lg:grid-cols-3 gap-5 items-start">
 
         <section class="bg-white rounded-xl border border-gray-100 lg:col-span-1">
