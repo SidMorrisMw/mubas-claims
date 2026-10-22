@@ -194,6 +194,29 @@ class SemesterClaimTest extends TestCase
         $this->assertEquals((float) $claim->total_amount, $months->sum('amount'));
     }
 
+    public function test_the_dean_and_finance_screens_show_the_month_card(): void
+    {
+        Carbon::setTestNow(Carbon::parse('2026-07-15 10:00:00', 'Africa/Blantyre'));
+        $user = $this->lecturer();
+        $this->semester(3, '2026-06-30');
+        \App\Models\School::create(['id' => 1, 'code' => 'SCI', 'name' => 'Science']);
+        \App\Models\Department::create(['id' => 1, 'code' => 'CS', 'name' => 'Computer Science', 'school_code' => 'SCI']);
+        $claim = $this->semesterClaim($user);
+        $this->teaching($claim, '2026-03-02');
+        $this->teaching($claim, '2026-04-06');
+        $claim = app(ClaimSubmissionService::class)->submit($claim, $user);
+
+        $dean = User::factory()->create(['role' => UserRole::Dean, 'school_code' => 'SCI']);
+        $claim->update(['status' => ClaimStatus::HodApproved]);
+        $this->actingAs($dean)->get(route('dean.approvals.show', $claim))->assertOk()
+            ->assertSee('Claim by month')->assertSee('March 2026')->assertSee('April 2026')->assertSee('Grand total');
+
+        $finance = User::factory()->create(['role' => UserRole::Finance]);
+        $claim->update(['status' => ClaimStatus::DeanApproved]);
+        $this->actingAs($finance)->get(route('finance.approvals.show', $claim))->assertOk()
+            ->assertSee('Claim by month')->assertSee('March 2026')->assertSee('April 2026')->assertSee('Grand total');
+    }
+
     public function test_reviewers_see_the_months_and_the_pdf_has_a_summary_and_one_section_per_month(): void
     {
         Carbon::setTestNow(Carbon::parse('2026-07-15 10:00:00', 'Africa/Blantyre'));

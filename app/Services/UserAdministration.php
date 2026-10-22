@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Enums\ClaimStatus;
+use App\Enums\Qualification;
 use App\Enums\UserRole;
 use App\Models\Claim;
 use App\Models\Department;
@@ -134,6 +135,50 @@ class UserAdministration
             'old' => $old,
             'new' => ['role' => $role->value, 'department_code' => $department, 'school_code' => $school],
         ]);
+
+        return $user;
+    }
+
+    /**
+     * A lecturer's qualification, timetable username and ODeL flag, each
+     * audited with its old and new value. A blank qualification leaves the
+     * current one alone. A submitted claim is never touched: its rate and
+     * qualification were frozen when it was submitted.
+     */
+    public function changeLecturerDetails(User $actor, User $user, ?Qualification $qualification, ?string $timetableUsername, bool $teachesOdel): User
+    {
+        $this->ensureNotSelf($actor, $user);
+
+        if (! $user->isLecturer()) {
+            return $user;
+        }
+
+        $new = [
+            'qualification' => ($qualification ?? $user->qualification)?->value,
+            'timetable_username' => $timetableUsername,
+            'teaches_odel' => $teachesOdel,
+        ];
+        $old = [
+            'qualification' => $user->qualification?->value,
+            'timetable_username' => $user->timetable_username,
+            'teaches_odel' => (bool) $user->teaches_odel,
+        ];
+
+        $changed = array_keys(array_filter($new, fn ($value, $field) => $value !== $old[$field], ARRAY_FILTER_USE_BOTH));
+
+        if ($changed === []) {
+            return $user;
+        }
+
+        $user->update(array_intersect_key($new, array_flip($changed)));
+
+        foreach ($changed as $field) {
+            $this->audit->record('user.field_changed', 'Changed '.str_replace('_', ' ', $field)." for {$user->name}", $user, [
+                'field' => $field,
+                'old' => $old[$field],
+                'new' => $new[$field],
+            ]);
+        }
 
         return $user;
     }

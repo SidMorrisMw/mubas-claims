@@ -67,6 +67,32 @@
                         @endforeach
                     </select>
                 </div>
+                @if ($user->isLecturer())
+                    <div>
+                        <label for="qualification" class="text-sm text-gray-700 block mb-1.5">Qualification</label>
+                        <select id="qualification" name="qualification" class="{{ $field }}">
+                            @unless ($user->qualification)
+                                <option value="">Not set</option>
+                            @endunless
+                            @foreach (\App\Enums\Qualification::cases() as $option)
+                                <option value="{{ $option->value }}" @selected(old('qualification', $user->qualification?->value) === $option->value)>{{ $option->label() }}</option>
+                            @endforeach
+                        </select>
+                        <x-input-error :messages="$errors->get('qualification')" class="mt-1" />
+                    </div>
+                    <div>
+                        <label for="timetable_username" class="text-sm text-gray-700 block mb-1.5">Timetable username</label>
+                        <input type="text" id="timetable_username" name="timetable_username" value="{{ old('timetable_username', $user->timetable_username) }}" class="{{ $field }}" placeholder="Not linked">
+                        <x-input-error :messages="$errors->get('timetable_username')" class="mt-1" />
+                    </div>
+                    <div class="flex items-end">
+                        <input type="hidden" name="teaches_odel" value="0">
+                        <label class="flex items-center gap-2.5 min-h-11 cursor-pointer">
+                            <input type="checkbox" name="teaches_odel" value="1" @checked(old('teaches_odel', $user->teaches_odel)) class="w-4 h-4 accent-[#1c1669] rounded shrink-0">
+                            <span class="text-sm text-gray-600">Teaches ODeL sessions</span>
+                        </label>
+                    </div>
+                @endif
                 <div class="sm:col-span-3">
                     <button type="submit" class="w-full sm:w-auto min-h-11 bg-[#1c1669] hover:bg-[#15114f] text-white text-sm font-semibold px-5 rounded-md transition cursor-pointer">Save role and unit</button>
                 </div>

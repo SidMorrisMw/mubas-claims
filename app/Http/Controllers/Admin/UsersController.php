@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Enums\Qualification;
 use App\Enums\UserRole;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\StoreStaffUserRequest;
@@ -59,6 +60,13 @@ class UsersController extends Controller
         $this->users->changeRoleAndUnit(
             $request->user(), $user, $request->enum('role', UserRole::class),
             $request->validated('department_code'), $request->validated('school_code'),
+        );
+
+        $this->users->changeLecturerDetails(
+            $request->user(), $user->refresh(), $request->enum('qualification', Qualification::class),
+            // A field the form did not send is left as it is, never cleared.
+            $request->has('timetable_username') ? $request->validated('timetable_username') : $user->timetable_username,
+            $request->has('teaches_odel') ? $request->boolean('teaches_odel') : (bool) $user->teaches_odel,
         );
 
         return redirect()->route('admin.users.edit', $user)->with('success', 'Saved.');

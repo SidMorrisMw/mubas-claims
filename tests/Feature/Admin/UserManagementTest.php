@@ -562,4 +562,113 @@ class UserManagementTest extends TestCase
 
         $this->assertSame([$this->admin->id], AuditEntry::pluck('actor_id')->unique()->values()->all());
     }
+
+    // Lecturer details (qualification, timetable username, ODeL)
+    public function test_each_lecturer_field_can_be_changed_and_is_audited_with_old_and_new_values(): void
+    {
+        $lecturer = $this->make(UserRole::Lecturer, ['department_code' => 'CS', 'qualification' => 'Bachelors', 'timetable_username' => 'old.name', 'teaches_odel' => false]);
+
+        $this->actingAs($this->admin)->patch(route('admin.users.update', $lecturer), [
+            'role' => 'lecturer', 'department_code' => 'CS', 'qualification' => 'PhD',
+            'timetable_username' => ' new.name ', 'teaches_odel' => '1',
+        ])->assertSessionHasNoErrors();
+
+        $lecturer->refresh();
+        $this->assertSame('PhD', $lecturer->qualification->value);
+        $this->assertSame('new.name', $lecturer->timetable_username);
+        $this->assertTrue($lecturer->teaches_odel);
+
+        $entries = AuditEntry::where('action', 'user.field_changed')->get()->keyBy(fn ($e) => $e->meta['field']);
+        $this->assertSame(['qualification', 'teaches_odel', 'timetable_username'], $entries->keys()->sort()->values()->all());
+        $this->assertSame(['Bachelors', 'PhD'], [$entries['qualification']->meta['old'], $entries['qualification']->meta['new']]);
+        $this->assertSame(['old.name', 'new.name'], [$entries['timetable_username']->meta['old'], $entries['timetable_username']->meta['new']]);
+        $this->assertSame([false, true], [$entries['teaches_odel']->meta['old'], $entries['teaches_odel']->meta['new']]);
+        $this->assertSame($this->admin->id, $entries['qualification']->actor_id);
+    }
+
+    public function test_an_unchanged_save_writes_no_field_audit_and_a_form_without_the_fields_clears_nothing(): void
+    {
+        $lecturer = $this->make(UserRole::Lecturer, ['department_code' => 'CS', 'qualification' => 'Masters', 'timetable_username' => 'keep.me', 'teaches_odel' => true]);
+
+        $this->actingAs($this->admin)->patch(route('admin.users.update', $lecturer), [
+            'role' => 'lecturer', 'department_code' => 'CS', 'qualification' => 'Masters', 'timetable_username' => 'keep.me', 'teaches_odel' => '1',
+        ])->assertSessionHasNoErrors();
+        $this->actingAs($this->admin)->patch(route('admin.users.update', $lecturer), ['role' => 'lecturer', 'department_code' => 'CS'])->assertSessionHasNoErrors();
+
+        $this->assertSame(0, AuditEntry::where('action', 'user.field_changed')->count());
+        $this->assertSame('keep.me', $lecturer->fresh()->timetable_username);
+        $this->assertTrue($lecturer->fresh()->teaches_odel);
+    }
+
+    public function test_a_duplicate_timetable_username_and_an_invalid_qualification_are_rejected(): void
+    {
+        $this->make(UserRole::Lecturer, ['department_code' => 'CS', 'timetable_username' => 'taken.name']);
+        $lecturer = $this->make(UserRole::Lecturer, ['department_code' => 'CS', 'qualification' => 'Bachelors']);
+
+        $this->actingAs($this->admin)->patch(route('admin.users.update', $lecturer), [
+            'role' => 'lecturer', 'department_code' => 'CS', 'timetable_username' => 'taken.name',
+        ])->assertSessionHasErrors('timetable_username');
+
+        $this->actingAs($this->admin)->patch(route('admin.users.update', $lecturer), [
+            'role' => 'lecturer', 'department_code' => 'CS', 'qualification' => 'Diploma',
+        ])->assertSessionHasErrors('qualification');
+
+        // Saving a lecturer's own existing username back is not a duplicate.
+        $own = $this->make(UserRole::Lecturer, ['department_code' => 'CS', 'timetable_username' => 'mine']);
+        $this->actingAs($this->admin)->patch(route('admin.users.update', $own), ['role' => 'lecturer', 'department_code' => 'CS', 'timetable_username' => 'mine'])
+            ->assertSessionHasNoErrors();
+
+        $this->assertSame('Bachelors', $lecturer->fresh()->qualification->value);
+        $this->assertSame(0, AuditEntry::where('action', 'user.field_changed')->count());
+    }
+
+    public function test_the_lecturer_fields_show_for_lecturers_only(): void
+    {
+        $lecturer = $this->make(UserRole::Lecturer, ['department_code' => 'CS']);
+        $hod = $this->make(UserRole::Hod, ['department_code' => 'CS']);
+
+        $this->actingAs($this->admin)->get(route('admin.users.edit', $lecturer))->assertOk()
+            ->assertSee('name="qualification"', false)->assertSee('name="timetable_username"', false)->assertSee('Teaches ODeL sessions');
+        $this->actingAs($this->admin)->get(route('admin.users.edit', $hod))->assertOk()
+            ->assertDontSee('name="qualification"', false)->assertDontSee('Teaches ODeL sessions');
+    }
+
+    public function test_the_lecturer_fields_are_ignored_for_other_roles_and_forbidden_to_non_admins(): void
+    {
+        $hod = $this->make(UserRole::Hod, ['department_code' => 'CS']);
+        $this->actingAs($this->admin)->patch(route('admin.users.update', $hod), [
+            'role' => 'hod', 'department_code' => 'CS', 'qualification' => 'PhD', 'timetable_username' => 'x.y', 'teaches_odel' => '1',
+        ])->assertSessionHasNoErrors();
+        $this->assertNull($hod->fresh()->qualification);
+        $this->assertNull($hod->fresh()->timetable_username);
+
+        $lecturer = $this->make(UserRole::Lecturer, ['department_code' => 'CS', 'qualification' => 'Bachelors']);
+        $this->actingAs($hod)->patch(route('admin.users.update', $lecturer), ['role' => 'lecturer', 'qualification' => 'PhD'])->assertForbidden();
+        $this->actingAs($lecturer)->patch(route('admin.users.update', $lecturer), ['role' => 'lecturer', 'qualification' => 'PhD'])->assertForbidden();
+        $this->assertSame('Bachelors', $lecturer->fresh()->qualification->value);
+    }
+
+    public function test_changing_a_qualification_leaves_a_submitted_claim_exactly_as_it_was(): void
+    {
+        $lecturer = $this->make(UserRole::Lecturer, ['department_code' => 'CS', 'qualification' => 'Bachelors']);
+        $claim = $this->inFlightClaim($lecturer);
+        Claim::whereKey($claim->id)->update(['total_hours' => 10, 'total_amount' => 80000]);
+
+        $this->actingAs($this->admin)->patch(route('admin.users.update', $lecturer), [
+            'role' => 'lecturer', 'department_code' => 'CS', 'qualification' => 'PhD',
+        ])->assertSessionHasNoErrors();
+
+        $this->assertSame('PhD', $lecturer->fresh()->qualification->value);
+
+        $claim = $claim->fresh();
+        $this->assertSame('Bachelors', $claim->qualification_snapshot->value);
+        $this->assertEquals(8000, (float) $claim->rate_snapshot);
+        $this->assertEquals(80000, (float) $claim->total_amount);
+        $this->assertEquals(10, (float) $claim->total_hours);
+
+        // The review figures come from the snapshot, not the lecturer's current qualification.
+        $review = app(\App\Services\ClaimReviewBuilder::class)->build($claim);
+        $this->assertSame('Bachelor\'s degree', $review->qualificationLabel);
+        $this->assertEquals(80000, $review->totalAmount);
+    }
 }
