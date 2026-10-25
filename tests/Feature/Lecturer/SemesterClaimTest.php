@@ -16,6 +16,7 @@ use App\Services\ClaimSessionExpander;
 use App\Services\ClaimSubmissionService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Cache;
 use Tests\TestCase;
 
 class SemesterClaimTest extends TestCase
@@ -70,24 +71,71 @@ class SemesterClaimTest extends TestCase
         ], $extra));
     }
 
-    public function test_the_whole_semester_option_is_disabled_before_the_end_date_and_enabled_after(): void
+    protected function cacheSessions(array $dates = ['Monday']): void
+    {
+        Cache::put('timetable:sessions:enkhoma', collect($dates)->map(fn ($day) => [
+            'day' => $day, 'time' => '07:30 - 09:20', 'hours' => 2.0, 'module_code' => 'CS101', 'module_name' => 'Intro',
+            'class_code' => 'BSE1', 'room' => 'R1', 'semester_id' => 3, 'semester_name' => 'Semester 1, 2026/2027', 'semester_short' => 'S1',
+        ])->all(), now()->addDay());
+    }
+
+    public function test_the_whole_semester_option_only_appears_after_the_end_date(): void
     {
         Carbon::setTestNow(Carbon::parse('2026-06-30 10:00:00', 'Africa/Blantyre'));
         $user = $this->lecturer();
         TimetableLecturer::create(['username' => 'enkhoma', 'modules' => [['module_code' => 'CS101', 'class_code' => 'BSE1', 'semester_id' => 3]]]);
         $this->semester(3, '2026-06-30');
+        $this->cacheSessions();
 
-        // On the end date itself it has not yet passed: shown disabled with its opening day.
+        // On the end date itself it is not open: no group, no "opens" entry.
         $page = $this->actingAs($user)->get(route('lecturer.claims.create'))->assertOk();
-        $page->assertSee('opens 01 Jul 2026');
+        $page->assertDontSee('Whole semester');
+        $page->assertDontSee('opens');
         $page->assertDontSee('value="semester|', false);
         $this->assertFalse(app(ClaimSessionExpander::class)->isOffered('enkhoma', 'semester', Carbon::parse('2026-02-01'), Carbon::parse('2026-06-30')));
 
         // The next day (Blantyre) it is selectable.
         Carbon::setTestNow(Carbon::parse('2026-07-01 08:00:00', 'Africa/Blantyre'));
         $page = $this->actingAs($user)->get(route('lecturer.claims.create'))->assertOk();
+        $page->assertSee('Whole semester');
         $page->assertSee('value="semester|2026-02-01|2026-06-30|Semester 1 (2026/2027)"', false);
         $this->assertTrue(app(ClaimSessionExpander::class)->isOffered('enkhoma', 'semester', Carbon::parse('2026-02-01'), Carbon::parse('2026-06-30')));
+    }
+
+    public function test_a_semester_with_nothing_left_to_claim_is_not_offered(): void
+    {
+        Carbon::setTestNow(Carbon::parse('2026-07-01 08:00:00', 'Africa/Blantyre'));
+        $user = $this->lecturer();
+        TimetableLecturer::create(['username' => 'enkhoma', 'modules' => [['module_code' => 'CS101', 'class_code' => 'BSE1', 'semester_id' => 3]]]);
+        Semester::create(['external_id' => 3, 'name' => 'Semester 1, 2026/2027', 'start_date' => '2026-02-02', 'end_date' => '2026-02-08', 'status' => 'active', 'semester_number' => 1]);
+        $this->cacheSessions();
+
+        $this->actingAs($user)->get(route('lecturer.claims.create'))->assertSee('value="semester|2026-02-02|2026-02-08|', false);
+
+        // The semester's only Monday session is ticked on a live claim.
+        $monthly = Claim::create(['lecturer_id' => $user->id, 'period_type' => 'monthly', 'period_start' => '2026-02-01', 'period_end' => '2026-02-28', 'status' => ClaimStatus::Draft]);
+        $this->teaching($monthly, '2026-02-02');
+
+        $page = $this->actingAs($user)->get(route('lecturer.claims.create'))->assertOk();
+        $page->assertDontSee('Whole semester');
+        $page->assertDontSee('value="semester|', false);
+    }
+
+    public function test_identical_semester_records_collapse_to_one_option(): void
+    {
+        Carbon::setTestNow(Carbon::parse('2026-07-01 08:00:00', 'Africa/Blantyre'));
+        $user = $this->lecturer();
+        TimetableLecturer::create(['username' => 'enkhoma', 'modules' => [
+            ['module_code' => 'CS101', 'class_code' => 'BSE1', 'semester_id' => 3],
+            ['module_code' => 'CS101', 'class_code' => 'BSE1', 'semester_id' => 4],
+        ]]);
+        $this->semester(3, '2026-06-30');
+        $this->semester(4, '2026-06-30');
+        $this->cacheSessions();
+
+        $page = $this->actingAs($user)->get(route('lecturer.claims.create'))->assertOk();
+
+        $this->assertSame(1, substr_count($page->getContent(), 'value="semester|'));
     }
 
     public function test_a_semester_claim_is_allowed_beside_a_monthly_claim_and_leaves_its_sessions_out(): void

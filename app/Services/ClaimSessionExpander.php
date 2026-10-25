@@ -213,24 +213,15 @@ class ClaimSessionExpander
                 continue;
             }
 
-            // Full semester is only ever offered once it has actually ended —
-            // that's how MUBAS works (a semester claim is made after the
-            // semester finishes), and a partial "to date" claim risks a
-            // lecturer claiming half a semester and then being blocked by the
-            // overlap guard from ever claiming the rest. An ongoing or
-            // not-yet-started semester gets no semester option at all; only
-            // the month picker covers it.
+            // Full semester is only ever offered once it has actually ended,
+            // so a partial "to date" claim can never block claiming the rest.
+            // An ongoing or not-yet-started semester gets no option at all;
+            // only the month picker covers it.
             if ($end->lt($today)) {
-                // Dedup key uses the raw cleaned name, deliberately not
-                // pickerLabel(): "is this the same semester" is about its
-                // underlying identity (name + dates), not whatever number an
-                // admin has since assigned it. The API carries the odd stale
-                // semester record with the same name and dates as a real one,
-                // and that must not surface as two identical-looking options.
-                // Two records with the same year and number are one option.
-                $dedupeKey = $semester->number() !== null
-                    ? 'n|'.$semester->fullLabel()
-                    : $semester->cleanName().'|'.$start->toDateString().'|'.$end->toDateString();
+                // Same label and dates is one option. The API carries stale
+                // records that repeat a real semester, and those must not
+                // surface as two identical-looking options.
+                $dedupeKey = $semester->fullLabel().'|'.$start->toDateString().'|'.$end->toDateString();
 
                 $sameYear = $start->year === $end->year;
                 $dateRange = $sameYear
@@ -302,35 +293,16 @@ class ClaimSessionExpander
     }
 
     /**
-     * The semesters the lecturer teaches in that cannot be claimed whole yet
-     * (the end date has not passed in Blantyre). Shown disabled in the picker
-     * with the first day they open; never offered, so isOffered() is unchanged.
+     * The lecturer's sessions without forcing a refresh: the cached copy, or
+     * a fetch when none is cached. Passed to expand() as its known sessions.
      *
-     * @return Collection<int, array{label: string, opens: string}>
+     * @return Collection<int, array<string, mixed>>
+     *
+     * @throws TimetableRefreshFailedException
      */
-    public function pendingSemesters(string $username): Collection
+    public function knownSessions(string $username): Collection
     {
-        $lecturer = TimetableLecturer::where('username', trim($username))->first();
-
-        if (! $lecturer) {
-            return collect();
-        }
-
-        $semesterIds = collect($lecturer->modules ?? [])->pluck('semester_id')->filter()->unique()->values();
-        $today = ClaimDay::today();
-
-        return Semester::whereIn('external_id', $semesterIds)->orderBy('start_date')->get()
-            ->map(function (Semester $semester) use ($today) {
-                $start = $this->parseDate($semester->start_date);
-                $end = $this->parseDate($semester->end_date);
-
-                return $start && $end && $start->lte($end) && $end->gte($today)
-                    ? ['label' => $semester->pickerLabel(), 'opens' => $end->copy()->addDay()->format('d M Y')]
-                    : null;
-            })
-            ->filter()
-            ->unique('label')
-            ->values();
+        return $this->client->getLecturerSessions($username);
     }
 
     /**

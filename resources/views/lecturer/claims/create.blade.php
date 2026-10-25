@@ -2,7 +2,7 @@
 
     <div class="bg-white rounded-xl p-5 sm:p-6 border border-gray-100">
         <h1 class="text-xl font-bold text-gray-900">New claim</h1>
-        <p class="text-sm text-gray-500 mt-1">Choose the period you're claiming for. We'll pull in your scheduled sessions for you to confirm.</p>
+        <p class="text-sm text-gray-500 mt-1">Choose the period you're claiming for.</p>
     </div>
 
     @if ($notLinked)
@@ -15,14 +15,13 @@
         <div class="bg-white rounded-xl border border-gray-100 p-8 sm:p-10 flex flex-col items-center text-center gap-3 max-w-lg mx-auto">
             <span class="material-symbols-outlined text-4xl text-[#1c1669]">event_available</span>
             <h2 class="text-lg font-bold text-gray-900">You already have a claim for every period</h2>
-            <p class="text-sm text-gray-600">There is no period left to start a new claim for. Open My claims to follow or continue the ones you have.</p>
             <a href="{{ route('lecturer.dashboard') }}" class="min-h-11 inline-flex items-center justify-center bg-[#1c1669] hover:bg-[#15114f] text-white text-sm font-semibold px-5 rounded-md transition mt-2">My claims</a>
         </div>
     @elseif ($periods->isEmpty())
         <div class="bg-white rounded-xl border border-gray-100 p-8 sm:p-10 flex flex-col items-center text-center gap-3 max-w-lg mx-auto">
             <span class="material-symbols-outlined text-4xl text-[#1c1669]">event_busy</span>
             <h2 class="text-lg font-bold text-gray-900">No claimable periods found</h2>
-            <p class="text-sm text-gray-600">We couldn't find any semester you're scheduled to teach in. Try again after the next timetable sync, or contact your Head of Department.</p>
+            <p class="text-sm text-gray-600">No semester found for you. Try again after the next timetable sync, or contact your Head of Department.</p>
         </div>
     @else
         @php
@@ -33,7 +32,6 @@
         <div class="bg-white rounded-xl border border-gray-100 max-w-xl">
             <div class="px-5 sm:px-6 py-4 border-b border-gray-100">
                 <h2 class="text-sm font-semibold text-gray-900">Claim period</h2>
-                <p class="text-sm text-gray-500 mt-0.5">Pick a specific month, or claim a whole semester at once.</p>
             </div>
 
             <form method="GET" action="{{ route('lecturer.claims.sessions') }}" id="period-form" class="p-5 sm:p-6 space-y-4">
@@ -49,14 +47,10 @@
                                 @endforeach
                             </optgroup>
                         @endif
-                        @if ($semesters->isNotEmpty() || ($pendingSemesters ?? collect())->isNotEmpty())
+                        @if ($semesters->isNotEmpty())
                             <optgroup label="Whole semester">
                                 @foreach ($semesters as $option)
                                     <option value="{{ $option['key'] }}">{{ $option['label'] }}</option>
-                                @endforeach
-                                {{-- Not open until the semester's end date has passed. --}}
-                                @foreach (($pendingSemesters ?? collect()) as $pending)
-                                    <option value="" disabled>{{ $pending['label'] }} (opens {{ $pending['opens'] }})</option>
                                 @endforeach
                             </optgroup>
                         @endif

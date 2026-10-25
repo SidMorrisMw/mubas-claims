@@ -188,7 +188,7 @@ class ClaimFormLayoutAndLabelsTest extends TestCase
         $html = $this->actingAs(User::factory()->admin()->create())->get(route('admin.semesters.index'))->assertOk()->getContent();
 
         $this->assertStringNotContainsString('"Sem 1"', $html);
-        $this->assertStringContainsString('Semester 1 (2026/2027)', $html);
+        $this->assertStringContainsString('Set the semester number for each synced academic year.', $html);
     }
 
     // C. Department code

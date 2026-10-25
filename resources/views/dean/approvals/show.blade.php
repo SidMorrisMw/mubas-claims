@@ -230,7 +230,7 @@
                 @unless (auth()->user()->signature_path)
                     <div class="bg-[#f7f9fd] border border-gray-100 rounded-xl p-4">
                         <p class="text-sm text-gray-600">
-                            You haven't uploaded a signature yet. Approvals work without one, but you can add one on your
+                            You haven't uploaded a signature yet. You can add one on your
                             <a href="{{ route('profile.edit') }}" class="font-semibold text-[#148bc2] underline">profile</a>.
                         </p>
                     </div>
@@ -250,7 +250,7 @@
         <div id="approve-modal" class="hidden fixed inset-0 z-50 bg-black/40 flex items-end sm:items-center justify-center">
             <div role="dialog" aria-modal="true" aria-labelledby="approve-modal-title" class="bg-white w-full sm:max-w-sm rounded-t-2xl sm:rounded-xl p-5 sm:p-6 space-y-4 max-h-[90vh] overflow-y-auto">
                 <h2 id="approve-modal-title" class="text-lg font-bold text-gray-900">Approve this claim?</h2>
-                <p class="text-sm text-gray-600">This sends it to Finance for payment. This is what your approval will show:</p>
+                <p class="text-sm text-gray-600">This is what your approval will show:</p>
 
                 <x-approval-signature :approval="$previewApproval" />
 
@@ -272,7 +272,7 @@
         <div id="reject-modal" class="hidden fixed inset-0 z-50 bg-black/40 flex items-end sm:items-center justify-center">
             <div role="dialog" aria-modal="true" aria-labelledby="reject-modal-title" class="bg-white w-full sm:max-w-sm rounded-t-2xl sm:rounded-xl p-5 sm:p-6 space-y-4 max-h-[90vh] overflow-y-auto">
                 <h2 id="reject-modal-title" class="text-lg font-bold text-gray-900">Reject this claim?</h2>
-                <p class="text-sm text-gray-600">This returns it to {{ $data->lecturer->name }} to fix and resubmit. Explain what needs to change. It's the only thing they'll see.</p>
+                <p class="text-sm text-gray-600">This returns it to {{ $data->lecturer->name }}. Explain what needs to change; it's all they'll see.</p>
 
                 <form method="POST" action="{{ route('dean.approvals.reject', $claim) }}" class="space-y-3">
                     @csrf

@@ -2,7 +2,7 @@
     <x-slot name="heading">Forgot your password?</x-slot>
 
     <p class="text-sm text-gray-600 mb-5">
-        {{ __("No problem. Enter your email address below and we'll email you a link to reset it.") }}
+        {{ __("Enter your email and we'll send a reset link.") }}
     </p>
 
     <x-auth-session-status class="mb-4 text-center" :status="session('status')" />

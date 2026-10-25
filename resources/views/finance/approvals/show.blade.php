@@ -258,14 +258,14 @@
                 @unless (auth()->user()->signature_path)
                     <div class="bg-[#f7f9fd] border border-gray-100 rounded-xl p-4">
                         <p class="text-sm text-gray-600">
-                            You haven't uploaded a signature yet. You can still mark claims as paid without one, but you can add one on your
+                            You haven't uploaded a signature yet. You can add one on your
                             <a href="{{ route('profile.edit') }}" class="font-semibold text-[#148bc2] underline">profile</a>.
                         </p>
                     </div>
                 @endunless
 
                 <div class="bg-white rounded-xl border border-gray-100 p-5 sm:p-6 space-y-3">
-                    <p class="text-sm text-gray-600">Marking this claim as paid records that payment has been made outside this system. Rejecting returns it to the lecturer to fix and resubmit.</p>
+                    <p class="text-sm text-gray-600">Paying is recorded here only. Rejecting returns the claim to the lecturer.</p>
                     <button type="button" id="open-approve-modal" class="w-full min-h-11 bg-[#1c1669] hover:bg-[#15114f] text-white text-sm font-semibold rounded-md transition cursor-pointer">Mark as paid</button>
                     <button type="button" id="open-reject-modal" class="w-full min-h-11 bg-white border border-gray-200 hover:bg-gray-50 text-gray-700 text-sm font-medium rounded-md transition cursor-pointer">Reject</button>
                 </div>
@@ -290,7 +290,7 @@
                     </div>
                 </div>
 
-                <p class="text-sm text-gray-600">This records that payment has already been made through payroll. It doesn't send money anywhere itself. This is what your record will show:</p>
+                <p class="text-sm text-gray-600">This records a payment made through payroll. Your record will show:</p>
 
                 <x-approval-signature :approval="$previewApproval" />
 
@@ -319,7 +319,7 @@
         <div id="reject-modal" class="hidden fixed inset-0 z-50 bg-black/40 flex items-end sm:items-center justify-center">
             <div role="dialog" aria-modal="true" aria-labelledby="reject-modal-title" class="bg-white w-full sm:max-w-sm rounded-t-2xl sm:rounded-xl p-5 sm:p-6 space-y-4 max-h-[90vh] overflow-y-auto">
                 <h2 id="reject-modal-title" class="text-lg font-bold text-gray-900">Reject this claim?</h2>
-                <p class="text-sm text-gray-600">This returns it to {{ $data->lecturer->name }} to fix and resubmit. Explain what needs to change. It's the only thing they'll see.</p>
+                <p class="text-sm text-gray-600">This returns it to {{ $data->lecturer->name }}. Explain what needs to change; it's all they'll see.</p>
 
                 <form method="POST" action="{{ route('finance.approvals.reject', $claim) }}" class="space-y-3">
                     @csrf

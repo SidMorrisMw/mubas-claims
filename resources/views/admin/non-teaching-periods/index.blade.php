@@ -2,7 +2,7 @@
 
     <div class="bg-white rounded-xl p-5 sm:p-6 border border-gray-100">
         <h1 class="text-xl font-bold text-gray-900">Non-teaching days</h1>
-        <p class="text-sm text-gray-500 mt-1">Public holidays, breaks and study weeks. A timetable session on one of these dates is shown disabled in the claim builder. The lecturer can still claim it by giving a reason.</p>
+        <p class="text-sm text-gray-500 mt-1">Sessions on these dates are disabled in the claim builder unless the lecturer gives a reason.</p>
     </div>
 
     @if (session('success'))
@@ -62,7 +62,7 @@
 
             @if ($periods->isEmpty())
                 <div class="p-5 sm:p-6">
-                    <p class="text-sm text-gray-500">None added yet. Sessions will not be flagged until you add one here.</p>
+                    <p class="text-sm text-gray-500">None added yet.</p>
                 </div>
             @else
                 <div class="divide-y divide-gray-100">

@@ -12,6 +12,7 @@ use App\Models\HourlyRate;
 use App\Models\Module;
 use App\Models\SchoolClass;
 use App\Models\Semester;
+use App\Models\User;
 use App\Services\ClaimDraftService;
 use App\Services\ClaimOverlapGuard;
 use App\Services\ClaimSessionExpander;
@@ -47,15 +48,47 @@ class ClaimBuilderController extends Controller
         // Periods this lecturer already has a blocking claim for are not
         // offered; the server-side refusal stays as the safety net.
         $all = $this->expander->availablePeriods($user->timetable_username);
-        $periods = $this->overlapGuard->free($user, $all);
+        $periods = $this->withClaimableSessions($user, $this->overlapGuard->free($user, $all));
 
         return view('lecturer.claims.create', [
             'notLinked' => false,
             'periods' => $periods,
             'allTaken' => $all->isNotEmpty() && $periods->isEmpty(),
             'someTaken' => $periods->count() < $all->count(),
-            'pendingSemesters' => $this->expander->pendingSemesters($user->timetable_username),
         ]);
+    }
+
+    /**
+     * Drops whole-semester options with nothing left to claim: no session of
+     * the lecturer's in that semester that is not already on a live claim.
+     * Uses the cached timetable (a fetch only when none is cached); when no
+     * timetable can be read at all, the options stay and the builder decides.
+     */
+    protected function withClaimableSessions(User $user, Collection $periods): Collection
+    {
+        if ($periods->where('type', 'semester')->isEmpty()) {
+            return $periods;
+        }
+
+        try {
+            $known = $this->expander->knownSessions($user->timetable_username);
+        } catch (TimetableRefreshFailedException) {
+            return $periods;
+        }
+
+        return $periods->filter(function (array $period) use ($user, $known) {
+            if ($period['type'] !== 'semester') {
+                return true;
+            }
+
+            [, $start, $end, $label] = explode('|', $period['key'], 4);
+            $start = Carbon::parse($start);
+            $end = Carbon::parse($end);
+
+            return $this->draftService->hasClaimableInSemester(
+                $user, $this->expander->expand($user->timetable_username, $start, $end, $known), $start, $end, $label
+            );
+        })->values();
     }
 
     public function confirmSessions(Request $request): View

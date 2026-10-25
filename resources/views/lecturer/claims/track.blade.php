@@ -17,7 +17,7 @@
             @if ($claims->isNotEmpty())
                 You have more than one claim. Choose which one to follow.
             @else
-                Follow a claim's progress through Head of Department, Dean and Finance review.
+                Follow a claim through review.
             @endif
         </p>
     </div>
@@ -26,7 +26,7 @@
         <div class="bg-white rounded-xl border border-gray-100 p-10 flex flex-col items-center text-center gap-3">
             <span class="material-symbols-outlined text-4xl text-[#1c1669]">timeline</span>
             <h2 class="text-base font-semibold text-gray-900">You don't have a claim to track yet</h2>
-            <p class="text-sm text-gray-500 max-w-sm">Once you submit a claim, you'll be able to follow it through Head of Department, Dean and Finance review here.</p>
+            <p class="text-sm text-gray-500 max-w-sm">Submitted claims appear here.</p>
             <a href="{{ route('lecturer.claims.create') }}" class="min-h-11 inline-flex items-center justify-center bg-[#1c1669] hover:bg-[#15114f] text-white text-sm font-semibold px-5 rounded-md transition mt-2">New claim</a>
         </div>
     @else

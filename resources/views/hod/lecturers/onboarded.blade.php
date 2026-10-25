@@ -29,7 +29,7 @@
         @if ($lecturers->isEmpty())
             <div class="p-6 sm:p-8 flex flex-col items-center text-center gap-3">
                 <span class="material-symbols-outlined text-4xl text-[#1c1669]">group_add</span>
-                <p class="text-sm text-gray-600 max-w-sm">You haven't onboarded any part-time lecturers yet. Search your department's timetable to get started.</p>
+                <p class="text-sm text-gray-600 max-w-sm">You haven't onboarded any part-time lecturers yet.</p>
                 <a href="{{ route('hod.lecturers') }}" class="min-h-11 inline-flex items-center justify-center bg-[#1c1669] hover:bg-[#15114f] text-white text-sm font-semibold px-5 rounded-md transition mt-1">Search lecturers</a>
             </div>
         @else

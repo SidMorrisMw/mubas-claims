@@ -119,7 +119,7 @@ class DutiesOnlyClaimTest extends TestCase
 
         $this->openNovember()
             ->assertOk()
-            ->assertSee('No timetable sessions in this period. Add your marking or invigilation below.')
+            ->assertSee('No timetable sessions in this period.')
             ->assertSee('id="add-duty-btn"', false)
             ->assertSee('continue-btn', false)
             ->assertDontSee('No sessions found for this period');

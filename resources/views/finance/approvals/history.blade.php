@@ -18,7 +18,7 @@
     <div class="bg-white rounded-xl p-5 sm:p-6 border border-gray-100">
         <p class="text-xs text-gray-500">Finance</p>
         <h1 class="text-xl font-bold text-gray-900 mt-0.5">Decision history</h1>
-        <p class="text-sm text-gray-500 mt-1">Claims you have marked as paid or rejected, and where each one stands now.</p>
+        <p class="text-sm text-gray-500 mt-1">Claims you have paid or rejected.</p>
     </div>
 
     <div class="flex gap-2">
@@ -41,7 +41,7 @@
                 @elseif ($status !== 'all')
                     <p class="text-sm text-gray-600 max-w-sm">No {{ $status }} claims in your history.</p>
                 @else
-                    <p class="text-sm text-gray-600 max-w-sm">You haven't marked a claim as paid or rejected it yet. Decisions you make will show up here.</p>
+                    <p class="text-sm text-gray-600 max-w-sm">You haven't marked a claim as paid or rejected it yet.</p>
                 @endif
             </div>
         @else

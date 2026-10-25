@@ -2,7 +2,7 @@
     <x-slot name="heading">Verify your email address</x-slot>
 
     <p class="text-sm text-gray-600 mb-5">
-        {{ __("Thanks for signing up! Before getting started, verify your email address by clicking the link we emailed you. Didn't get it? We can send another.") }}
+        {{ __("Verify your email using the link we sent you. Didn't get it? We can send another.") }}
     </p>
 
     @if (session('status') == 'verification-link-sent')

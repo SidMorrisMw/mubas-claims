@@ -2,7 +2,7 @@
 
     <div class="bg-white rounded-xl p-5 sm:p-6 border border-gray-100">
         <h1 class="text-xl font-bold text-gray-900">Hourly rates</h1>
-        <p class="text-sm text-gray-500 mt-1">Every activity type (teaching, marking, invigilation, consultation) is paid at the lecturer's qualification rate. Only the hours differ.</p>
+        <p class="text-sm text-gray-500 mt-1">Every activity is paid at the lecturer's qualification rate.</p>
     </div>
 
     @if (session('success'))
@@ -30,7 +30,7 @@
 
     <section class="bg-white rounded-xl border border-gray-100 p-5 sm:p-6">
         <h2 class="text-sm font-semibold text-gray-900">Marking</h2>
-        <p class="text-sm text-gray-500 mt-0.5">Marking is paid at the same hourly rate as teaching. Hours are a claim's total scripts divided by this number, rounded once to the nearest whole hour. A submitted claim keeps the value it was submitted with.</p>
+        <p class="text-sm text-gray-500 mt-0.5">Marking hours are total scripts divided by this number, rounded to the nearest hour. Submitted claims keep their value.</p>
 
         <form method="POST" action="{{ route('admin.rates.scriptsPerHour.update') }}" class="mt-4 flex flex-col sm:flex-row sm:items-end gap-3">
             @csrf
@@ -49,7 +49,7 @@
 
     <section class="bg-white rounded-xl border border-gray-100 p-5 sm:p-6">
         <h2 class="text-sm font-semibold text-gray-900">Reminders</h2>
-        <p class="text-sm text-gray-500 mt-0.5">A claim that has waited this many whole days at one stage is reminded about, and again every this many days. The reviewer gets one digest and the lecturer one short email.</p>
+        <p class="text-sm text-gray-500 mt-0.5">Remind after this many days at one stage, then every this many days.</p>
 
         <form method="POST" action="{{ route('admin.rates.remindAfter.update') }}" class="mt-4 flex flex-col sm:flex-row sm:items-end gap-3">
             @csrf
@@ -71,7 +71,7 @@
         <section class="bg-white rounded-xl border border-gray-100 lg:col-span-1">
             <div class="px-5 sm:px-6 py-4 border-b border-gray-100">
                 <h2 class="text-sm font-semibold text-gray-900">Add a new rate</h2>
-                <p class="text-sm text-gray-500 mt-0.5">Always inserts a new row. Existing rates are never edited, so past claims stay explainable.</p>
+                <p class="text-sm text-gray-500 mt-0.5">Existing rates are never edited, so past claims stay explainable.</p>
             </div>
 
             <form method="POST" action="{{ route('admin.rates.store') }}" class="p-5 sm:p-6 space-y-4">

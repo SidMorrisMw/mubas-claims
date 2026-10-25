@@ -7,7 +7,7 @@
             @if ($timetableRecord)
                 Give {{ $timetableRecord->teacher_name ?: $timetableRecord->username }} access to this system.
             @else
-                Not yet in the timetable system? Give them access now. You can link them to a timetable record later once they appear.
+                Not in the timetable yet? Give them access now and link them later.
             @endif
         </p>
     </div>
@@ -55,7 +55,7 @@
                     <option value="Masters" {{ old('qualification') === 'Masters' ? 'selected' : '' }}>Master's degree</option>
                     <option value="Bachelors" {{ old('qualification') === 'Bachelors' ? 'selected' : '' }}>Bachelor's degree</option>
                 </select>
-                <p class="text-xs text-gray-500 mt-1">This sets their hourly rate. The lecturer can't change it themselves.</p>
+                <p class="text-xs text-gray-500 mt-1">Sets their hourly rate.</p>
                 @error('qualification')
                     <p class="text-sm text-red-600 mt-1">{{ $message }}</p>
                 @enderror
@@ -66,7 +66,7 @@
                     <input type="checkbox" name="teaches_odel" value="1" @checked(old('teaches_odel')) class="mt-0.5 w-4 h-4 accent-[#1c1669] rounded shrink-0">
                     <span class="text-sm text-gray-600">Teaches ODeL sessions</span>
                 </label>
-                <p class="text-xs text-gray-500 mt-1 ml-[1.625rem]">Lets them manually enter ODeL contact sessions on their claims. You can change this later from their account page.</p>
+                <p class="text-xs text-gray-500 mt-1 ml-[1.625rem]">Lets them enter ODeL contact sessions on claims.</p>
             </div>
 
             <div class="flex items-center gap-3 pt-2">

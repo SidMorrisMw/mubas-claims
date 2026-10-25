@@ -41,7 +41,7 @@
                 @elseif ($status !== 'all')
                     <p class="text-sm text-gray-600 max-w-sm">No {{ $status }} claims in your history.</p>
                 @else
-                    <p class="text-sm text-gray-600 max-w-sm">You haven't approved or rejected a claim yet. Decisions you make will show up here.</p>
+                    <p class="text-sm text-gray-600 max-w-sm">You haven't approved or rejected a claim yet.</p>
                 @endif
             </div>
         @else

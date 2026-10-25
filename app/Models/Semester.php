@@ -73,6 +73,18 @@ class Semester extends Model
         return $year !== '' ? "Semester {$number} ({$year})" : "Semester {$number}";
     }
 
+    /**
+     * The semester's dates as Blantyre calendar dates, "2 Aug 2026 to 30 Oct 2026".
+     * A missing date shows as a dash.
+     */
+    public function dateRange(): string
+    {
+        $expander = app(\App\Services\ClaimSessionExpander::class);
+        $format = fn (?string $value) => $expander->parseDate($value)?->format('j M Y') ?? '—';
+
+        return $format($this->start_date).' to '.$format($this->end_date);
+    }
+
     /** Kept for old callers: badges now carry the same label as everywhere else. */
     public function shortLabel(): string
     {

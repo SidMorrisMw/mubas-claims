@@ -92,6 +92,6 @@ class UsersController extends Controller
     {
         $this->users->resendInvite($user);
 
-        return redirect()->route('admin.users.edit', $user)->with('success', "A new invite has been sent to {$user->email}.");
+        return redirect()->route('admin.users.edit', $user)->with('success', "Invite sent to {$user->email}.");
     }
 }

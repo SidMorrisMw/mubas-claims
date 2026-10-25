@@ -103,7 +103,7 @@
             <div>
                 <h2 class="text-sm font-semibold text-gray-900">Access</h2>
                 @if ($user->isActive())
-                    <p class="text-sm text-gray-500 mt-0.5">Deactivating signs them out on their next request and blocks sign-in until you reactivate them.</p>
+                    <p class="text-sm text-gray-500 mt-0.5">Deactivating blocks sign-in until you reactivate them.</p>
                     <form method="POST" action="{{ route('admin.users.deactivate', $user) }}" class="mt-3">
                         @csrf
                         <button type="submit" class="w-full sm:w-auto min-h-11 bg-white border border-red-200 hover:bg-red-50 text-red-700 text-sm font-semibold px-5 rounded-md transition cursor-pointer">Deactivate account</button>

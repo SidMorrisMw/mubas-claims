@@ -110,7 +110,7 @@ class ClaimDraftController extends Controller
         $claim->recalculateTotals();
 
         return redirect()->route('lecturer.claims.sessions', ['period' => $claim->periodKey()])
-            ->with('timetable_notice', 'Your sessions have been refreshed against your current timetable.');
+            ->with('timetable_notice', 'Sessions refreshed.');
     }
 
     /**

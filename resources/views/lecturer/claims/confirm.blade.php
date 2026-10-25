@@ -8,7 +8,7 @@
                 @if ($claim !== null && $sessionsByWeek->isEmpty())
                     Add your marking, invigilation or other duties below.
                 @else
-                    Confirm the sessions you actually taught. Untick anything that didn't run.
+                    Confirm the sessions you actually taught.
                 @endif
             </p>
         </div>
@@ -48,7 +48,7 @@
             <div class="bg-amber-50 border border-amber-100 rounded-xl px-4 sm:px-5 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div class="flex items-start gap-2.5">
                     <span class="material-symbols-outlined text-amber-600 text-xl shrink-0">sync_problem</span>
-                    <p class="text-sm text-amber-800">Your timetable has changed since you started this claim. Refresh to see new or removed sessions. Your confirmed sessions and notes are kept exactly as you left them.</p>
+                    <p class="text-sm text-amber-800">Your timetable has changed. Refresh to see new or removed sessions.</p>
                 </div>
                 <form method="POST" action="{{ route('lecturer.claims.refreshSessions', $claim) }}" class="shrink-0">
                     @csrf
@@ -85,7 +85,7 @@
 
                 @if ($sessionsByWeek->isEmpty())
                     <div class="bg-white rounded-xl border border-gray-100 px-5 sm:px-6 py-4">
-                        <p class="text-sm text-gray-600">No timetable sessions in this period. Add your marking or invigilation below.</p>
+                        <p class="text-sm text-gray-600">No timetable sessions in this period.</p>
                     </div>
                 @endif
 
@@ -220,7 +220,7 @@
                 <section class="bg-white rounded-xl border border-gray-100 {{ $classes->isEmpty() ? 'hidden' : '' }}">
                     <div class="px-5 sm:px-6 py-4 border-b border-gray-100">
                         <h2 class="text-sm font-semibold text-gray-900">Your classes</h2>
-                        <p class="text-sm text-gray-500 mt-0.5">How many students are in each class? This is for your Head of Department to verify. It doesn't change your total.</p>
+                        <p class="text-sm text-gray-500 mt-0.5">Students per class, for your Head of Department to verify. It doesn't change your total.</p>
                     </div>
 
                     <div class="p-5 sm:p-6 space-y-5">
@@ -262,7 +262,6 @@
                     <div class="px-5 sm:px-6 py-4 border-b border-gray-100 flex items-center justify-between gap-3">
                         <div>
                             <h2 class="text-sm font-semibold text-gray-900">Extra duties</h2>
-                            <p class="text-sm text-gray-500 mt-0.5">Marking, invigilation, consultation or other paid duties for this claim.</p>
                         </div>
                         <button type="button" id="add-duty-btn" class="min-h-11 inline-flex items-center gap-1.5 bg-[#1c1669] hover:bg-[#15114f] text-white text-sm font-semibold px-4 rounded-md transition shrink-0 cursor-pointer">
                             <span class="material-symbols-outlined text-base">add</span> Add duty
@@ -368,7 +367,7 @@
                         <div class="px-5 sm:px-6 py-4 border-b border-gray-100 flex items-center justify-between gap-3">
                             <div>
                                 <h2 class="text-sm font-semibold text-gray-900">ODeL sessions</h2>
-                                <p class="text-sm text-gray-500 mt-0.5">Block-scheduled ODeL contact sessions for this claim period. Paid at the same rate as teaching.</p>
+                                <p class="text-sm text-gray-500 mt-0.5">Block-scheduled ODeL contact sessions, paid at the teaching rate.</p>
                             </div>
                             <button type="button" id="add-odel-btn" class="min-h-11 inline-flex items-center gap-1.5 bg-[#1c1669] hover:bg-[#15114f] text-white text-sm font-semibold px-4 rounded-md transition shrink-0 cursor-pointer">
                                 <span class="material-symbols-outlined text-base">add</span> Add ODeL session
@@ -444,7 +443,7 @@
                 <section class="bg-white rounded-xl border border-gray-100">
                     <div class="px-5 sm:px-6 py-4 border-b border-gray-100">
                         <h2 class="text-sm font-semibold text-gray-900">Note for your Head of Department</h2>
-                        <p class="text-sm text-gray-500 mt-0.5">Optional. Anything you want them to know before they review this claim.</p>
+                        <p class="text-sm text-gray-500 mt-0.5">Optional note for the reviewer.</p>
                     </div>
                     <div class="p-5 sm:p-6">
                         <label for="lecturer-note" class="sr-only">Note for your Head of Department</label>

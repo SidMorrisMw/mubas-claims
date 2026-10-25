@@ -195,14 +195,38 @@ class ClaimDraftService
      */
     public function claimedElsewhere(Claim $claim): Collection
     {
-        $others = $this->overlapGuard->blocking($claim->lecturer)->where('id', '!=', $claim->id)->pluck('id');
+        return $this->claimedKeys($claim->lecturer, $claim->id, $claim->period_start, $claim->period_end);
+    }
+
+    /**
+     * Whether a semester has at least one session the lecturer could still
+     * claim: dated up to today, in that semester, and not ticked on any of
+     * their live claims.
+     *
+     * @param  Collection<int, array<string, mixed>>  $fresh  expand() output for the semester's window
+     */
+    public function hasClaimableInSemester(User $lecturer, Collection $fresh, CarbonInterface $start, CarbonInterface $end, string $label): bool
+    {
+        $taken = $this->claimedKeys($lecturer, null, $start, $end)->flip();
+        $labels = Semester::labelsFor($fresh->pluck('semester_id'));
+
+        return $fresh->contains(fn (array $s) => $labels->get((string) $s['semester_id']) === $label
+            && ! $taken->has($this->occurrenceKey($s)));
+    }
+
+    /** @return Collection<int, string> */
+    protected function claimedKeys(User $lecturer, ?int $exceptClaimId, CarbonInterface $start, CarbonInterface $end): Collection
+    {
+        $others = $this->overlapGuard->blocking($lecturer)
+            ->when($exceptClaimId, fn ($q) => $q->where('id', '!=', $exceptClaimId))
+            ->pluck('id');
 
         return ClaimSession::query()
             ->whereIn('claim_id', $others)
             ->where('source', SessionSource::Timetable)
             ->where('confirmed', true)
-            ->whereDate('session_date', '>=', $claim->period_start->toDateString())
-            ->whereDate('session_date', '<=', $claim->period_end->toDateString())
+            ->whereDate('session_date', '>=', $start->toDateString())
+            ->whereDate('session_date', '<=', $end->toDateString())
             ->get()
             ->map(fn (ClaimSession $s) => $this->occurrenceKey($this->fieldsOf($s)))
             ->values();

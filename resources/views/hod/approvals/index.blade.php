@@ -7,7 +7,7 @@
     <div class="bg-white rounded-xl p-5 sm:p-6 border border-gray-100">
         <p class="text-xs text-gray-500">Head of Department &middot; {{ auth()->user()->department_code ?? '—' }}</p>
         <h1 class="text-xl font-bold text-gray-900 mt-0.5">Claims to review</h1>
-        <p class="text-sm text-gray-500 mt-1">Check the hours and duties on each Form R.2704 before sending it to the Dean.</p>
+        <p class="text-sm text-gray-500 mt-1">Check each Form R.2704 before sending it to the Dean.</p>
     </div>
 
     <div class="flex gap-2">
@@ -116,7 +116,7 @@
                 @if ($q !== '')
                     <p class="text-sm text-gray-600 max-w-sm">No claims match "{{ $q }}".</p>
                 @else
-                    <p class="text-sm text-gray-600 max-w-sm">Nothing is waiting on you right now. Claims will appear here once a lecturer in your department submits one.</p>
+                    <p class="text-sm text-gray-600 max-w-sm">Nothing is waiting on you right now.</p>
                 @endif
             </div>
         @else

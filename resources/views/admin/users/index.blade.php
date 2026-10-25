@@ -12,7 +12,7 @@
 
     <div class="bg-white rounded-xl p-5 sm:p-6 border border-gray-100">
         <h1 class="text-xl font-bold text-gray-900">Users</h1>
-        <p class="text-sm text-gray-500 mt-1">Everyone with access to the system. Invite Heads of Department, Deans, Finance and administrators, and change roles or deactivate accounts here.</p>
+        <p class="text-sm text-gray-500 mt-1">Invite staff, change roles or deactivate accounts.</p>
     </div>
 
     @if (session('success'))
@@ -25,7 +25,7 @@
 
     <section class="bg-white rounded-xl border border-gray-100 p-5 sm:p-6">
         <h2 class="text-sm font-semibold text-gray-900">Add staff user</h2>
-        <p class="text-sm text-gray-500 mt-0.5">They get an email with a link to set their own password. The link works for 7 days.</p>
+        <p class="text-sm text-gray-500 mt-0.5">They get an email link, valid for 7 days, to set a password.</p>
 
         <form method="POST" action="{{ route('admin.users.store') }}" class="mt-4 grid grid-cols-1 sm:grid-cols-2 gap-4">
             @csrf

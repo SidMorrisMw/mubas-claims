@@ -48,13 +48,13 @@
         <div class="bg-white rounded-xl border border-gray-100 p-8 sm:p-10 flex flex-col items-center text-center gap-3 max-w-lg mx-auto">
             <span class="material-symbols-outlined text-4xl text-[#1c1669]">link_off</span>
             <h1 class="text-lg font-bold text-gray-900">Your account isn't linked to the timetable system yet</h1>
-            <p class="text-sm text-gray-600">Contact your Head of Department so they can link your account. Once that's done, your weekly timetable and claim details will appear here automatically.</p>
+            <p class="text-sm text-gray-600">Contact your Head of Department to link your account.</p>
         </div>
     @elseif ($data->noLocalRecord)
         <div class="bg-white rounded-xl border border-gray-100 p-8 sm:p-10 flex flex-col items-center text-center gap-3 max-w-lg mx-auto">
             <span class="material-symbols-outlined text-4xl text-[#1c1669]">sync_problem</span>
             <h1 class="text-lg font-bold text-gray-900">We can't find your timetable record yet</h1>
-            <p class="text-sm text-gray-600">This usually clears up after the next system sync. Check back shortly, and if it's still like this tomorrow, contact your Head of Department.</p>
+            <p class="text-sm text-gray-600">This usually clears after the next sync. If it persists tomorrow, contact your Head of Department.</p>
         </div>
     @else
 
@@ -86,7 +86,6 @@
             <div>
                 <p class="text-xs text-gray-500">{{ now()->format('F Y') }} claim cycle</p>
                 <h1 class="text-xl font-bold text-gray-900 mt-0.5">Welcome back, {{ $firstName }}</h1>
-                <p class="text-sm text-gray-500 mt-1">Check your timetable hours, submit a claim, and follow it through approval.</p>
             </div>
             <a href="{{ route('lecturer.claims.create') }}" class="min-h-11 inline-flex items-center justify-center bg-[#1c1669] hover:bg-[#15114f] text-white text-sm font-semibold px-4 rounded-md transition shrink-0 text-center">Start a new claim</a>
         </div>
@@ -213,7 +212,7 @@
                             @elseif ($status !== 'all')
                                 <p class="text-sm text-gray-600 max-w-sm">You have no claims with this status.</p>
                             @else
-                                <p class="text-sm text-gray-600 max-w-sm">You haven't started any claims yet. Once you start one, it will show up here so you can follow it through approval.</p>
+                                <p class="text-sm text-gray-600 max-w-sm">You haven't started any claims yet.</p>
                                 <a href="{{ route('lecturer.claims.create') }}" class="min-h-11 inline-flex items-center justify-center bg-[#1c1669] hover:bg-[#15114f] text-white text-sm font-semibold px-5 rounded-md transition">Start a new claim</a>
                             @endif
                         </div>
@@ -361,7 +360,7 @@
                         <div class="p-6 sm:p-8 flex flex-col items-center text-center gap-2">
                             <span class="material-symbols-outlined text-3xl text-[#1c1669]">event_available</span>
                             <p class="text-sm font-medium text-gray-900">You're set up correctly</p>
-                            <p class="text-sm text-gray-500 max-w-sm">Your timetable hasn't been assigned yet. That's normal for a newly contracted lecturer, and it'll appear here automatically once it has been.</p>
+                            <p class="text-sm text-gray-500 max-w-sm">Your timetable hasn't been assigned yet.</p>
                         </div>
                     @else
                         @foreach ($data->sessionsByDay as $day => $daySessions)

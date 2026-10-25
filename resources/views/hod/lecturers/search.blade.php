@@ -3,7 +3,7 @@
     <div class="bg-white rounded-xl p-5 sm:p-6 border border-gray-100">
         <p class="text-xs text-gray-500">Head of Department &middot; {{ auth()->user()->department_code ?? 'None' }}</p>
         <h1 class="text-xl font-bold text-gray-900 mt-0.5">Part-time lecturers</h1>
-        <p class="text-sm text-gray-500 mt-1">Find someone in your department's timetable to give them access to this system.</p>
+        <p class="text-sm text-gray-500 mt-1">Find someone in your department's timetable.</p>
     </div>
 
     <div class="flex gap-2">
@@ -41,7 +41,7 @@
                 @else
                     <p class="text-sm text-gray-600 max-w-sm">No one is listed against your department in the timetable system yet.</p>
                 @endif
-                <p class="text-sm text-gray-500 max-w-sm">If you've already contracted someone, you can onboard them without waiting for the timetable system to catch up.</p>
+                <p class="text-sm text-gray-500 max-w-sm">Contracted someone not yet in the timetable? Onboard them now.</p>
             </div>
         @else
             {{-- Below sm: stacked cards --}}

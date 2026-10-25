@@ -9,7 +9,7 @@
         <div>
             <p class="text-xs text-gray-500">New claim</p>
             <h1 class="text-lg font-bold text-gray-900 mt-0.5">Review before you submit</h1>
-            <p class="text-sm text-gray-500 mt-1">Check every figure below. Once submitted, this claim cannot be edited.</p>
+            <p class="text-sm text-gray-500 mt-1">Check every figure below before submitting.</p>
         </div>
         <a href="{{ route('lecturer.claims.sessions', ['period' => $claim->periodKey()]) }}" class="min-h-11 inline-flex items-center justify-center bg-white border border-gray-200 hover:bg-gray-50 text-gray-700 text-sm font-medium px-4 rounded-md transition shrink-0">Back to edit</a>
     </div>
@@ -46,7 +46,7 @@
             @if (! $data->hasBankDetails())
                 <div class="bg-amber-50 border border-amber-100 rounded-xl p-5 space-y-2">
                     <p class="text-sm font-medium text-amber-800">Bank details are missing</p>
-                    <p class="text-sm text-amber-700">Add your bank details before this claim can be submitted. That's where it'll be paid.</p>
+                    <p class="text-sm text-amber-700">Add your bank details before submitting.</p>
                     <a href="{{ route('profile.edit') }}#bank-details" class="inline-flex items-center min-h-11 text-sm font-semibold text-amber-800 underline">Add bank details</a>
                 </div>
             @elseif ($data->sessionsNeedingReason > 0)
@@ -63,7 +63,7 @@
             @endif
 
             <div class="bg-white rounded-xl border border-gray-100 p-5 sm:p-6 space-y-4">
-                <p class="text-sm text-gray-600">Submitting locks this claim. You won't be able to make further changes. A reviewer would need to return it to you first.</p>
+                <p class="text-sm text-gray-600">Submitting locks this claim until a reviewer returns it.</p>
 
                 <button
                     type="button"
@@ -93,7 +93,7 @@
                     </div>
                 </div>
 
-                <p class="text-sm text-gray-600">Once submitted, this claim cannot be edited. It will go to your Head of Department for review.</p>
+                <p class="text-sm text-gray-600">It will go to your Head of Department for review.</p>
 
                 <div class="flex flex-col-reverse sm:flex-row gap-3 pt-1">
                     <button type="button" id="cancel-submit-confirm" class="min-h-11 flex-1 bg-white border border-gray-200 hover:bg-gray-50 text-gray-700 text-sm font-medium rounded-md transition cursor-pointer">Cancel</button>

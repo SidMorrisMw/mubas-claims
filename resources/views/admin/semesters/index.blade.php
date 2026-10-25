@@ -2,7 +2,7 @@
 
     <div class="bg-white rounded-xl p-5 sm:p-6 border border-gray-100">
         <h1 class="text-xl font-bold text-gray-900">Semesters</h1>
-        <p class="text-sm text-gray-500 mt-1">The timetable API only gives an academic year (e.g. "2025/2026"). It never says whether that's MUBAS's Semester 1 or Semester 2. Set that mapping here once per semester, and every page will show it as "Semester 1 (2026/2027)" style labels.</p>
+        <p class="text-sm text-gray-500 mt-1">Set the semester number for each synced academic year.</p>
     </div>
 
     @if (session('success'))
@@ -27,7 +27,7 @@
                 @foreach ($semesters as $semester)
                     <div class="p-4 space-y-2">
                         <p class="text-sm font-semibold text-gray-900">{{ $semester->cleanName() }}</p>
-                        <p class="text-sm text-gray-600"><span class="text-gray-400">Dates:</span> {{ $semester->start_date ?? '—' }} to {{ $semester->end_date ?? '—' }}</p>
+                        <p class="text-sm text-gray-600"><span class="text-gray-400">Dates:</span> {{ $semester->dateRange() }}</p>
                         <p class="text-sm text-gray-600"><span class="text-gray-400">Status:</span> {{ $semester->status ?? '—' }}</p>
                         <form method="POST" action="{{ route('admin.semesters.update', $semester) }}" class="flex items-end gap-2 pt-1">
                             @csrf
@@ -58,7 +58,7 @@
                         @foreach ($semesters as $semester)
                             <tr>
                                 <td class="px-5 sm:px-6 py-3.5 font-medium text-gray-900">{{ $semester->cleanName() }}</td>
-                                <td class="px-4 py-3.5 text-gray-600 whitespace-nowrap">{{ $semester->start_date ?? '—' }} to {{ $semester->end_date ?? '—' }}</td>
+                                <td class="px-4 py-3.5 text-gray-600 whitespace-nowrap">{{ $semester->dateRange() }}</td>
                                 <td class="px-4 py-3.5 text-gray-500">{{ $semester->status ?? '—' }}</td>
                                 <td class="px-5 sm:px-6 py-3.5">
                                     <form method="POST" action="{{ route('admin.semesters.update', $semester) }}" class="flex items-center gap-2">

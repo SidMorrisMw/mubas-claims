@@ -149,7 +149,7 @@
                 @if ($q !== '')
                     <p class="text-sm text-gray-600 max-w-sm">No claims match "{{ $q }}".</p>
                 @else
-                    <p class="text-sm text-gray-600 max-w-sm">Nothing is waiting on you right now. Claims will appear here once a Dean approves one.</p>
+                    <p class="text-sm text-gray-600 max-w-sm">Nothing is waiting on you right now.</p>
                 @endif
             </div>
         @else

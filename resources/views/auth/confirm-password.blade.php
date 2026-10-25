@@ -2,7 +2,7 @@
     <x-slot name="heading">Confirm your password</x-slot>
 
     <p class="text-sm text-gray-600 mb-5">
-        {{ __('This is a secure area. Please confirm your password before continuing.') }}
+        {{ __('Confirm your password to continue.') }}
     </p>
 
     <form method="POST" action="{{ route('password.confirm') }}" class="space-y-4">

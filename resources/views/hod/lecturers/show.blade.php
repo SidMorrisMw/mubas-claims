@@ -84,7 +84,7 @@
             <form method="POST" action="{{ route('hod.lecturers.resendInvite', $lecturer) }}" class="pt-5 mt-5 border-t border-gray-100">
                 @csrf
                 <button type="submit" class="min-h-11 inline-flex items-center px-5 bg-[#1c1669] hover:bg-[#15114f] text-white text-sm font-semibold rounded-md transition cursor-pointer">Resend invite</button>
-                <p class="text-xs text-gray-500 mt-2">Sending a new invite makes the previous link stop working, even if it hadn't expired.</p>
+                <p class="text-xs text-gray-500 mt-2">A new invite replaces the previous link.</p>
             </form>
         @endif
 

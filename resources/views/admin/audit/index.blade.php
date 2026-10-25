@@ -7,7 +7,7 @@
 
     <div class="bg-white rounded-xl p-5 sm:p-6 border border-gray-100">
         <h1 class="text-xl font-bold text-gray-900">Audit log</h1>
-        <p class="text-sm text-gray-500 mt-1">Changes made by administrators, newest first. Dates and times are Blantyre time.</p>
+        <p class="text-sm text-gray-500 mt-1">Administrator changes, newest first. Times are Blantyre time.</p>
     </div>
 
     <form method="GET" action="{{ route('admin.audit.index') }}" class="bg-white rounded-xl border border-gray-100 p-4 sm:p-5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 lg:items-end">
