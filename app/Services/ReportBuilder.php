@@ -100,14 +100,19 @@ class ReportBuilder
         $paid = $claims->where('status', ClaimStatus::Paid);
         $pending = $claims->whereIn('status', [ClaimStatus::Submitted, ClaimStatus::HodApproved, ClaimStatus::DeanApproved]);
 
-        $days = $paid->filter(fn (Claim $c) => $c->paid_at && $c->submitted_at)
-            ->map(fn (Claim $c) => ($c->paid_at->getTimestamp() - $c->submitted_at->getTimestamp()) / 86400);
+        $last = $paid->filter(fn (Claim $c) => $c->paid_at)->sortByDesc(fn (Claim $c) => $c->paid_at->getTimestamp())->first();
 
         return [
             'paid_amount' => (float) $paid->sum('total_amount'),
             'pending_amount' => (float) $pending->sum('total_amount'),
-            'average_days_to_paid' => $days->isEmpty() ? null : round((float) $days->avg(), 1),
+            'average_days_to_paid' => $this->averageDaysToPaid($paid),
+            'last_payment' => $last ? [
+                'amount' => (float) $last->total_amount,
+                'paid_on' => $last->paid_at->timezone(ClaimDay::TIMEZONE)->format('j M Y'),
+                'payment_reference' => $last->paymentReference(),
+            ] : null,
             'by_status' => $this->statusRows($claims->groupBy(fn (Claim $c) => $c->status->value)->map->count()),
+            'paid_by_month' => $this->paidByMonth($paid),
             'claims' => $claims->map(fn (Claim $c) => [
                 'reference' => (string) $c->reference,
                 'period' => (string) ($c->period_label ?? $c->period_start->format('M Y')),
@@ -115,6 +120,7 @@ class ReportBuilder
                 'hours' => (float) $c->total_hours,
                 'amount' => (float) $c->total_amount,
                 'paid_on' => $c->paid_at?->timezone(ClaimDay::TIMEZONE)->format('j M Y'),
+                'payment_reference' => $c->paymentReference(),
             ])->values(),
         ];
     }
@@ -158,6 +164,11 @@ class ReportBuilder
             ])
             ->sortBy('lecturer', SORT_NATURAL | SORT_FLAG_CASE)->values();
 
+        $paid = $this->scope($user, $f)
+            ->where('claims.status', ClaimStatus::Paid->value)
+            ->select('claims.*')
+            ->get();
+
         $rejections = ClaimApproval::query()
             ->where('decision', ApprovalDecision::Rejected->value)
             ->whereIn('claim_id', $this->scope($user, $f)->select('claims.id'))
@@ -168,6 +179,12 @@ class ReportBuilder
         return [
             'waiting' => $waiting,
             'waiting_amount' => (float) $waiting->sum('amount'),
+            'waiting_by_lecturer' => $waiting->groupBy('lecturer')
+                ->map(fn (Collection $rows, string $name) => ['lecturer' => $name, 'claims' => $rows->count(), 'oldest_days' => (int) $rows->max('days')])
+                ->sortBy([['oldest_days', 'desc'], ['lecturer', 'asc']])->values(),
+            'by_status' => $this->statusRows($this->statusCounts($this->scope($user, $f))),
+            'average_days_to_paid' => $this->averageDaysToPaid($paid),
+            'paid_by_month' => $this->paidByMonth($paid),
             'per_lecturer' => $perLecturer,
             'totals' => [
                 'claims' => (int) $perLecturer->sum('claims'),
@@ -214,6 +231,17 @@ class ReportBuilder
 
         $departments = $this->departmentRows($this->scope($user, $f));
 
+        $committed = $this->scope($user, $f, open: true)
+            ->where('claims.status', ClaimStatus::DeanApproved->value)
+            ->toBase()
+            ->selectRaw('users.department_code as dept, sum(claims.total_amount) as amount')
+            ->groupBy('users.department_code')
+            ->get()
+            ->map(fn ($row) => ['department' => $this->departmentLabel($row->dept), 'amount' => (float) $row->amount])
+            ->sortBy('department', SORT_NATURAL | SORT_FLAG_CASE)->values();
+
+        $paidClaims = $this->scope($user, $f)->where('claims.status', ClaimStatus::Paid->value)->select('claims.*')->get();
+
         return [
             'stages' => [
                 'With the HOD' => $open->get('submitted', 0),
@@ -224,6 +252,10 @@ class ReportBuilder
             'waiting_total' => $oldest->count(),
             'oldest' => $oldest->take(self::WAITING_LIST_LIMIT)->values(),
             'stage_days' => $this->stageAverages($this->scope($user, $f)),
+            'committed' => $committed,
+            'committed_total' => (float) $committed->sum('amount'),
+            'hours_by_type' => $this->hoursByType($this->scope($user, $f)),
+            'paid_by_month' => $this->paidByMonth($paidClaims),
             'departments' => $departments,
             'totals' => [
                 'claims' => (int) $departments->sum('claims'),
@@ -269,15 +301,6 @@ class ReportBuilder
             ->orderBy('claims.paid_at')->orderBy('claims.id')
             ->get();
 
-        $byMonth = $paidClaims->filter(fn (Claim $c) => $c->paid_at)
-            ->groupBy(fn (Claim $c) => $c->paid_at->copy()->timezone(ClaimDay::TIMEZONE)->format('Y-m'))
-            ->sortKeys()
-            ->map(fn (Collection $g, string $month) => [
-                'month' => Carbon::parse($month.'-01')->format('F Y'),
-                'count' => $g->count(),
-                'amount' => (float) $g->sum('total_amount'),
-            ])->values();
-
         $byDepartment = $paidClaims
             ->groupBy(fn (Claim $c) => (string) $c->lecturer->department_code)
             ->map(fn (Collection $g, string $code) => [
@@ -294,7 +317,7 @@ class ReportBuilder
             'backlog' => $backlog,
             'paid_count' => $paidClaims->count(),
             'paid_amount' => (float) $paidClaims->sum('total_amount'),
-            'paid_by_month' => $byMonth,
+            'paid_by_month' => $this->paidByMonth($paidClaims),
             'paid_by_department' => $byDepartment,
             'reconciliation' => $paidClaims->map(fn (Claim $c) => [
                 'payment_reference' => $c->paymentReference(),
@@ -455,6 +478,87 @@ class ReportBuilder
         $order = collect(ClaimStatus::cases())->map->value->flip();
 
         return $rows->sortBy(fn ($row) => $order[$row->status] ?? 99);
+    }
+
+    /**
+     * Average days from submission to payment over paid claims, or null.
+     *
+     * @param  Collection<int, Claim>  $paid
+     */
+    protected function averageDaysToPaid(Collection $paid): ?float
+    {
+        $days = $paid->filter(fn (Claim $c) => $c->paid_at && $c->submitted_at)
+            ->map(fn (Claim $c) => ($c->paid_at->getTimestamp() - $c->submitted_at->getTimestamp()) / 86400);
+
+        return $days->isEmpty() ? null : round((float) $days->avg(), 1);
+    }
+
+    /**
+     * Paid claims by the Blantyre month they were paid in, oldest first.
+     *
+     * @param  Collection<int, Claim>  $paid
+     * @return Collection<int, array{month: string, count: int, amount: float}>
+     */
+    protected function paidByMonth(Collection $paid): Collection
+    {
+        return $paid->filter(fn (Claim $c) => $c->paid_at)
+            ->groupBy(fn (Claim $c) => $c->paid_at->copy()->timezone(ClaimDay::TIMEZONE)->format('Y-m'))
+            ->sortKeys()
+            ->map(fn (Collection $g, string $month) => [
+                'month' => Carbon::parse($month.'-01')->format('F Y'),
+                'count' => $g->count(),
+                'amount' => (float) $g->sum('total_amount'),
+            ])->values();
+    }
+
+    /**
+     * Hours by duty type over the confirmed rows of the given claims.
+     * Teaching, ODeL, invigilation and other duties are their stored row
+     * hours; marking is each claim's scripts over its own frozen
+     * scripts-per-hour, rounded once per claim (a legacy claim keeps its
+     * stored marking hours).
+     *
+     * @return array<string, float> teaching, marking, invigilation, odel, other
+     */
+    protected function hoursByType(Builder $claims): array
+    {
+        $rows = fn () => DB::table('claim_sessions as s')
+            ->join('claims as c', 'c.id', '=', 's.claim_id')
+            ->whereIn('c.id', (clone $claims)->select('claims.id'))
+            ->where('s.confirmed', true);
+
+        $type = "CASE
+            WHEN s.is_odel = 1 THEN 'odel'
+            WHEN s.source = 'timetable' THEN 'teaching'
+            WHEN s.activity_type = 'invigilation' THEN 'invigilation'
+            WHEN s.activity_type = 'marking' THEN 'marking'
+            ELSE 'other' END";
+
+        $hours = ['teaching' => 0.0, 'marking' => 0.0, 'invigilation' => 0.0, 'odel' => 0.0, 'other' => 0.0];
+
+        $rows()
+            ->where(fn ($q) => $q->where('s.activity_type', '!=', 'marking')->orWhereNull('c.scripts_per_hour_snapshot')->orWhere('s.is_odel', 1))
+            ->selectRaw("{$type} as type, sum(s.hours) as hours")
+            ->groupBy(DB::raw($type))
+            ->get()
+            ->each(function ($row) use (&$hours) {
+                $hours[$row->type] += (float) $row->hours;
+            });
+
+        // Script-paid marking: scripts summed per claim, the rule applied to each total.
+        $rows()
+            ->where('s.activity_type', 'marking')
+            ->where('s.source', 'manual')
+            ->where('s.is_odel', 0)
+            ->whereNotNull('c.scripts_per_hour_snapshot')
+            ->selectRaw('c.id as claim_id, c.scripts_per_hour_snapshot as per_hour, sum(s.script_count) as scripts')
+            ->groupBy('c.id', 'c.scripts_per_hour_snapshot')
+            ->get()
+            ->each(function ($row) use (&$hours) {
+                $hours['marking'] += MarkingHours::forScripts((int) $row->scripts, max(1, (int) $row->per_hour));
+            });
+
+        return $hours;
     }
 
     /**

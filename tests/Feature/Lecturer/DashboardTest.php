@@ -320,7 +320,7 @@ class DashboardTest extends TestCase
         ], $overrides));
     }
 
-    public function test_waiting_for_payment_sums_submitted_hod_approved_and_dean_approved_claims(): void
+    public function test_pending_amount_on_the_report_sums_submitted_hod_approved_and_dean_approved_claims(): void
     {
         $user = $this->makeLinkedLecturerWithNoModules();
 
@@ -332,15 +332,12 @@ class DashboardTest extends TestCase
         $this->makeClaim($user, 'rejected', ['total_amount' => 999999]);
         $this->makeClaim($user, 'paid', ['total_amount' => 999999, 'paid_at' => now()]);
 
-        $response = $this->actingAs($user)->get(route('lecturer.dashboard'));
-
-        $response->assertOk();
-        // The "My claims" summary reports it as waiting for payment.
-        $response->assertSee('Waiting for payment');
-        $response->assertSee('MWK 175,000.00');
+        // The pending figure is on the Reports page; the dashboard no longer carries it.
+        $this->actingAs($user)->get(route('lecturer.dashboard'))->assertOk()->assertDontSee('MWK 175,000.00');
+        $this->actingAs($user)->get(route('reports.show'))->assertOk()->assertSee('MWK 175,000.00');
     }
 
-    public function test_the_older_pending_and_paid_this_year_cards_are_gone(): void
+    public function test_the_dashboard_carries_no_payment_totals(): void
     {
         $user = $this->makeLinkedLecturerWithNoModules();
 
@@ -349,11 +346,10 @@ class DashboardTest extends TestCase
         $response = $this->actingAs($user)->get(route('lecturer.dashboard'));
 
         $response->assertOk();
-        // The "My claims" summary carries these figures now.
+        // Totals live in Reports, not on the dashboard.
         $response->assertDontSee('Paid this year');
         $response->assertDontSee('Claim value pending');
-        $response->assertSee('My claims');
-        $response->assertSee('Paid this semester', false);
+        $response->assertDontSee('Paid this semester', false);
     }
 
     public function test_refresh_respects_rate_limit_of_five_per_hour(): void

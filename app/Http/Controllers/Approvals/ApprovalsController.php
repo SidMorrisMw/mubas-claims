@@ -14,7 +14,6 @@ use App\Models\User;
 use App\Services\ClaimReviewBuilder;
 use App\Services\DeanOverviewBuilder;
 use App\Services\FinanceOverviewBuilder;
-use App\Services\HodDashboardBuilder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\View\View;
@@ -34,7 +33,6 @@ class ApprovalsController extends Controller
 
     public function __construct(
         protected ClaimReviewBuilder $reviewBuilder,
-        protected HodDashboardBuilder $dashboardBuilder,
         protected DeanOverviewBuilder $deanOverview,
         protected FinanceOverviewBuilder $financeOverview,
     ) {}
@@ -55,11 +53,9 @@ class ApprovalsController extends Controller
         $groups = null;
 
         if ($stage === ApprovalStage::Dean) {
-            // The Dean's queue is grouped by department; the summary is
-            // school-wide and ignores the search.
+            // The Dean's queue is grouped by department.
             $claims = $this->deanOverview->queue($user, $q, self::PER_PAGE)->withQueryString();
             $groups = $this->deanOverview->queueGroups($user, $q, $claims->getCollection());
-            $dashboard = $this->deanOverview->build($user, $request->integer('semester') ?: null);
         } elseif ($stage === ApprovalStage::Finance) {
             // Finance's queue is every school; the summary ignores the search.
             $claims = $claims->search($q)->with('lecturer')->orderBy('submitted_at')
@@ -69,7 +65,6 @@ class ApprovalsController extends Controller
             // Search narrows the HOD's own queue; it never widens it.
             $claims = $claims->search($q)->with('lecturer')->orderBy('submitted_at')
                 ->paginate(self::PER_PAGE)->withQueryString();
-            $dashboard = $this->dashboardBuilder->build($user, $request->integer('semester') ?: null);
         } else {
             $claims = $claims->with('lecturer')->orderBy('submitted_at')->get();
         }

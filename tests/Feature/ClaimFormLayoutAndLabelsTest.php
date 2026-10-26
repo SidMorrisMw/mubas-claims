@@ -81,40 +81,6 @@ class ClaimFormLayoutAndLabelsTest extends TestCase
 
     // A. The draft link
 
-    public function test_one_draft_links_straight_to_its_own_page(): void
-    {
-        $lecturer = $this->lecturer();
-        $draft = $this->claim($lecturer, 'draft', '2026-09-01', '2026-09-30');
-        $someoneElses = $this->claim($this->lecturer(['name' => 'Other Person']), 'draft', '2026-10-01', '2026-10-31');
-
-        $data = app(LecturerClaimsOverviewBuilder::class)->build($lecturer);
-
-        $this->assertSame(route('lecturer.claims.sessions', ['period' => $draft->periodKey()]), $data->draftUrl);
-        $this->assertStringNotContainsString(rawurlencode($someoneElses->periodKey()), (string) $data->draftUrl);
-
-        $html = $this->actingAs($lecturer)->get(route('lecturer.dashboard'))->assertOk()->getContent();
-        $this->assertStringContainsString('Continue your draft', $html);
-        $this->assertStringContainsString('href="'.e($data->draftUrl).'"', $html);
-
-        // And the page it opens is that lecturer's own draft.
-        $this->actingAs($lecturer)->get($data->draftUrl)->assertOk();
-    }
-
-    public function test_several_drafts_link_to_the_list_with_an_anchor_that_scrolls_to_it(): void
-    {
-        $lecturer = $this->lecturer();
-        $this->claim($lecturer, 'draft', '2026-09-01', '2026-09-30');
-        $this->claim($lecturer, 'draft', '2026-10-01', '2026-10-31');
-
-        $this->assertNull(app(LecturerClaimsOverviewBuilder::class)->build($lecturer)->draftUrl);
-
-        $html = $this->actingAs($lecturer)->get(route('lecturer.dashboard'))->assertOk()->getContent();
-        $this->assertStringContainsString('#claims-list', $html);
-        $this->assertStringContainsString('id="claims-list"', $html);
-        $this->assertStringContainsString(':target', $html);
-        $this->assertStringContainsString('2 drafts', $html);
-    }
-
     // B. Labels
 
     public function test_label_shapes_never_repeat_the_number_in_the_year(): void
@@ -138,51 +104,6 @@ class ClaimFormLayoutAndLabelsTest extends TestCase
         $this->assertSame('Semester 2, 2025/2026', $picker);
     }
 
-    public function test_the_lecturer_tile_shows_the_label_as_its_own_line_not_in_brackets(): void
-    {
-        Semester::create(['external_id' => 3, 'name' => 'Semester 1, 2026/2027', 'start_date' => '2026-08-02T22:00:00Z', 'end_date' => '2026-10-29T22:00:00Z', 'status' => 'active', 'semester_number' => 1]);
-        $lecturer = $this->lecturer(['timetable_username' => 'u1']);
-        $claim = $this->claim($lecturer, 'paid', '2026-08-01', '2026-08-31', [
-            ['source' => 'timetable', 'activity_type' => 'teaching', 'session_date' => '2026-08-03', 'module_code' => 'CS1', 'class_code' => 'B1', 'time' => '07:30 - 09:20', 'semester_id' => 3, 'hours' => 2, 'confirmed' => true],
-        ]);
-        Claim::whereKey($claim->id)->update(['paid_at' => '2026-11-10 09:00:00']);
-
-        $html = $this->actingAs($lecturer)->get(route('lecturer.dashboard'))->assertOk()->getContent();
-
-        $this->assertStringContainsString('Semester 1 (2026/2027)', $html);
-        $this->assertStringNotContainsString('Paid this semester (', $html);
-        $this->assertStringNotContainsString('(Semester', $html);
-        $this->assertStringNotContainsString('(1 2026', $html);
-        $this->assertMatchesRegularExpression('~Paid this semester</dt>\s*<dd class="text-xs text-gray-500">Semester 1 \(2026/2027\)</dd>~', $html);
-    }
-
-    public function test_every_semester_select_has_room_for_its_label_and_the_chevron(): void
-    {
-        Semester::create(['external_id' => 3, 'name' => 'Semester 1, 2026/2027', 'start_date' => '2026-08-02T22:00:00Z', 'end_date' => '2026-10-29T22:00:00Z', 'status' => 'active']);
-        Semester::create(['external_id' => 2, 'name' => 'Semester 2, 2025/2026', 'start_date' => '2026-08-02T22:00:00Z', 'end_date' => '2026-10-29T22:00:00Z', 'status' => 'active']);
-        $lecturer = $this->lecturer();
-
-        foreach ([3, 2] as $id) {
-            $this->claim($lecturer, 'submitted', '2026-0'.(4 + $id).'-01', '2026-0'.(4 + $id).'-28', [
-                ['source' => 'timetable', 'activity_type' => 'teaching', 'session_date' => '2026-0'.(4 + $id).'-03', 'module_code' => 'M'.$id, 'class_code' => 'B1', 'time' => '07:30 - 09:20', 'semester_id' => $id, 'hours' => 2, 'confirmed' => true],
-            ]);
-        }
-
-        $hod = User::factory()->create(['role' => UserRole::Hod, 'department_code' => 'CIS']);
-        $dean = User::factory()->create(['role' => UserRole::Dean, 'school_code' => 'SCI']);
-
-        foreach ([[$hod, route('hod.approvals')], [$dean, route('dean.approvals')]] as [$user, $url]) {
-            $html = $this->actingAs($user)->get($url)->assertOk()->getContent();
-
-            $this->assertStringContainsString('class="semester-select', $html);
-            $this->assertStringContainsString('pr-10', $html);
-            $this->assertStringContainsString('sm:min-w-[18rem]', $html);
-            $this->assertStringContainsString('Semester 1 (2026/2027)', $html);
-            $this->assertStringContainsString('Semester 2 (2025/2026)', $html);
-            $this->assertDoesNotMatchRegularExpression('/Semester \d \(\d [0-9]{4}/', $html);
-        }
-    }
-
     public function test_the_admin_semesters_help_no_longer_mentions_the_short_label(): void
     {
         $html = $this->actingAs(User::factory()->admin()->create())->get(route('admin.semesters.index'))->assertOk()->getContent();
@@ -200,14 +121,12 @@ class ClaimFormLayoutAndLabelsTest extends TestCase
         ClaimApproval::create(['claim_id' => $claim->id, 'approver_id' => null, 'stage' => ApprovalStage::Dean, 'decision' => null]);
         $this->claim($lecturer, 'dean_approved', '2026-09-01', '2026-09-30');
 
-        $dean = User::factory()->create(['role' => UserRole::Dean, 'school_code' => 'SCI']);
         $finance = User::factory()->create(['role' => UserRole::Finance]);
         $second = Claim::where('status', 'dean_approved')->first();
         ClaimApproval::create(['claim_id' => $second->id, 'approver_id' => null, 'stage' => ApprovalStage::Finance, 'decision' => null]);
 
         $span = '<span title="Computer and Information Systems">CIS</span>';
 
-        $this->actingAs($dean)->get(route('dean.approvals'))->assertOk()->assertSee($span, false);
         $this->actingAs($finance)->get(route('finance.approvals'))->assertOk()->assertSee($span, false);
 
         // With no code the full name stands alone.

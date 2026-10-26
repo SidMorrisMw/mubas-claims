@@ -231,14 +231,14 @@ class ClaimCleanupTest extends TestCase
 
         $this->actingAs($this->lecturer)->get(route('lecturer.dashboard'))->assertSee($returned->reference);
         $before = app(LecturerClaimsOverviewBuilder::class)->build($this->lecturer);
-        $this->assertSame(1, $before->rejectedCount);
+        $this->assertCount(1, $before->rejected);
 
         $this->actingAs($this->lecturer)->post(route('lecturer.claims.archive', $returned))
             ->assertRedirect(route('lecturer.dashboard'))->assertSessionHas('timetable_success');
 
         $this->assertNotNull($returned->fresh()->archived_at);
         $this->actingAs($this->lecturer)->get(route('lecturer.dashboard'))->assertDontSee($returned->reference);
-        $this->assertSame(0, app(LecturerClaimsOverviewBuilder::class)->build($this->lecturer)->rejectedCount);
+        $this->assertCount(0, app(LecturerClaimsOverviewBuilder::class)->build($this->lecturer)->rejected);
 
         // Reviewers and the record itself are untouched.
         $hod = User::factory()->create(['role' => UserRole::Hod, 'department_code' => 'CS']);
@@ -267,7 +267,7 @@ class ClaimCleanupTest extends TestCase
         $list = $this->actingAs($this->lecturer)->get(route('lecturer.dashboard'))->assertOk();
         $list->assertSee($paid->reference)->assertDontSee($returned->reference);
 
-        $this->assertSame(0, app(LecturerClaimsOverviewBuilder::class)->build($this->lecturer)->rejectedCount);
+        $this->assertCount(0, app(LecturerClaimsOverviewBuilder::class)->build($this->lecturer)->rejected);
         $this->assertTrue($returned->isHiddenFromLecturer());
         $this->assertNull($returned->fresh()->archived_at, 'worked out at read time, not stored');
 

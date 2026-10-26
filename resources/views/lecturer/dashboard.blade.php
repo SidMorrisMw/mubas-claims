@@ -98,100 +98,23 @@
             </div>
         </div>
 
-        {{-- My claims summary: this lecturer's own claims, ignoring the search below. --}}
-        @php
-            $ov = $overview;
-            $strip = ['draft' => 'Draft', 'with_hod' => 'With HOD', 'with_dean' => 'With Dean', 'with_finance' => 'With Finance', 'paid' => 'Paid', 'rejected' => 'Rejected'];
-        @endphp
-        <section class="bg-white rounded-xl border border-gray-100">
-            <div class="px-5 sm:px-6 py-4 border-b border-gray-100">
-                <h2 class="text-sm font-semibold text-gray-900">My claims</h2>
-            </div>
-
-            <div class="p-5 sm:p-6 space-y-6">
-                <dl class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4 text-sm">
-                    <div class="bg-[#f7f9fd] rounded-lg p-4">
-                        <dt class="text-gray-500">Paid this semester</dt>
-                        @if ($ov->semester)
-                            <dd class="text-xs text-gray-500">{{ $ov->semester['label'] }}</dd>
-                        @endif
-                        <dd class="text-lg font-bold text-gray-900 mt-0.5">MWK {{ number_format($ov->paidThisSemester, 2) }}</dd>
-                        <dd class="text-gray-600">{{ $ov->paidThisSemesterCount }} claim{{ $ov->paidThisSemesterCount === 1 ? '' : 's' }}</dd>
-                    </div>
-                    <div class="bg-[#f7f9fd] rounded-lg p-4">
-                        <dt class="text-gray-500">Waiting for payment</dt>
-                        <dd class="text-lg font-bold text-gray-900 mt-0.5">MWK {{ number_format($ov->waitingAmount, 2) }}</dd>
-                        <dd class="text-gray-600">{{ $ov->waitingCount }} claim{{ $ov->waitingCount === 1 ? '' : 's' }} submitted or approved</dd>
-                    </div>
-                    <div class="bg-[#f7f9fd] rounded-lg p-4">
-                        <dt class="text-gray-500">Needing your action</dt>
-                        @if ($ov->rejectedCount + $ov->draftCount === 0)
-                            <dd class="text-gray-600 mt-0.5">Nothing needs your action.</dd>
-                        @else
-                            @if ($ov->rejectedCount > 0)
-                                <dd class="mt-0.5"><a href="{{ route('lecturer.dashboard', ['status' => 'rejected']) }}#claims-list" class="text-lg font-bold text-amber-700 underline">{{ $ov->rejectedCount }} returned</a></dd>
+        {{-- Only when something needs the lecturer: returned claims, with the reason. Totals and history are in Reports. --}}
+        @if ($overview->rejected->isNotEmpty())
+            <section class="space-y-3">
+                @foreach ($overview->rejected as $item)
+                    <div class="bg-amber-50 border border-amber-100 rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                        <div class="min-w-0">
+                            <p class="text-sm font-semibold text-amber-900 break-words">Returned for changes: {{ $item['period'] }}@if ($item['reference']) <span class="font-normal text-amber-800">{{ $item['reference'] }}</span>@endif</p>
+                            <p class="text-sm text-amber-800 mt-0.5">Returned by {{ $item['by'] }}</p>
+                            @if (filled($item['reason']))
+                                <p class="text-sm text-amber-900 mt-1 break-words">&ldquo;{{ $item['reason'] }}&rdquo;</p>
                             @endif
-                            @if ($ov->draftCount > 0)
-                                @if ($ov->draftUrl)
-                                    {{-- One draft: straight to its own page to continue it. --}}
-                                    <dd class="mt-0.5"><a href="{{ $ov->draftUrl }}" class="text-lg font-bold text-[#1c1669] underline">Continue your draft</a></dd>
-                                @else
-                                    <dd class="mt-0.5"><a href="{{ route('lecturer.dashboard', ['status' => 'draft']) }}#claims-list" class="text-lg font-bold text-[#1c1669] underline">{{ $ov->draftCount }} drafts</a></dd>
-                                @endif
-                            @endif
-                        @endif
+                        </div>
+                        <a href="{{ $item['fix_url'] }}" class="min-h-11 inline-flex items-center justify-center bg-[#1c1669] hover:bg-[#15114f] text-white text-sm font-semibold px-4 rounded-md transition shrink-0">Fix and resubmit</a>
                     </div>
-                    <div class="bg-[#f7f9fd] rounded-lg p-4">
-                        <dt class="text-gray-500">Last payment</dt>
-                        @if ($ov->lastPayment)
-                            <dd class="text-lg font-bold text-gray-900 mt-0.5">MWK {{ number_format($ov->lastPayment['amount'], 2) }}</dd>
-                            <dd class="text-gray-600">Paid on {{ $ov->lastPayment['paid_on'] }}</dd>
-                            @if ($ov->lastPayment['reference'])
-                                <dd class="text-gray-600 break-words">Payment reference {{ $ov->lastPayment['reference'] }}</dd>
-                            @endif
-                        @else
-                            <dd class="text-gray-600 mt-0.5">No payments yet.</dd>
-                        @endif
-                    </div>
-                </dl>
-
-                @if ($ov->rejected->isNotEmpty())
-                    <div class="space-y-3">
-                        <h3 class="text-xs font-semibold uppercase tracking-wide text-gray-500">Returned to you</h3>
-                        @foreach ($ov->rejected as $item)
-                            <div class="bg-amber-50 border border-amber-100 rounded-lg p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                                <div class="min-w-0">
-                                    <p class="text-sm font-semibold text-amber-900 break-words">{{ $item['period'] }}@if ($item['reference']) <span class="font-normal text-amber-800">{{ $item['reference'] }}</span>@endif</p>
-                                    <p class="text-sm text-amber-800 mt-0.5">Returned by {{ $item['by'] }}</p>
-                                    @if (filled($item['reason']))
-                                        <p class="text-sm text-amber-900 mt-1 break-words">&ldquo;{{ $item['reason'] }}&rdquo;</p>
-                                    @endif
-                                </div>
-                                <a href="{{ $item['fix_url'] }}" class="min-h-11 inline-flex items-center justify-center bg-[#1c1669] hover:bg-[#15114f] text-white text-sm font-semibold px-4 rounded-md transition shrink-0">Fix and resubmit</a>
-                            </div>
-                        @endforeach
-                    </div>
-                @endif
-
-                <div>
-                    <h3 class="text-xs font-semibold uppercase tracking-wide text-gray-500">Claims by status</h3>
-                    @if (array_sum($ov->statusCounts) === 0)
-                        <p class="text-sm text-gray-600 mt-2">You haven't started any claims yet.</p>
-                    @else
-                        <ul class="mt-2 flex flex-wrap gap-2 text-sm">
-                            @foreach ($strip as $key => $label)
-                                <li class="bg-[#eef1f8] rounded-full px-3 py-1 text-gray-700">{{ $label }} <span class="font-semibold text-gray-900">{{ $ov->statusCounts[$key] }}</span></li>
-                            @endforeach
-                        </ul>
-                    @endif
-                </div>
-
-                <div>
-                    <h3 class="text-xs font-semibold uppercase tracking-wide text-gray-500">Amount paid to you, last 6 months</h3>
-                    @include('partials.monthly-paid-bars', ['months' => $ov->monthlyPaid, 'max' => $ov->maxMonthlyPaid, 'scope' => 'to you '])
-                </div>
-            </div>
-        </section>
+                @endforeach
+            </section>
+        @endif
 
         <div class="grid grid-cols-1 lg:grid-cols-3 gap-5 items-start">
 

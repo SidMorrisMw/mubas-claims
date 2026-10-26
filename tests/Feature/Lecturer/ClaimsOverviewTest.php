@@ -102,60 +102,24 @@ class ClaimsOverviewTest extends TestCase
         return $this->actingAs($as ?? $this->lecturer)->get(route('lecturer.dashboard', $query));
     }
 
-    // The four numbers and the strip
+    // What the dashboard no longer carries
 
-    public function test_each_summary_number_comes_from_the_lecturers_stored_totals(): void
+    public function test_the_dashboard_shows_no_analytics_only_the_claims_list(): void
     {
         $this->paid(['total_amount' => 40000]);
-        $this->paid(['total_amount' => 25000, 'paid_at' => '2026-09-01 09:00:00'], 'PV-2026-0090');
-        $this->paid(['period_start' => '2026-03-02', 'total_amount' => 99000, 'paid_at' => '2026-04-10 09:00:00'], 'PV-OLD');   // earlier semester
         $this->claim('submitted', ['total_amount' => 10000]);
-        $this->claim('hod_approved', ['total_amount' => 20000]);
-        $this->claim('dean_approved', ['total_amount' => 30000]);
-        // A returned claim for a period no newer claim covers.
-        $this->claim('rejected', ['period_start' => '2026-06-01', 'period_end' => '2026-06-30']);
-        $this->claim('draft');
         $this->claim('draft');
 
-        $data = app(LecturerClaimsOverviewBuilder::class)->build($this->lecturer);
-
-        $this->assertSame(65000.0, $data->paidThisSemester);
-        $this->assertSame(2, $data->paidThisSemesterCount);
-        $this->assertSame(60000.0, $data->waitingAmount);
-        $this->assertSame(3, $data->waitingCount);
-        $this->assertSame(1, $data->rejectedCount);
-        $this->assertSame(2, $data->draftCount);
-        $this->assertSame(['amount' => 40000.0, 'paid_on' => '10 Nov 2026', 'reference' => 'PV-2026-0142'], $data->lastPayment);
-        $this->assertSame(
-            ['draft' => 2, 'with_hod' => 1, 'with_dean' => 1, 'with_finance' => 1, 'paid' => 3, 'rejected' => 1],
-            $data->statusCounts
-        );
-
         $this->dashboard()->assertOk()
-            ->assertSee('MWK 65,000.00', false)
-            ->assertSee('MWK 60,000.00', false)
-            ->assertSee('1 returned')
-            ->assertSee('2 drafts')
-            ->assertSee(route('lecturer.dashboard', ['status' => 'rejected']), false)
-            ->assertSee(route('lecturer.dashboard', ['status' => 'draft']), false)
-            ->assertSee('Paid on 10 Nov 2026')
-            ->assertSee('Payment reference PV-2026-0142');
-    }
-
-    public function test_an_empty_lecturer_renders_in_plain_words(): void
-    {
-        $this->dashboard()->assertOk()
-            ->assertSee('No payments yet.')
-            ->assertSee('Nothing needs your action.')
-            ->assertSee("You haven't started any claims yet.", false)
-            ->assertSee('Nothing has been paid to you in the last 6 months.');
-    }
-
-    public function test_a_payment_with_no_reference_still_shows_its_amount_and_date(): void
-    {
-        $this->paid(['total_amount' => 12000], reference: null);
-
-        $this->dashboard()->assertOk()->assertSee('MWK 12,000.00', false)->assertSee('Paid on 10 Nov 2026')->assertDontSee('Payment reference');
+            ->assertDontSee('Paid this semester')
+            ->assertDontSee('Waiting for payment')
+            ->assertDontSee('Needing your action')
+            ->assertDontSee('Last payment')
+            ->assertDontSee('Claims by status')
+            ->assertDontSee('Amount paid to you')
+            ->assertDontSee('Returned for changes')
+            ->assertSee('Your claims')
+            ->assertSee(route('reports.show'), false);
     }
 
     // Rejected claims
@@ -178,26 +142,22 @@ class ClaimsOverviewTest extends TestCase
 
     // Other lecturers
 
-    public function test_another_lecturers_claims_are_never_counted_or_searchable(): void
+    public function test_another_lecturers_returned_claims_are_never_shown(): void
     {
         $other = $this->makeLecturer('Grace Banda');
-        $theirs = $this->claim('paid', ['total_amount' => 900000, 'paid_at' => '2026-11-10 09:00:00'], $other);
-        $this->claim('rejected', [], $other);
-        $this->claim('draft', [], $other);
-        $mine = $this->claim('submitted', ['total_amount' => 10000]);
+        $theirs = $this->claim('rejected', [], $other);
+        $this->claim('submitted', ['total_amount' => 10000]);
 
-        $data = app(LecturerClaimsOverviewBuilder::class)->build($this->lecturer);
-        $this->assertSame(0.0, $data->paidThisSemester);
-        $this->assertSame(10000.0, $data->waitingAmount);
-        $this->assertSame(0, $data->rejectedCount);
-        $this->assertSame(0, $data->draftCount);
-        $this->assertNull($data->lastPayment);
-        $this->assertSame(0.0, $data->maxMonthlyPaid);
+        $this->assertCount(0, app(LecturerClaimsOverviewBuilder::class)->build($this->lecturer)->rejected);
+        $this->dashboard()->assertOk()->assertDontSee($theirs->reference)->assertDontSee('Returned for changes');
+        $this->dashboard(['q' => $theirs->reference])->assertOk()->assertSee('No claims match');
+    }
 
-        $this->dashboard(['q' => $theirs->reference])->assertOk()
-            ->assertDontSee('900,000')
-            ->assertSee('No claims match');
-        $this->dashboard(['q' => $mine->reference])->assertOk()->assertSee($mine->reference);
+    public function test_the_returned_banner_ignores_the_search(): void
+    {
+        $this->claim('rejected', ['period_start' => '2026-06-01', 'period_end' => '2026-06-30', 'period_label' => 'June 2026']);
+
+        $this->dashboard(['q' => 'zzz-no-match'])->assertOk()->assertSee('Returned for changes: June 2026')->assertSee('No claims match');
     }
 
     public function test_other_roles_get_403_on_the_lecturer_dashboard(): void
@@ -251,31 +211,6 @@ class ClaimsOverviewTest extends TestCase
         $this->dashboard(['status' => 'in_approval'])->assertSee('You have no claims with this status.');
     }
 
-    public function test_the_summary_ignores_the_search(): void
-    {
-        $this->claim('submitted', ['total_amount' => 10000]);
-
-        $this->dashboard(['q' => 'zzz-no-match'])->assertOk()->assertSee('MWK 10,000.00', false)->assertSee('No claims match');
-    }
-
-    // Months
-
-    public function test_amount_paid_covers_six_blantyre_months(): void
-    {
-        $this->paid(['paid_at' => '2026-10-31 23:30:00', 'total_amount' => 40000]);   // 1 Nov in Blantyre
-        $this->paid(['paid_at' => '2026-10-31 21:30:00', 'total_amount' => 10000], 'PV-B');   // 31 Oct
-        $this->paid(['paid_at' => '2026-06-20 09:00:00', 'total_amount' => 25000], 'PV-C');   // oldest month in range
-        $this->paid(['paid_at' => '2026-05-20 09:00:00', 'total_amount' => 99999], 'PV-D');   // outside
-
-        $months = app(LecturerClaimsOverviewBuilder::class)->build($this->lecturer)->monthlyPaid->pluck('amount', 'label');
-
-        $this->assertCount(6, $months);
-        $this->assertSame(40000.0, $months['Nov 2026']);
-        $this->assertSame(10000.0, $months['Oct 2026']);
-        $this->assertSame(25000.0, $months['Jun 2026']);
-        $this->assertArrayNotHasKey('May 2026', $months->all());
-    }
-
     // Efficiency
 
     public function test_the_query_count_stays_flat_as_claims_grow(): void
@@ -324,23 +259,4 @@ class ClaimsOverviewTest extends TestCase
             ->assertDontSee('APR-', false);
     }
 
-    public function test_the_status_strip_adds_up_to_the_total_claim_count(): void
-    {
-        foreach (['draft', 'draft', 'submitted', 'hod_approved', 'hod_approved', 'dean_approved', 'rejected'] as $status) {
-            $this->claim($status, $status === 'rejected' ? ['period_start' => '2026-06-01', 'period_end' => '2026-06-30'] : []);
-        }
-        $this->paid();
-        $this->paid(reference: 'PV-B');
-        // Someone else's claims are not part of this lecturer's total.
-        $this->claim('paid', [], $this->makeLecturer('Grace Banda'));
-
-        $counts = app(LecturerClaimsOverviewBuilder::class)->build($this->lecturer)->statusCounts;
-
-        $this->assertSame(['draft', 'with_hod', 'with_dean', 'with_finance', 'paid', 'rejected'], array_keys($counts));
-        $this->assertSame($this->lecturer->claims()->count(), array_sum($counts));
-        $this->assertSame(9, array_sum($counts));
-
-        // The strip has no overlapping "Submitted" chip (the filter option is separate).
-        $this->dashboard()->assertOk()->assertDontSee('Submitted <span', false)->assertSee('With HOD <span', false);
-    }
 }

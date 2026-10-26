@@ -10,14 +10,13 @@ use App\Models\ClaimApproval;
 use App\Models\Department;
 use App\Models\Semester;
 use App\Models\User;
-use App\Services\HodDashboardBuilder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
 
 /**
- * HOD search (queue and history) and department analytics. "Today" is
+ * HOD search (queue and history) and the queue page. "Today" is
  * 15 Nov 2026.
  */
 class ClaimSearchAndDashboardTest extends TestCase
@@ -235,105 +234,30 @@ class ClaimSearchAndDashboardTest extends TestCase
         $this->queue(['q' => 'enock'])->assertOk()->assertSee('>Clear<', false);
     }
 
-    // Analytics
+    // Dashboard
 
-    public function test_claims_by_status_are_counted_for_the_selected_semester_only(): void
-    {
-        $lecturer = $this->lecturer('Enock Nkhoma');
-        $this->claim($lecturer, 'submitted');
-        $this->claim($lecturer, 'submitted', ['period_start' => '2026-09-01']);
-        $this->claim($lecturer, 'hod_approved', decidedByHod: true);
-        $this->claim($lecturer, 'rejected', decidedByHod: true);
-        $this->claim($lecturer, 'paid', ['paid_at' => '2026-11-13 09:00:00']);
-        // The earlier semester.
-        $this->claim($lecturer, 'paid', ['period_start' => '2026-03-02', 'period_end' => '2026-03-31', 'paid_at' => '2026-04-10 09:00:00']);
-
-        $current = app(HodDashboardBuilder::class)->build($this->hod);
-        $this->assertSame(3, $current->selectedSemester['id']);
-        $this->assertSame(['submitted' => 2, 'hod_approved' => 1, 'dean_approved' => 0, 'paid' => 1, 'rejected' => 1], $current->statusCounts);
-
-        $earlier = app(HodDashboardBuilder::class)->build($this->hod, 2);
-        $this->assertSame(2, $earlier->selectedSemester['id']);
-        $this->assertSame(1, $earlier->statusCounts['paid']);
-        $this->assertSame(0, $earlier->statusCounts['submitted']);
-
-        $this->assertSame([3, 2], $current->semesters->pluck('id')->all());
-    }
-
-    public function test_another_departments_claims_are_never_counted(): void
-    {
-        $this->claim($this->lecturer('Enock Nkhoma'), 'submitted');
-        $this->claim($this->lecturer('Other Person', 'IS'), 'paid', ['paid_at' => '2026-11-13 09:00:00']);
-        $this->claim($this->lecturer('Other Person Two', 'IS'), 'submitted');
-
-        $data = app(HodDashboardBuilder::class)->build($this->hod);
-
-        $this->assertSame(1, $data->statusCounts['submitted']);
-        $this->assertSame(0, $data->statusCounts['paid']);
-        $this->assertSame(0.0, $data->maxMonthlyPaid);
-        $this->assertCount(1, $data->waitingByLecturer);
-        $this->assertSame('Enock Nkhoma', $data->waitingByLecturer->first()['name']);
-    }
-
-    public function test_amount_paid_covers_the_last_six_months_from_stored_totals(): void
-    {
-        $lecturer = $this->lecturer('Enock Nkhoma');
-        $this->claim($lecturer, 'paid', ['paid_at' => '2026-11-10 09:00:00', 'total_amount' => 40000]);
-        $this->claim($lecturer, 'paid', ['paid_at' => '2026-11-12 09:00:00', 'total_amount' => 10000]);
-        $this->claim($lecturer, 'paid', ['paid_at' => '2026-06-20 09:00:00', 'total_amount' => 25000]); // oldest month in range
-        $this->claim($lecturer, 'paid', ['paid_at' => '2026-05-20 09:00:00', 'total_amount' => 99999]); // outside the window
-
-        $months = app(HodDashboardBuilder::class)->build($this->hod)->monthlyPaid;
-
-        $this->assertCount(6, $months);
-        $this->assertSame('Jun 2026', $months->first()['label']);
-        $this->assertSame('Nov 2026', $months->last()['label']);
-        $this->assertSame(25000.0, $months->first()['amount']);
-        $this->assertSame(50000.0, $months->last()['amount']);
-        $this->assertSame(0.0, $months[2]['amount']);
-    }
-
-    public function test_average_days_to_paid_uses_paid_claims_in_the_semester(): void
-    {
-        $lecturer = $this->lecturer('Enock Nkhoma');
-        $this->claim($lecturer, 'paid', ['submitted_at' => '2026-11-01 08:00:00', 'paid_at' => '2026-11-03 08:00:00']); // 2 days
-        $this->claim($lecturer, 'paid', ['submitted_at' => '2026-11-01 08:00:00', 'paid_at' => '2026-11-05 08:00:00']); // 4 days
-        $this->claim($lecturer, 'submitted');
-
-        $this->assertSame(3.0, app(HodDashboardBuilder::class)->build($this->hod)->averageDaysToPaid);
-        $this->queue()->assertOk()->assertSee('3 days');
-    }
-
-    public function test_average_days_shows_plain_words_when_nothing_is_paid(): void
-    {
-        $this->claim($this->lecturer('Enock Nkhoma'), 'submitted');
-
-        $this->assertNull(app(HodDashboardBuilder::class)->build($this->hod)->averageDaysToPaid);
-        $this->queue()->assertOk()->assertSee('No paid claims yet.');
-    }
-
-    public function test_lecturers_with_claims_waiting_show_count_and_oldest_age(): void
+    public function test_the_dashboard_shows_the_queue_and_count_but_no_analytics(): void
     {
         $enock = $this->lecturer('Enock Nkhoma');
-        $grace = $this->lecturer('Grace Banda');
-        $this->claim($enock, 'submitted', ['submitted_at' => '2026-11-05 08:00:00']); // 10 days
-        $this->claim($enock, 'submitted', ['submitted_at' => '2026-11-13 08:00:00']);
-        $this->claim($grace, 'submitted', ['submitted_at' => '2026-11-14 08:00:00']);
-        $this->claim($grace, 'hod_approved', decidedByHod: true); // not waiting at HOD
+        $this->claim($enock, 'submitted');
+        $this->claim($enock, 'submitted', ['submitted_at' => '2026-11-05 08:00:00']);
+        $this->claim($enock, 'paid', ['paid_at' => '2026-11-13 09:00:00']);
 
-        $waiting = app(HodDashboardBuilder::class)->build($this->hod)->waitingByLecturer;
-
-        $this->assertSame(['name' => 'Enock Nkhoma', 'count' => 2, 'oldest_days' => 10], $waiting->first());
-        $this->assertSame(1, $waiting->last()['count']);
-        $this->queue()->assertSee('2 claims, oldest 10 days');
+        $this->queue()->assertOk()
+            ->assertSee('Waiting for your decision')
+            ->assertSee('2 claims')
+            ->assertSee(route('hod.approvals.history'), false)
+            ->assertSee(route('reports.show'), false)
+            ->assertDontSee('Your department')
+            ->assertDontSee('Claims by status')
+            ->assertDontSee('Amount paid, last 6 months')
+            ->assertDontSee('Paid claims take')
+            ->assertDontSee('by lecturer');
     }
 
-    public function test_empty_states_use_plain_words(): void
+    public function test_an_empty_queue_uses_plain_words(): void
     {
-        $this->queue()->assertOk()
-            ->assertSee('No claims have been submitted from your department yet.')
-            ->assertSee('Nothing has been paid from your department in the last 6 months.')
-            ->assertSee('No lecturer has a claim waiting on you.');
+        $this->queue()->assertOk()->assertSee('Nothing is waiting on you right now.');
     }
 
     public function test_the_query_count_stays_flat_as_claims_grow(): void

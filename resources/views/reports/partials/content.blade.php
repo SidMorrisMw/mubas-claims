@@ -16,6 +16,13 @@
         <tr><td class="label">Paid amount</td><td class="value">{{ $money($b['paid_amount']) }}</td></tr>
         <tr><td class="label">Pending amount (submitted or approved, not yet paid)</td><td class="value">{{ $money($b['pending_amount']) }}</td></tr>
         <tr><td class="label">Average days from submitted to paid</td><td class="value">{{ $days($b['average_days_to_paid']) }}</td></tr>
+        <tr><td class="label">Last payment</td><td class="value">
+            @if ($b['last_payment'])
+                {{ $money($b['last_payment']['amount']) }} on {{ $b['last_payment']['paid_on'] }}, payment reference {{ $dash($b['last_payment']['payment_reference']) }}
+            @else
+                No payments yet
+            @endif
+        </td></tr>
     </table>
 
     <h2>Claims by status</h2>
@@ -32,17 +39,29 @@
         </table>
     @endif
 
+    @if ($b['paid_by_month']->isNotEmpty())
+        <h2>Paid by month paid</h2>
+        <table>
+            <thead><tr><th>Month</th><th class="num">Claims</th><th class="num">Amount</th></tr></thead>
+            <tbody>
+            @foreach ($b['paid_by_month'] as $row)
+                <tr><td>{{ $row['month'] }}</td><td class="num">{{ $row['count'] }}</td><td class="num">{{ $money($row['amount']) }}</td></tr>
+            @endforeach
+            </tbody>
+        </table>
+    @endif
+
     <h2>Claims</h2>
     @if ($b['claims']->isEmpty())
         <p class="note">No claims match these filters.</p>
     @else
         <table>
-            <thead><tr><th>Reference</th><th>Period</th><th>Status</th><th class="num">Hours</th><th class="num">Amount</th><th>Paid on</th></tr></thead>
+            <thead><tr><th>Reference</th><th>Period</th><th>Status</th><th class="num">Hours</th><th class="num">Amount</th><th>Paid on</th><th>Payment reference</th></tr></thead>
             <tbody>
             @foreach ($b['claims'] as $row)
                 <tr>
                     <td>{{ $row['reference'] }}</td><td>{{ $row['period'] }}</td><td>{{ $row['status'] }}</td>
-                    <td class="num">{{ $hours($row['hours']) }}</td><td class="num">{{ $money($row['amount']) }}</td><td>{{ $dash($row['paid_on']) }}</td>
+                    <td class="num">{{ $hours($row['hours']) }}</td><td class="num">{{ $money($row['amount']) }}</td><td>{{ $dash($row['paid_on']) }}</td><td>{{ $dash($row['payment_reference']) }}</td>
                 </tr>
             @endforeach
             </tbody>
@@ -57,7 +76,22 @@
         <tr><td class="label">Total hours</td><td class="value">{{ $hours($b['totals']['hours']) }}</td></tr>
         <tr><td class="label">Total amount</td><td class="value">{{ $money($b['totals']['amount']) }}</td></tr>
         <tr><td class="label">Rejections</td><td class="value">{{ $b['rejection_count'] }}</td></tr>
+        <tr><td class="label">Average days from submitted to paid</td><td class="value">{{ $days($b['average_days_to_paid']) }}</td></tr>
     </table>
+
+    <h2>Claims by status</h2>
+    @if ($b['by_status']->isEmpty())
+        <p class="note">No claims match these filters.</p>
+    @else
+        <table>
+            <thead><tr><th>Status</th><th class="num">Claims</th></tr></thead>
+            <tbody>
+            @foreach ($b['by_status'] as $row)
+                <tr><td>{{ $row['status'] }}</td><td class="num">{{ $row['claims'] }}</td></tr>
+            @endforeach
+            </tbody>
+        </table>
+    @endif
 
     <h2>Waiting for the HOD, oldest first</h2>
     @if ($b['waiting']->isEmpty())
@@ -68,6 +102,32 @@
             <tbody>
             @foreach ($b['waiting'] as $row)
                 <tr><td>{{ $row['reference'] }}</td><td>{{ $row['lecturer'] }}</td><td class="num">{{ $money($row['amount']) }}</td><td class="num">{{ $row['days'] }}</td></tr>
+            @endforeach
+            </tbody>
+        </table>
+    @endif
+
+    <h2>Waiting for the HOD, by lecturer</h2>
+    @if ($b['waiting_by_lecturer']->isEmpty())
+        <p class="note">Nothing is waiting.</p>
+    @else
+        <table>
+            <thead><tr><th>Lecturer</th><th class="num">Claims</th><th class="num">Oldest, days waiting</th></tr></thead>
+            <tbody>
+            @foreach ($b['waiting_by_lecturer'] as $row)
+                <tr><td>{{ $row['lecturer'] }}</td><td class="num">{{ $row['claims'] }}</td><td class="num">{{ $row['oldest_days'] }}</td></tr>
+            @endforeach
+            </tbody>
+        </table>
+    @endif
+
+    @if ($b['paid_by_month']->isNotEmpty())
+        <h2>Paid by month paid</h2>
+        <table>
+            <thead><tr><th>Month</th><th class="num">Claims</th><th class="num">Amount</th></tr></thead>
+            <tbody>
+            @foreach ($b['paid_by_month'] as $row)
+                <tr><td>{{ $row['month'] }}</td><td class="num">{{ $row['count'] }}</td><td class="num">{{ $money($row['amount']) }}</td></tr>
             @endforeach
             </tbody>
         </table>
@@ -131,6 +191,40 @@
             <tbody>
             @foreach ($b['oldest'] as $row)
                 <tr><td>{{ $row['reference'] }}</td><td>{{ $row['lecturer'] }}</td><td>{{ $row['department'] }}</td><td class="num">{{ $money($row['amount']) }}</td><td class="num">{{ $row['days'] }}</td></tr>
+            @endforeach
+            </tbody>
+        </table>
+    @endif
+
+    <h2>Committed, approved by the Dean and not yet paid</h2>
+    @if ($b['committed']->isEmpty())
+        <p class="note">Nothing is approved and waiting for payment.</p>
+    @else
+        <table>
+            <thead><tr><th>Department</th><th class="num">Amount</th></tr></thead>
+            <tbody>
+            @foreach ($b['committed'] as $row)
+                <tr><td>{{ $row['department'] }}</td><td class="num">{{ $money($row['amount']) }}</td></tr>
+            @endforeach
+            <tr class="total"><td>Total</td><td class="num">{{ $money($b['committed_total']) }}</td></tr>
+            </tbody>
+        </table>
+    @endif
+
+    <h2>Hours by duty type</h2>
+    <table class="figures">
+        @foreach (['teaching' => 'Teaching', 'marking' => 'Marking', 'invigilation' => 'Invigilation', 'odel' => 'ODeL', 'other' => 'Other'] as $key => $label)
+            <tr><td class="label">{{ $label }}</td><td class="value">{{ $hours($b['hours_by_type'][$key]) }} hrs</td></tr>
+        @endforeach
+    </table>
+
+    @if ($b['paid_by_month']->isNotEmpty())
+        <h2>Paid by month paid</h2>
+        <table>
+            <thead><tr><th>Month</th><th class="num">Claims</th><th class="num">Amount</th></tr></thead>
+            <tbody>
+            @foreach ($b['paid_by_month'] as $row)
+                <tr><td>{{ $row['month'] }}</td><td class="num">{{ $row['count'] }}</td><td class="num">{{ $money($row['amount']) }}</td></tr>
             @endforeach
             </tbody>
         </table>

@@ -342,6 +342,115 @@ class ReportsTest extends TestCase
         $this->assertSame('Computer Science (CS)', $body['oldest'][0]['department']);
     }
 
+    // Figures that used to sit on the dashboards
+
+    public function test_the_lecturer_report_carries_the_last_payment_with_its_reference_and_paid_by_month(): void
+    {
+        $this->claim($this->lecturer, 'paid', 40000, attributes: ['paid_at' => '2026-10-31 23:30:00'], paymentRef: 'PV-NEW');   // 1 Nov in Blantyre
+        $this->claim($this->lecturer, 'paid', 10000, attributes: ['paid_at' => '2026-10-31 21:30:00'], paymentRef: 'PV-OLD');   // 31 Oct in Blantyre
+        $this->claim($this->lecturer, 'submitted', 5000);
+        $this->claim($this->otherLecturer, 'paid', 900000, attributes: ['paid_at' => '2026-11-10 09:00:00'], paymentRef: 'PV-OTHER');
+
+        $body = $this->report($this->lecturer);
+
+        $this->assertSame(['amount' => 40000.0, 'paid_on' => '1 Nov 2026', 'payment_reference' => 'PV-NEW'], $body['last_payment']);
+        $this->assertSame(['October 2026' => 10000.0, 'November 2026' => 40000.0], $body['paid_by_month']->pluck('amount', 'month')->all());
+        $this->assertContains('PV-OLD', $body['claims']->pluck('payment_reference')->all());
+
+        $this->actingAs($this->lecturer)->get(route('reports.show'))->assertOk()
+            ->assertSee('Last payment')->assertSee('payment reference PV-NEW')->assertSee('Payment reference')->assertSee('November 2026');
+    }
+
+    public function test_a_lecturer_with_no_payments_has_no_last_payment(): void
+    {
+        $this->claim($this->lecturer, 'submitted');
+
+        $this->assertNull($this->report($this->lecturer)['last_payment']);
+        $this->actingAs($this->lecturer)->get(route('reports.show'))->assertOk()->assertSee('No payments yet');
+    }
+
+    public function test_the_hod_report_carries_waiting_by_lecturer_status_totals_average_days_and_paid_by_month(): void
+    {
+        $this->claim($this->lecturer, 'submitted', attributes: ['submitted_at' => Carbon::now()->subDays(10)]);
+        $this->claim($this->lecturer, 'submitted', attributes: ['submitted_at' => Carbon::now()->subDays(2)]);
+        $this->claim($this->otherLecturer, 'submitted', attributes: ['submitted_at' => Carbon::now()->subDays(4)]);
+        $this->claim($this->otherLecturer, 'hod_approved');
+        $this->claim($this->lecturer, 'paid', attributes: ['submitted_at' => '2026-11-01 08:00:00', 'paid_at' => '2026-11-03 08:00:00']);
+        $this->claim($this->lecturer, 'paid', attributes: ['submitted_at' => '2026-11-01 08:00:00', 'paid_at' => '2026-11-05 08:00:00']);
+        // Another department never counts.
+        $this->claim($this->lecturer('Outsider', 'IS'), 'submitted');
+
+        $body = $this->report($this->hod);
+
+        $this->assertSame(
+            [['lecturer' => 'Lecturer One', 'claims' => 2, 'oldest_days' => 10], ['lecturer' => 'Lecturer Two', 'claims' => 1, 'oldest_days' => 4]],
+            $body['waiting_by_lecturer']->all()
+        );
+        $this->assertSame(['Submitted' => 3, 'Approved by HOD' => 1, 'Paid' => 2], $body['by_status']->pluck('claims', 'status')->all());
+        $this->assertSame(3.0, $body['average_days_to_paid']);
+        $this->assertSame(['November 2026' => 80000.0], $body['paid_by_month']->pluck('amount', 'month')->all());
+
+        $this->actingAs($this->hod)->get(route('reports.show'))->assertOk()
+            ->assertSee('Waiting for the HOD, by lecturer')->assertSee('Claims by status')->assertSee('3 days');
+    }
+
+    public function test_the_hod_report_average_days_is_empty_when_nothing_is_paid(): void
+    {
+        $this->claim($this->lecturer, 'submitted');
+
+        $body = $this->report($this->hod);
+
+        $this->assertNull($body['average_days_to_paid']);
+        $this->assertTrue($body['paid_by_month']->isEmpty());
+    }
+
+    public function test_the_dean_report_carries_committed_spend_and_paid_by_month(): void
+    {
+        $this->claim($this->lecturer, 'dean_approved', 40000);
+        $this->claim($this->lecturer('Is Person', 'IS'), 'dean_approved', 24000);
+        $this->claim($this->lecturer, 'paid', 50000, attributes: ['paid_at' => '2026-10-31 23:30:00']);
+        $this->claim($this->lecturer, 'rejected', 30000);
+        $this->claim($this->lecturer, 'hod_approved', 10000);
+        $this->claim($this->lecturer('Other School', 'LIT'), 'dean_approved', 999000);
+
+        $body = $this->report($this->dean);
+
+        $this->assertSame(64000.0, $body['committed_total']);
+        $this->assertSame(['Computer Science (CS)' => 40000.0, 'Information Systems (IS)' => 24000.0], $body['committed']->pluck('amount', 'department')->all());
+        $this->assertSame(['November 2026' => 50000.0], $body['paid_by_month']->pluck('amount', 'month')->all());
+
+        $this->actingAs($this->dean)->get(route('reports.show'))->assertOk()
+            ->assertSee('Committed, approved by the Dean')->assertSee('MWK 64,000.00')->assertSee('Hours by duty type')->assertSee('Paid by month');
+    }
+
+    public function test_the_dean_report_hours_by_type_use_stored_rows_and_round_marking_once_per_claim(): void
+    {
+        $claim = Claim::create(['lecturer_id' => $this->lecturer->id, 'period_type' => 'monthly', 'period_start' => '2026-10-01', 'period_end' => '2026-10-31', 'status' => 'draft']);
+        foreach ([
+            ['source' => 'timetable', 'activity_type' => 'teaching', 'hours' => 4],
+            ['source' => 'manual', 'activity_type' => 'marking', 'script_count' => 10, 'hours' => 0],
+            ['source' => 'manual', 'activity_type' => 'marking', 'script_count' => 20, 'hours' => 0],
+            ['source' => 'manual', 'activity_type' => 'invigilation', 'hours' => 3, 'invigilation_type' => 'exam', 'session_date' => '2026-10-05'],
+            ['source' => 'manual', 'activity_type' => 'consultation', 'hours' => 2],
+            ['source' => 'manual', 'activity_type' => 'other', 'hours' => 6, 'is_odel' => true],
+        ] as $row) {
+            $claim->sessions()->create($row + ['confirmed' => true]);
+        }
+        Claim::whereKey($claim->id)->update(['status' => 'submitted', 'scripts_per_hour_snapshot' => 6, 'reference' => 'CLM-X', 'total_hours' => 20, 'total_amount' => 160000]);
+        // A claim in another school adds nothing.
+        $other = Claim::create(['lecturer_id' => $this->lecturer('Other School', 'LIT')->id, 'period_type' => 'monthly', 'period_start' => '2026-10-01', 'period_end' => '2026-10-31', 'status' => 'draft']);
+        $other->sessions()->create(['source' => 'timetable', 'activity_type' => 'teaching', 'hours' => 50, 'confirmed' => true]);
+        Claim::whereKey($other->id)->update(['status' => 'submitted', 'reference' => 'CLM-Y']);
+
+        $hours = $this->report($this->dean)['hours_by_type'];
+
+        $this->assertSame(4.0, $hours['teaching']);
+        $this->assertSame(5.0, $hours['marking']);   // 30 scripts / 6, rounded once, not 2 + 3
+        $this->assertSame(3.0, $hours['invigilation']);
+        $this->assertSame(6.0, $hours['odel']);
+        $this->assertSame(2.0, $hours['other']);
+    }
+
     // Page and PDF access
 
     public function test_the_pdf_is_returned_for_the_four_roles(): void
