@@ -4,6 +4,7 @@ namespace Tests\Feature\Lecturer;
 
 use App\Enums\UserRole;
 use App\Models\HourlyRate;
+use App\Models\NonTeachingPeriod;
 use App\Models\Semester;
 use App\Models\TimetableLecturer;
 use App\Models\User;
@@ -12,6 +13,7 @@ use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Storage;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
 class ClaimBuilderTest extends TestCase
@@ -148,6 +150,109 @@ class ClaimBuilderTest extends TestCase
         $response->assertSee('data-week-body class="hidden"', false);
         // The header still shows date range, session count and hours unexpanded.
         $response->assertSee('1 session &middot;', false);
+    }
+
+    /**
+     * A lecturer with one Monday slot, a rate, and a semester covering the
+     * period, with the timetable faked. Returns the user.
+     */
+    protected function draftLecturer(string $semesterStart, string $semesterEnd): User
+    {
+        $user = User::factory()->create(['role' => UserRole::Lecturer, 'timetable_username' => 'enkhoma', 'qualification' => 'Bachelors']);
+        HourlyRate::create(['qualification' => 'Bachelors', 'rate_per_hour' => 8000, 'effective_from' => '2024-01-01', 'created_by' => User::factory()->admin()->create()->id]);
+        TimetableLecturer::create(['username' => 'enkhoma', 'modules' => [['module_code' => 'CS101', 'class_code' => 'BSE1', 'semester_id' => 3]]]);
+        Semester::create(['external_id' => 3, 'name' => 'Semester 1', 'start_date' => $semesterStart, 'end_date' => $semesterEnd, 'status' => 'closed']);
+        Http::fake(['https://timetable.test/api/v1/class-timetable/BSE1/3' => Http::response(['data' => [
+            ['lecturer' => 'enkhoma', 'day' => 'Monday', 'time' => '07:30 - 09:20', 'module_code' => 'CS101', 'name' => 'Intro to SE', 'room' => 'NT-4'],
+        ]])]);
+
+        return $user;
+    }
+
+    /** Ticked checkboxes on the page, counting both layouts (mobile card and desktop row). */
+    protected function tickedBoxes(string $html): int
+    {
+        return preg_match_all('/<input type="checkbox"[^>]*session-checkbox[^>]* checked/', $html);
+    }
+
+    /** The teaching-hours figure the page shows in the total card. */
+    protected function shownTeachingHours(string $html): string
+    {
+        preg_match('/id="summary-teaching-hours"[^>]*>([^<]*)</', $html, $m);
+
+        return trim($m[1] ?? '');
+    }
+
+    #[DataProvider('draftPeriods')]
+    public function test_what_a_draft_shows_ticked_is_what_is_stored_and_counted(string $semesterStart, string $semesterEnd, string $period): void
+    {
+        $user = $this->draftLecturer($semesterStart, $semesterEnd);
+
+        // First load: every session ticked, stored confirmed and counted.
+        $html = $this->actingAs($user)->get(route('lecturer.claims.sessions', ['period' => $period]))->assertOk()->getContent();
+        $claim = $user->claims()->firstOrFail();
+        $sessions = $claim->sessions()->where('source', 'timetable')->get();
+
+        $this->assertGreaterThan(4, $sessions->count());
+        $this->assertSame($sessions->count(), $sessions->where('confirmed', true)->count());
+        $this->assertSame($sessions->count() * 2, $this->tickedBoxes($html));
+        $total = (float) $sessions->sum('hours');
+        $this->assertEqualsWithDelta($total, (float) $claim->fresh()->total_hours, 0.001);
+        $this->assertSame(rtrim(rtrim(number_format($total, 1), '0'), '.'), $this->shownTeachingHours($html));
+        $this->assertStringContainsString('hrs confirmed', $html);
+
+        // "Tick all" sends every session confirmed: nothing changes.
+        $payload = fn (?int $unticked = null) => ['sessions' => $sessions->map(fn ($s) => ['id' => $s->id, 'confirmed' => $s->id !== $unticked, 'note' => '', 'override_reason' => null])->all()];
+        $this->actingAs($user)->postJson(route('lecturer.claims.autosave', $claim), $payload())->assertOk();
+        $this->assertSame($sessions->count(), $claim->sessions()->where('confirmed', true)->count());
+        $this->assertEqualsWithDelta($total, (float) $claim->fresh()->total_hours, 0.001);
+
+        // Unticking one drops the total by exactly its hours, and a reload keeps it.
+        $one = $sessions->first();
+        $this->actingAs($user)->postJson(route('lecturer.claims.autosave', $claim), $payload($one->id))->assertOk();
+        $this->assertEqualsWithDelta($total - (float) $one->hours, (float) $claim->fresh()->total_hours, 0.001);
+
+        $html = $this->actingAs($user)->get(route('lecturer.claims.sessions', ['period' => $period]))->assertOk()->getContent();
+        $this->assertSame(($sessions->count() - 1) * 2, $this->tickedBoxes($html));
+        $this->assertSame(1, $user->claims()->count());
+        $this->assertEqualsWithDelta($total - (float) $one->hours, (float) $claim->fresh()->total_hours, 0.001);
+
+        // "Refresh timetable" keeps exactly the lecturer's ticks and the total.
+        $this->actingAs($user)->post(route('lecturer.claims.refreshSessions', $claim))->assertRedirect();
+        $this->assertSame($sessions->count() - 1, $claim->sessions()->where('source', 'timetable')->where('confirmed', true)->count());
+        $this->assertFalse((bool) $one->fresh()->confirmed);
+        $this->assertEqualsWithDelta($total - (float) $one->hours, (float) $claim->fresh()->total_hours, 0.001);
+
+        // The page's own sums must not depend on what is visible: a collapsed
+        // week hides its checkboxes but still counts.
+        $this->assertStringNotContainsString('if (!isVisible(cb)) return;', $html);
+    }
+
+    public static function draftPeriods(): array
+    {
+        return [
+            'semester draft' => ['2025-01-06', '2025-03-31', 'semester|2025-01-06|2025-03-31|Semester 1'],
+            'monthly draft' => ['2025-08-01', '2025-12-15', 'monthly|2025-09-01|2025-09-30|September 2025'],
+        ];
+    }
+
+    #[DataProvider('draftPeriods')]
+    public function test_a_session_in_a_non_teaching_period_is_unticked_and_never_counted(string $semesterStart, string $semesterEnd, string $period): void
+    {
+        $user = $this->draftLecturer($semesterStart, $semesterEnd);
+        $monday = Carbon::parse(explode('|', $period)[1])->next(Carbon::MONDAY)->addWeek();
+        NonTeachingPeriod::create(['name' => 'Study week', 'start_date' => $monday->toDateString(), 'end_date' => $monday->toDateString()]);
+
+        $html = $this->actingAs($user)->get(route('lecturer.claims.sessions', ['period' => $period]))->assertOk()->getContent();
+        $claim = $user->claims()->firstOrFail();
+        $sessions = $claim->sessions()->where('source', 'timetable')->get();
+        $locked = $sessions->first(fn ($s) => $s->session_date->toDateString() === $monday->toDateString());
+
+        $this->assertFalse((bool) $locked->confirmed);
+        $this->assertSame($sessions->count() - 1, $sessions->where('confirmed', true)->count());
+        $this->assertSame(($sessions->count() - 1) * 2, $this->tickedBoxes($html));
+        $this->assertEqualsWithDelta((float) $sessions->where('confirmed', true)->sum('hours'), (float) $claim->fresh()->total_hours, 0.001);
+        $this->assertMatchesRegularExpression('/data-session-id="'.$locked->id.'"[^>]*disabled/', $html);
     }
 
     public function test_a_rate_introduced_partway_through_the_period_still_resolves(): void

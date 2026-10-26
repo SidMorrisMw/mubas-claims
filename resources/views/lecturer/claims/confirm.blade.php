@@ -666,13 +666,13 @@
 
             // Each session has TWO checkboxes in the DOM (mobile card + desktop
             // row) so neither layout needs horizontal scrolling. They're kept in
-            // sync on every change and only the currently-visible one is summed,
-            // so totals are correct regardless of viewport and never double-count.
+            // sync on every change and one per session is summed, so totals never
+            // double-count. Visibility must not matter: a week collapsed by
+            // default (long semester) hides its checkboxes but still counts.
             function sumConfirmedHours(container) {
                 var total = 0;
                 var seen = {};
                 container.querySelectorAll('.session-checkbox').forEach(function (cb) {
-                    if (!isVisible(cb)) return;
                     var key = cb.dataset.sessionId;
                     if (seen[key]) return;
                     seen[key] = true;
