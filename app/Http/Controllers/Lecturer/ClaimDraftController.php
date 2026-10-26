@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Lecturer;
 
 use App\Enums\ClaimStatus;
 use App\Enums\InvigilationType;
+use App\Exceptions\ClaimOverlapException;
 use App\Exceptions\FutureSessionException;
 use App\Exceptions\NonTeachingOverrideException;
 use App\Http\Controllers\Controller;
@@ -71,7 +72,7 @@ class ClaimDraftController extends Controller
 
         try {
             $assignments = $this->autosave->save($claim, $validated);
-        } catch (NonTeachingOverrideException|FutureSessionException $e) {
+        } catch (NonTeachingOverrideException|FutureSessionException|ClaimOverlapException $e) {
             return response()->json(['message' => $e->getMessage()], 422);
         }
 

@@ -57,6 +57,12 @@
             </div>
         @endif
 
+        @if (($markingElsewhere ?? collect())->isNotEmpty())
+            <div class="bg-amber-50 border border-amber-100 text-amber-800 text-sm rounded-xl px-4 py-3" data-marking-elsewhere>
+                Marking is already on {{ $markingElsewhere->map(fn ($m) => $m['reference'].' ('.$m['scripts'].' scripts)')->implode(', ') }}. Marking is not checked for repeats, so claim only scripts not already claimed there.
+            </div>
+        @endif
+
         @php
             // A full-semester claim can easily be 8-10+ weeks. Past ~6 weeks,
             // collapse by default so the page is scannable on a phone instead

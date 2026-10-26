@@ -269,6 +269,7 @@ class ClaimBuilderController extends Controller
             'totals' => $totals,
             'scriptsPerHour' => $totals['scripts_per_hour'],
             'driftNotice' => $driftNotice,
+            'markingElsewhere' => $this->draftService->markingElsewhere($claim),
             'fetchFailed' => $fetchFailed,
             'fallbackUsed' => $fallbackUsed,
             'fallbackSyncedAt' => $fallbackSyncedAt?->copy()->timezone(config('app.timezone')),

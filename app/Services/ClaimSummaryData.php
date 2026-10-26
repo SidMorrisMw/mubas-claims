@@ -44,6 +44,8 @@ final readonly class ClaimSummaryData
         public Collection $markingDuties = new Collection,
         /** Whole-semester claims only: the claim month by month, each with a subtotal. Null for a monthly claim. */
         public ?Collection $months = null,
+        /** Semester draft only: other live claims of the lecturer holding marking, each {reference, scripts}. */
+        public Collection $markingElsewhere = new Collection,
     ) {}
 
     public function teachingHours(): float

@@ -5,11 +5,13 @@ namespace App\Services;
 use App\Enums\ActivityType;
 use App\Enums\InvigilationType;
 use App\Enums\SessionSource;
+use App\Exceptions\ClaimOverlapException;
 use App\Exceptions\FutureSessionException;
 use App\Exceptions\NonTeachingOverrideException;
 use App\Models\Claim;
 use App\Models\SchoolClass;
 use App\Models\Semester;
+use Illuminate\Support\Carbon;
 
 /**
  * Persists one autosave tick from the claim confirmation page. Sessions
@@ -36,6 +38,7 @@ class ClaimAutosaveService
      */
     public function save(Claim $claim, array $payload): array
     {
+        $this->assertDutiesNotClaimedElsewhere($claim, $payload);
         $this->saveSessions($claim, $payload['sessions'] ?? []);
         $this->saveStudentCounts($claim, $payload['student_counts'] ?? []);
         $dutyAssignments = $this->saveDuties($claim, $payload['duties'] ?? []);
@@ -47,6 +50,33 @@ class ClaimAutosaveService
         $claim->recalculateTotals();
 
         return ['duties' => $dutyAssignments, 'odel_sessions' => $odelAssignments];
+    }
+
+    /**
+     * A semester claim sits beside monthly claims, so a dated duty already on
+     * another live claim (same type, date, hours, sitting and ODeL flag) is
+     * refused before anything is saved. Marking has no date and is not checked.
+     *
+     * @throws ClaimOverlapException
+     */
+    protected function assertDutiesNotClaimedElsewhere(Claim $claim, array $payload): void
+    {
+        if ($claim->period_type !== 'semester') {
+            return;
+        }
+
+        $entries = collect($payload['duties'] ?? [])
+            ->concat($claim->lecturer->teaches_odel
+                ? collect($payload['odel_sessions'] ?? [])->map(fn ($entry) => $entry + ['type' => ActivityType::Other->value, 'is_odel' => true])
+                : []);
+
+        foreach ($entries as $entry) {
+            if (filled($entry['date'] ?? null) && app(ClaimDraftService::class)->dutyEntryClaimed($claim, $entry)) {
+                throw new ClaimOverlapException(
+                    'A duty on '.Carbon::parse($entry['date'])->format('d M Y').' with the same type and hours is already on another of your claims. Remove it from this claim.'
+                );
+            }
+        }
     }
 
     /**

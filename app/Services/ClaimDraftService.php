@@ -178,24 +178,90 @@ class ClaimDraftService
         }
 
         $labels = Semester::labelsFor($fresh->pluck('semester_id'));
-        $taken = $this->claimedElsewhere($claim)->flip();
+        $taken = $this->claimedElsewhere($claim);
 
         return $fresh
             ->filter(fn (array $s) => $labels->get((string) $s['semester_id']) === $claim->period_label)
-            ->reject(fn (array $s) => $taken->has($this->occurrenceKey($s)))
+            ->reject(fn (array $s) => $this->timetableClaimed($s, $taken))
             ->values();
     }
 
     /**
-     * Occurrence keys of timetable sessions ticked on the lecturer's other
-     * non-rejected claims within this claim's period (a monthly claim, or a
-     * draft of one, already has them).
+     * What the lecturer's other non-rejected claims already hold within this
+     * claim's period (a monthly claim, or a draft of one, already has it).
      *
-     * @return Collection<int, string>
+     * @return array{timetable: array<string, list<?string>>, duties: array<string, true>}
      */
-    public function claimedElsewhere(Claim $claim): Collection
+    public function claimedElsewhere(Claim $claim): array
     {
-        return $this->claimedKeys($claim->lecturer, $claim->id, $claim->period_start, $claim->period_end);
+        return $this->claimedIndex($claim->lecturer, $claim->id, $claim->period_start, $claim->period_end);
+    }
+
+    /**
+     * The claim's own ticked timetable sessions and dated duties that another
+     * live claim of the lecturer already holds.
+     *
+     * @return Collection<int, ClaimSession>
+     */
+    public function claimedRowsOf(Claim $claim): Collection
+    {
+        $taken = $this->claimedElsewhere($claim);
+
+        return $claim->sessions()->where('confirmed', true)->get()->filter(fn (ClaimSession $s) => $s->source === SessionSource::Timetable
+            ? $this->timetableClaimed($this->fieldsOf($s), $taken)
+            : $this->dutyClaimed($this->dutyFieldsOf($s), $taken))->values();
+    }
+
+    /**
+     * Whether a duty (as typed on the claim page) is already held, with the
+     * same type, date, hours, sitting and ODeL flag, by another live claim.
+     *
+     * @param  array{type: ?string, date: ?string, hours: mixed, invigilation_type?: ?string, is_odel?: bool}  $duty
+     */
+    public function dutyEntryClaimed(Claim $claim, array $duty): bool
+    {
+        $type = ($duty['type'] ?? null) ?: 'other';
+
+        return $this->dutyClaimed([
+            'activity_type' => $type,
+            'session_date' => $duty['date'] ?? null,
+            'hours' => $duty['hours'] ?? null,
+            'invigilation_type' => $type === ActivityType::Invigilation->value ? ($duty['invigilation_type'] ?? null) : null,
+            'is_odel' => (bool) ($duty['is_odel'] ?? false),
+        ], $this->claimedElsewhere($claim));
+    }
+
+    /**
+     * Other live claims of the lecturer over this claim's period that hold
+     * marking. Marking has no date, so it is never blocked, only reported.
+     *
+     * @return Collection<int, array{reference: string, scripts: int}>
+     */
+    public function markingElsewhere(Claim $claim): Collection
+    {
+        if ($claim->period_type !== 'semester') {
+            return collect();
+        }
+
+        $marking = fn ($query) => $query
+            ->where('source', SessionSource::Manual)
+            ->where('activity_type', ActivityType::Marking)
+            ->where('is_odel', false)
+            ->where('confirmed', true);
+
+        return $this->overlapGuard->blocking($claim->lecturer)
+            ->where('id', '!=', $claim->id)
+            ->where('period_start', '<=', $claim->period_end)
+            ->where('period_end', '>=', $claim->period_start)
+            ->whereHas('sessions', $marking)
+            ->with(['sessions' => $marking])
+            ->orderBy('period_start')
+            ->get()
+            ->map(fn (Claim $other) => [
+                'reference' => $other->reference ?? $other->period_label ?? 'a draft claim',
+                'scripts' => (int) $other->sessions->sum('script_count'),
+            ])
+            ->values();
     }
 
     /**
@@ -207,29 +273,142 @@ class ClaimDraftService
      */
     public function hasClaimableInSemester(User $lecturer, Collection $fresh, CarbonInterface $start, CarbonInterface $end, string $label): bool
     {
-        $taken = $this->claimedKeys($lecturer, null, $start, $end)->flip();
+        $taken = $this->claimedIndex($lecturer, null, $start, $end);
         $labels = Semester::labelsFor($fresh->pluck('semester_id'));
 
         return $fresh->contains(fn (array $s) => $labels->get((string) $s['semester_id']) === $label
-            && ! $taken->has($this->occurrenceKey($s)));
+            && ! $this->timetableClaimed($s, $taken));
     }
 
-    /** @return Collection<int, string> */
-    protected function claimedKeys(User $lecturer, ?int $exceptClaimId, CarbonInterface $start, CarbonInterface $end): Collection
+    /**
+     * Ticked timetable sessions (by date, module and class, each with the
+     * times seen) and dated non-marking duties on the lecturer's live claims
+     * within the period.
+     *
+     * @return array{timetable: array<string, list<?string>>, duties: array<string, true>}
+     */
+    protected function claimedIndex(User $lecturer, ?int $exceptClaimId, CarbonInterface $start, CarbonInterface $end): array
     {
         $others = $this->overlapGuard->blocking($lecturer)
             ->when($exceptClaimId, fn ($q) => $q->where('id', '!=', $exceptClaimId))
             ->pluck('id');
 
-        return ClaimSession::query()
+        $index = ['timetable' => [], 'duties' => []];
+
+        ClaimSession::query()
             ->whereIn('claim_id', $others)
-            ->where('source', SessionSource::Timetable)
             ->where('confirmed', true)
             ->whereDate('session_date', '>=', $start->toDateString())
             ->whereDate('session_date', '<=', $end->toDateString())
             ->get()
-            ->map(fn (ClaimSession $s) => $this->occurrenceKey($this->fieldsOf($s)))
-            ->values();
+            ->each(function (ClaimSession $s) use (&$index) {
+                if ($s->source === SessionSource::Timetable) {
+                    $index['timetable'][$this->slotKey($this->fieldsOf($s))][] = $s->time;
+                } elseif ($key = $this->dutyKey($this->dutyFieldsOf($s))) {
+                    $index['duties'][$key] = true;
+                }
+            });
+
+        return $index;
+    }
+
+    /**
+     * Same date, module and class with an overlapping time range. Back to
+     * back sessions do not overlap. A time that cannot be read as a range
+     * counts only when the text is the same.
+     *
+     * @param  array<string, mixed>  $session
+     * @param  array{timetable: array<string, list<?string>>, duties: array<string, true>}  $taken
+     */
+    protected function timetableClaimed(array $session, array $taken): bool
+    {
+        foreach ($taken['timetable'][$this->slotKey($session)] ?? [] as $time) {
+            if ($this->timesOverlap($session['time'] ?? null, $time)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * @param  array<string, mixed>  $duty
+     * @param  array{timetable: array<string, list<?string>>, duties: array<string, true>}  $taken
+     */
+    protected function dutyClaimed(array $duty, array $taken): bool
+    {
+        $key = $this->dutyKey($duty);
+
+        return $key !== null && isset($taken['duties'][$key]);
+    }
+
+    protected function slotKey(array $session): string
+    {
+        $date = $session['session_date'];
+
+        return implode('|', [
+            $date instanceof CarbonInterface ? $date->toDateString() : (string) $date,
+            $this->norm($session['module_code'] ?? null),
+            $this->norm($session['class_code'] ?? null),
+        ]);
+    }
+
+    protected function timesOverlap(?string $a, ?string $b): bool
+    {
+        if ($this->norm($a) === $this->norm($b)) {
+            return true;
+        }
+
+        $first = $this->minutes($a);
+        $second = $this->minutes($b);
+
+        return $first !== null && $second !== null && $first[0] < $second[1] && $second[0] < $first[1];
+    }
+
+    /** @return array{0: int, 1: int}|null start and end as minutes past midnight */
+    protected function minutes(?string $time): ?array
+    {
+        if (! preg_match('/(\d{1,2})[:.](\d{2})\s*-\s*(\d{1,2})[:.](\d{2})/', (string) $time, $m)) {
+            return null;
+        }
+
+        return [(int) $m[1] * 60 + (int) $m[2], (int) $m[3] * 60 + (int) $m[4]];
+    }
+
+    /**
+     * Identity of a dated duty: type, date, hours, sitting and ODeL flag.
+     * Marking has no date and is never keyed.
+     *
+     * @param  array<string, mixed>  $duty
+     */
+    protected function dutyKey(array $duty): ?string
+    {
+        $date = $duty['session_date'] ?? null;
+        $type = $duty['activity_type'] instanceof ActivityType ? $duty['activity_type']->value : (string) $duty['activity_type'];
+
+        if (blank($date) || $type === ActivityType::Marking->value) {
+            return null;
+        }
+
+        return implode('|', [
+            $type,
+            $date instanceof CarbonInterface ? $date->toDateString() : substr((string) $date, 0, 10),
+            number_format((float) ($duty['hours'] ?? 0), 2, '.', ''),
+            (string) ($duty['invigilation_type'] ?? ''),
+            ! empty($duty['is_odel']) ? '1' : '0',
+        ]);
+    }
+
+    /** @return array<string, mixed> */
+    protected function dutyFieldsOf(ClaimSession $session): array
+    {
+        return [
+            'activity_type' => $session->activity_type,
+            'session_date' => $session->session_date,
+            'hours' => $session->hours,
+            'invigilation_type' => $session->getRawOriginal('invigilation_type'),
+            'is_odel' => $session->is_odel,
+        ];
     }
 
     /**
@@ -364,11 +543,6 @@ class ClaimDraftService
             ->map(fn ($id) => (int) $id)
             ->values()
             ->all();
-    }
-
-    public function keyFor(ClaimSession $session): string
-    {
-        return $this->occurrenceKey($this->fieldsOf($session));
     }
 
     /**

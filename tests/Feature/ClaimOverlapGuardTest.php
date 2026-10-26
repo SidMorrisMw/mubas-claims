@@ -69,11 +69,11 @@ class ClaimOverlapGuardTest extends TestCase
         $this->assertFalse($guard->overlaps($lecturer, Carbon::parse('2025-09-01'), Carbon::parse('2025-09-30'), excluding: $claim));
     }
 
-    public function test_a_monthly_claim_blocks_a_later_overlapping_semester_claim(): void
+    public function test_a_submitted_monthly_claim_blocks_an_overlapping_monthly_range_but_not_a_semester_claim(): void
     {
-        // The exact scenario semester claims raise: claim August on its own,
-        // then try to claim the whole semester (which includes August) —
-        // the semester claim must be rejected, since August is already claimed.
+        // A range asked for as a monthly claim is refused when it takes in an
+        // already claimed August. A semester claim over the same dates is
+        // allowed beside it (its sessions are left out one by one instead).
         $lecturer = User::factory()->create();
 
         Claim::create([
@@ -87,6 +87,7 @@ class ClaimOverlapGuardTest extends TestCase
         $guard = new ClaimOverlapGuard;
 
         $this->assertTrue($guard->overlaps($lecturer, Carbon::parse('2026-08-02'), Carbon::parse('2026-10-29')));
+        $this->assertFalse($guard->overlaps($lecturer, Carbon::parse('2026-08-02'), Carbon::parse('2026-10-29'), null, 'semester', 'Semester 2 (2025/2026)'));
 
         // A semester starting after August ended is genuinely free to claim.
         $this->assertFalse($guard->overlaps($lecturer, Carbon::parse('2026-09-01'), Carbon::parse('2026-12-15')));

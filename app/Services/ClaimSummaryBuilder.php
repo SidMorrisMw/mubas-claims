@@ -23,6 +23,7 @@ class ClaimSummaryBuilder
         protected NonTeachingSessionGuard $nonTeaching,
         protected ClaimTotalCalculator $calculator,
         protected SemesterClaimMonths $semesterMonths,
+        protected ClaimDraftService $drafts,
     ) {}
 
     public function build(Claim $claim): ClaimSummaryData
@@ -131,6 +132,7 @@ class ClaimSummaryBuilder
             months: $claim->period_type === 'semester'
                 ? $this->semesterMonths->group($claim, $ratePerHour ?? 0, $scriptsPerHour)
                 : null,
+            markingElsewhere: $claim->isEditable() ? $this->drafts->markingElsewhere($claim) : new Collection,
         );
     }
 

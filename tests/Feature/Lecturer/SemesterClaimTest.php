@@ -292,4 +292,150 @@ class SemesterClaimTest extends TestCase
         $this->assertSame(1, substr_count($html, 'class="qr"'));
         $this->assertSame(1 + 2, $builder->pdf($data)->getDomPDF()->getCanvas()->get_page_count());
     }
+
+    /** A March monthly claim: rows are added while it is a draft, then it moves to $status. */
+    protected function monthly(User $user, string $status, string $reference, callable $fill): Claim
+    {
+        $claim = Claim::create(['lecturer_id' => $user->id, 'period_type' => 'monthly', 'period_start' => '2026-03-01', 'period_end' => '2026-03-31', 'status' => ClaimStatus::Draft]);
+        $fill($claim);
+        $claim->update(['status' => $status, 'reference' => $reference]);
+
+        return $claim;
+    }
+
+    protected function duty(Claim $claim, array $extra = []): void
+    {
+        $claim->sessions()->create(array_merge([
+            'source' => 'manual', 'activity_type' => 'invigilation', 'invigilation_type' => 'exam',
+            'session_date' => '2026-03-10', 'hours' => 3, 'confirmed' => true,
+        ], $extra));
+    }
+
+    public function test_a_duty_on_a_paid_monthly_claim_is_refused_in_the_semester_draft_and_at_submit(): void
+    {
+        Carbon::setTestNow(Carbon::parse('2026-07-15 10:00:00', 'Africa/Blantyre'));
+        $user = $this->lecturer();
+        $this->semester(3, '2026-06-30');
+        $this->monthly($user, 'paid', 'CLM-X-1', fn ($c) => $this->duty($c));
+
+        $claim = $this->semesterClaim($user);
+        $drafts = app(ClaimDraftService::class);
+        $same = ['type' => 'invigilation', 'invigilation_type' => 'exam', 'date' => '2026-03-10', 'hours' => 3, 'description' => null, 'script_count' => null, 'evidence_path' => null, 'evidence_filename' => null];
+
+        $this->assertTrue($drafts->dutyEntryClaimed($claim, $same));
+        $this->assertTrue($drafts->dutyEntryClaimed($claim, ['hours' => '3.00'] + $same));
+        $this->assertFalse($drafts->dutyEntryClaimed($claim, ['date' => '2026-03-11'] + $same));
+        $this->assertFalse($drafts->dutyEntryClaimed($claim, ['hours' => 2.5] + $same));
+        $this->assertFalse($drafts->dutyEntryClaimed($claim, ['type' => 'consultation', 'invigilation_type' => null] + $same));
+        $this->assertFalse($drafts->dutyEntryClaimed($claim, ['invigilation_type' => 'deferred'] + $same));
+        $this->assertFalse($drafts->dutyEntryClaimed($claim, ['is_odel' => true] + $same));
+
+        // Typed on the draft, it is refused before anything is saved.
+        $this->actingAs($user)->postJson(route('lecturer.claims.autosave', $claim), ['duties' => [$same]])->assertStatus(422);
+        $this->assertSame(0, $claim->sessions()->count());
+        $this->actingAs($user)->postJson(route('lecturer.claims.autosave', $claim), ['duties' => [['hours' => 2.5] + $same]])->assertOk();
+        $this->assertSame(1, $claim->sessions()->count());
+        $this->assertCount(0, $drafts->claimedRowsOf($claim));
+
+        // A row that got there some other way is refused at submit.
+        $this->duty($claim);
+        $this->assertCount(1, $drafts->claimedRowsOf($claim));
+        $this->expectException(\App\Exceptions\ClaimOverlapException::class);
+        app(ClaimSubmissionService::class)->submit($claim, $user);
+    }
+
+    public function test_marking_is_not_blocked_and_the_notice_names_the_other_claim_and_its_scripts(): void
+    {
+        Carbon::setTestNow(Carbon::parse('2026-07-15 10:00:00', 'Africa/Blantyre'));
+        $user = $this->lecturer();
+        $this->semester(3, '2026-06-30');
+
+        $claim = $this->semesterClaim($user);
+        $claim->sessions()->create(['source' => 'manual', 'activity_type' => 'marking', 'script_count' => 30, 'hours' => 0, 'confirmed' => true]);
+        // Even a marking row that carries a date, identical on both claims, is not blocked.
+        $marked = ['activity_type' => 'marking', 'invigilation_type' => null, 'script_count' => 30];
+        $this->duty($claim, $marked);
+        $monthly = $this->monthly($user, 'paid', 'CLM-X-1', function ($c) use ($marked) {
+            $c->sessions()->create(['source' => 'manual', 'activity_type' => 'marking', 'script_count' => 30, 'hours' => 0, 'confirmed' => true]);
+            $this->duty($c, $marked);
+        });
+
+        $this->assertCount(0, app(ClaimDraftService::class)->claimedRowsOf($claim));
+        $this->assertSame([['reference' => 'CLM-X-1', 'scripts' => 60]], app(ClaimDraftService::class)->markingElsewhere($claim)->all());
+
+        $this->actingAs($user)->get(route('lecturer.claims.summary', $claim))->assertOk()
+            ->assertSee('Marking is already on CLM-X-1 (60 scripts)');
+
+        // ...and the draft page itself, with the timetable unreachable.
+        \Illuminate\Support\Facades\Http::fake(['*' => \Illuminate\Support\Facades\Http::response([], 500)]);
+        $this->actingAs($user)->get(route('lecturer.claims.sessions', ['period' => $claim->periodKey()]))->assertOk()
+            ->assertSee('Marking is already on CLM-X-1 (60 scripts)');
+
+        // A monthly claim never gets the notice.
+        $this->assertCount(0, app(ClaimDraftService::class)->markingElsewhere($monthly));
+    }
+
+    public function test_a_session_whose_time_changed_but_overlaps_is_excluded_and_a_back_to_back_one_is_not(): void
+    {
+        Carbon::setTestNow(Carbon::parse('2026-07-15 10:00:00', 'Africa/Blantyre'));
+        $user = $this->lecturer();
+        $this->semester(3, '2026-06-30');
+        $this->monthly($user, 'submitted', 'CLM-X-1', fn ($c) => $this->teaching($c, '2026-03-02'));
+        $claim = $this->semesterClaim($user);
+
+        $row = fn (string $date, string $time, string $module = 'CS101', string $class = 'BSE1') => ['session_date' => Carbon::parse($date), 'module_code' => $module, 'class_code' => $class, 'time' => $time, 'semester_id' => 3];
+        $fresh = collect([
+            $row('2026-03-02', '08:00 - 10:00'),
+            $row('2026-03-02', '09:20 - 11:10'),
+            $row('2026-03-02', '05:30 - 07:30'),
+            $row('2026-03-02', '07:30 - 09:20', 'CS102'),
+            $row('2026-03-02', '07:30 - 09:20', 'CS101', 'BSE2'),
+            $row('2026-03-09', '07:30 - 09:20'),
+            $row('2026-03-02', '07:30 - 09:20'),
+        ]);
+
+        $kept = app(ClaimDraftService::class)->limitToClaim($claim, $fresh)
+            ->map(fn ($s) => $s['session_date']->toDateString().' '.$s['time'].' '.$s['module_code'].' '.$s['class_code'])->all();
+
+        $this->assertSame([
+            '2026-03-02 09:20 - 11:10 CS101 BSE1',
+            '2026-03-02 05:30 - 07:30 CS101 BSE1',
+            '2026-03-02 07:30 - 09:20 CS102 BSE1',
+            '2026-03-02 07:30 - 09:20 CS101 BSE2',
+            '2026-03-09 07:30 - 09:20 CS101 BSE1',
+        ], $kept);
+
+        // The same ticked row on the draft is refused at submit; a back-to-back one is not.
+        $this->teaching($claim, '2026-03-02', 2, ['time' => '08:00 - 10:00']);
+        $this->assertCount(1, app(ClaimDraftService::class)->claimedRowsOf($claim));
+        $claim->sessions()->delete();
+        $this->teaching($claim, '2026-03-02', 2, ['time' => '09:20 - 11:10']);
+        $this->assertCount(0, app(ClaimDraftService::class)->claimedRowsOf($claim));
+    }
+
+    public function test_rejected_and_archived_claims_never_block_sessions_or_duties(): void
+    {
+        Carbon::setTestNow(Carbon::parse('2026-07-15 10:00:00', 'Africa/Blantyre'));
+        $user = $this->lecturer();
+        $this->semester(3, '2026-06-30');
+        $claim = $this->semesterClaim($user);
+        $this->teaching($claim, '2026-03-02');
+        $this->duty($claim);
+
+        $this->monthly($user, 'rejected', 'CLM-X-3', function ($c) {
+            $this->teaching($c, '2026-03-02');
+            $this->duty($c);
+        });
+        $this->assertCount(0, app(ClaimDraftService::class)->claimedRowsOf($claim));
+
+        $archived = $this->monthly($user, 'submitted', 'CLM-X-4', function ($c) {
+            $this->teaching($c, '2026-03-02');
+            $this->duty($c);
+        });
+        $archived->forceFill(['archived_at' => now()])->save();
+        $this->assertCount(0, app(ClaimDraftService::class)->claimedRowsOf($claim));
+
+        $archived->forceFill(['archived_at' => null])->save();
+        $this->assertCount(2, app(ClaimDraftService::class)->claimedRowsOf($claim));
+    }
 }

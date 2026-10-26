@@ -8,6 +8,12 @@
     <p class="text-sm text-gray-500 mt-1">{{ $claim->period_start->format('d M Y') }} &ndash; {{ $claim->period_end->format('d M Y') }}</p>
 </div>
 
+@if ($data->markingElsewhere->isNotEmpty())
+    <div class="bg-amber-50 border border-amber-100 text-amber-800 text-sm rounded-xl px-4 py-3" data-marking-elsewhere>
+        Marking is already on {{ $data->markingElsewhere->map(fn ($m) => $m['reference'].' ('.$m['scripts'].' scripts)')->implode(', ') }}. Marking is not checked for repeats, so claim only scripts not already claimed there.
+    </div>
+@endif
+
 <x-non-teaching-callout :sessions="$data->overriddenSessions" />
 
 @if ($data->months)

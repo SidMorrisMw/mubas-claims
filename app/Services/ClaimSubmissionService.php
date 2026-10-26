@@ -81,8 +81,8 @@ class ClaimSubmissionService
 
     /**
      * A semester claim may sit beside monthly claims, so the range guard is
-     * not enough: none of its ticked sessions may also be ticked on another
-     * live claim, and the semester must have ended (Blantyre time).
+     * not enough: none of its ticked sessions or dated duties may also be on
+     * another live claim, and the semester must have ended (Blantyre time).
      *
      * @throws ClaimOverlapException
      */
@@ -96,13 +96,10 @@ class ClaimSubmissionService
             throw new ClaimOverlapException('A whole-semester claim can only be submitted after the semester has ended.');
         }
 
-        $taken = app(ClaimDraftService::class)->claimedElsewhere($claim)->flip();
-        $own = $claim->sessions()->where('source', SessionSource::Timetable)->where('confirmed', true)->get();
-
-        $duplicates = $own->filter(fn ($s) => $taken->has(app(ClaimDraftService::class)->keyFor($s)));
+        $duplicates = app(ClaimDraftService::class)->claimedRowsOf($claim);
 
         if ($duplicates->isNotEmpty()) {
-            throw new ClaimOverlapException("{$duplicates->count()} of these sessions are already on another of your claims. Open your claim to refresh it, then submit again.");
+            throw new ClaimOverlapException("{$duplicates->count()} of these sessions or duties are already on another of your claims. Open your claim to refresh it or remove them, then submit again.");
         }
     }
 
