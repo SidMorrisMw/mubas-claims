@@ -27,7 +27,7 @@ class SidebarLayoutTest extends TestCase
     }
 
     #[DataProvider('roles')]
-    public function test_only_the_nav_scrolls_and_sign_out_is_pinned(UserRole $role, string $routeName): void
+    public function test_only_the_nav_scrolls_and_profile_card_and_sign_out_are_pinned(UserRole $role, string $routeName): void
     {
         $user = User::factory()->create(['role' => $role, 'department_code' => 'CS']);
 
@@ -37,9 +37,16 @@ class SidebarLayoutTest extends TestCase
         $this->assertStringContainsString('flex-col', $aside[1]);
         $this->assertStringContainsString('h-screen', $aside[1]);
         $this->assertStringNotContainsString('overflow-y-auto', $aside[1]);
+        $this->assertStringNotContainsString('max-height', $html);
 
-        $this->assertMatchesRegularExpression('/<nav class="[^"]*flex-1[^"]*min-h-0[^"]*overflow-y-auto/', $html);
-        $this->assertMatchesRegularExpression('/<div class="shrink-0 border-t[^"]*"[^>]*>(?:(?!<\/aside>).)*Sign out/s', $html);
-        $this->assertStringContainsString('max-height:760px', $html);
+        $this->assertSame(1, preg_match('#<nav class="[^"]*flex-1[^"]*min-h-0[^"]*overflow-y-auto[^"]*">(.*?)</nav>#s', $html, $nav));
+        $this->assertStringNotContainsString(route('profile.edit'), $nav[1]);
+        $this->assertStringNotContainsString('>person</span>', $nav[1]);
+        $this->assertStringNotContainsString('my-auto', $html);
+
+        $this->assertSame(1, preg_match('#</nav>\s*<div class="shrink-0 border-t[^"]*">(.*?)</aside>#s', $html, $bottom));
+        $this->assertStringContainsString('href="'.route('profile.edit').'"', $bottom[1]);
+        $this->assertStringContainsString($user->email, $bottom[1]);
+        $this->assertStringContainsString('Sign out', $bottom[1]);
     }
 }
