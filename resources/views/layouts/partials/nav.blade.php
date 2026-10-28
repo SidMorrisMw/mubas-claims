@@ -1,5 +1,5 @@
 @php
-    $short = 'md:[@media(max-height:760px)]:min-h-9 md:[@media(max-height:760px)]:py-1.5';
+    $short = 'md:min-h-12 md:py-3 md:[@media(max-height:760px)]:min-h-9 md:[@media(max-height:760px)]:py-1.5';
     $activeClass = 'flex items-center gap-3 min-h-11 px-3.5 py-2.5 bg-white/10 rounded-md text-sm font-medium '.$short;
     $idleClass = 'flex items-center gap-3 min-h-11 px-3.5 py-2.5 rounded-md text-sm text-blue-100 hover:bg-white/10 transition '.$short;
 @endphp

@@ -39,13 +39,15 @@
         </div>
 
         <div class="shrink-0 flex flex-col items-center mb-7 border-b border-white/10 pb-6 [@media(max-height:760px)]:mb-3 [@media(max-height:760px)]:pb-3">
-            <img src="https://accommodation.mubas.ac.mw/images/logo-white.png" alt="MUBAS Crest" class="h-16 [@media(max-height:760px)]:h-10 w-auto object-contain mb-3 [@media(max-height:760px)]:mb-1.5">
+            <img src="https://accommodation.mubas.ac.mw/images/logo-white.png" alt="MUBAS Crest" class="h-20 [@media(max-height:760px)]:h-14 w-auto object-contain mb-3 [@media(max-height:760px)]:mb-1.5">
             <p class="text-[11px] uppercase tracking-widest text-center font-semibold text-blue-100">Payment Claims</p>
             <p class="text-[11px] text-blue-200/70 mt-0.5">{{ $user->role->label() }}</p>
         </div>
 
-        <nav class="flex-1 min-h-0 overflow-y-auto space-y-1 [@media(max-height:760px)]:space-y-0.5">
-            @include('layouts.partials.nav')
+        <nav class="flex-1 min-h-0 overflow-y-auto flex flex-col">
+            <div class="my-auto space-y-1 md:space-y-2 md:[@media(max-height:760px)]:space-y-0.5 [@media(max-height:760px)]:space-y-0.5">
+                @include('layouts.partials.nav')
+            </div>
         </nav>
 
         <div class="shrink-0 border-t border-white/10 pt-5 flex flex-col items-center text-center mt-6 [@media(max-height:760px)]:pt-3 [@media(max-height:760px)]:mt-3">
