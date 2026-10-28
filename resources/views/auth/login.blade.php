@@ -10,7 +10,7 @@
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     @vite(['resources/css/app.css', 'resources/js/app.js'])
 </head>
-<body class="bg-[#eef2fb] min-h-screen flex items-center justify-center p-4 sm:p-6 md:p-8 antialiased">
+<body class="bg-[#eef2fb] min-h-screen flex items-center justify-center p-4 sm:p-6 md:p-8 antialiased" x-data="{ instructionsOpen: false }" x-effect="document.body.classList.toggle('overflow-y-hidden', instructionsOpen)">
 
     <div class="bg-white w-full max-w-[440px] md:max-w-[980px] rounded-xl shadow-lg overflow-hidden flex flex-col md:flex-row border border-gray-100">
 
@@ -80,13 +80,16 @@
                 @endif
             </form>
 
-            <a
-                href="#"
-                class="flex items-center justify-between gap-3 bg-[#eef2fb] border border-[#d7e3f9] rounded-md px-4 py-3 mt-6 text-[#148bc2] text-sm font-medium hover:bg-[#e4ecfa] transition-colors"
+            <button
+                type="button"
+                x-ref="instructionsTrigger"
+                x-on:click="instructionsOpen = true; $nextTick(() => $refs.instructionsClose.focus())"
+                aria-haspopup="dialog"
+                class="w-full flex items-center justify-between gap-3 bg-[#eef2fb] border border-[#d7e3f9] rounded-md px-4 py-3 mt-6 text-[#148bc2] text-sm font-medium hover:bg-[#e4ecfa] transition-colors text-left cursor-pointer"
             >
                 <span>Read Login Instructions Here</span>
                 <span class="material-symbols-outlined text-lg">open_in_new</span>
-            </a>
+            </button>
         </div>
 
         <!-- Right: image panel -->
@@ -108,6 +111,84 @@
             <div class="absolute bottom-10 right-10 w-14 h-14 border-r-4 border-b-4 border-yellow-400"></div>
         </div>
 
+    </div>
+
+    <div
+        id="loginInstructionsModal"
+        x-show="instructionsOpen"
+        style="display: none;"
+        x-on:keydown.escape.window="if (instructionsOpen) { instructionsOpen = false; $refs.instructionsTrigger.focus() }"
+        class="fixed inset-0 z-50 overflow-y-auto px-4 py-6 sm:py-10"
+    >
+        <div
+            class="fixed inset-0 bg-gray-900/60"
+            x-show="instructionsOpen"
+            x-transition.opacity
+            x-on:click="instructionsOpen = false; $refs.instructionsTrigger.focus()"
+            aria-hidden="true"
+        ></div>
+
+        <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="loginInstructionsTitle"
+            x-show="instructionsOpen"
+            x-transition
+            class="relative bg-white rounded-xl shadow-xl w-full max-w-lg mx-auto max-h-[90vh] flex flex-col overflow-hidden"
+        >
+            <div class="shrink-0 flex items-center justify-between gap-3 px-5 py-4 border-b border-gray-100">
+                <div class="flex items-center gap-2.5">
+                    <span class="material-symbols-outlined text-2xl text-[#148bc2]">info</span>
+                    <h2 id="loginInstructionsTitle" class="text-base font-bold text-gray-900">Login Instructions</h2>
+                </div>
+                <button
+                    type="button"
+                    x-ref="instructionsClose"
+                    x-on:click="instructionsOpen = false; $refs.instructionsTrigger.focus()"
+                    class="min-w-11 min-h-11 -mr-2 flex items-center justify-center text-gray-400 hover:text-gray-700 cursor-pointer"
+                    aria-label="Close login instructions"
+                >
+                    <span class="material-symbols-outlined">close</span>
+                </button>
+            </div>
+
+            <div class="min-h-0 overflow-y-auto p-5 space-y-3">
+                <section class="bg-[#eef2fb] border border-[#d7e3f9] rounded-lg p-4">
+                    <h3 class="flex items-center gap-2 text-sm font-semibold text-[#1c1669]">
+                        <span class="material-symbols-outlined text-lg">mark_email_read</span> First time signing in
+                    </h3>
+                    <p class="mt-1.5 text-sm text-gray-600">Your account is created for you by your Head of Department (lecturers) or the system administrator (other staff). Open the invitation email sent to you, click the link and set your password. The link expires after 7 days. After that, sign in with that email address and your password.</p>
+                </section>
+
+                <section class="bg-[#eef2fb] border border-[#d7e3f9] rounded-lg p-4">
+                    <h3 class="flex items-center gap-2 text-sm font-semibold text-[#1c1669]">
+                        <span class="material-symbols-outlined text-lg">school</span> Lecturers
+                    </h3>
+                    <p class="mt-1.5 text-sm text-gray-600">Sign in with your account email and password to submit and track your claims.</p>
+                </section>
+
+                <section class="bg-[#eef2fb] border border-[#d7e3f9] rounded-lg p-4">
+                    <h3 class="flex items-center gap-2 text-sm font-semibold text-[#1c1669]">
+                        <span class="material-symbols-outlined text-lg">fact_check</span> Heads of Department, Deans and Finance
+                    </h3>
+                    <p class="mt-1.5 text-sm text-gray-600">Sign in with your official account email. You will see the claims waiting for your action.</p>
+                </section>
+
+                <section class="bg-[#eef2fb] border border-[#d7e3f9] rounded-lg p-4">
+                    <h3 class="flex items-center gap-2 text-sm font-semibold text-[#1c1669]">
+                        <span class="material-symbols-outlined text-lg">lock_reset</span> Forgot your password
+                    </h3>
+                    <p class="mt-1.5 text-sm text-gray-600">Use Forgot Password on the login page. A reset link will be emailed to you.</p>
+                </section>
+
+                <section class="bg-[#eef2fb] border border-[#d7e3f9] rounded-lg p-4">
+                    <h3 class="flex items-center gap-2 text-sm font-semibold text-[#1c1669]">
+                        <span class="material-symbols-outlined text-lg">support_agent</span> Need help
+                    </h3>
+                    <p class="mt-1.5 text-sm text-gray-600">Contact the system administrator. Lecturers can also ask their Head of Department to resend an expired invitation.</p>
+                </section>
+            </div>
+        </div>
     </div>
 
     <script>

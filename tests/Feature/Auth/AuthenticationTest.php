@@ -17,6 +17,27 @@ class AuthenticationTest extends TestCase
         $response->assertStatus(200);
     }
 
+    public function test_login_screen_has_the_instructions_modal_with_all_five_sections(): void
+    {
+        $response = $this->get('/login')->assertOk();
+
+        $response->assertSee('id="loginInstructionsModal"', false);
+        $response->assertSee('role="dialog"', false);
+        $response->assertSee('aria-modal="true"', false);
+        $response->assertSee('Login Instructions');
+        $response->assertSee('Read Login Instructions Here');
+
+        foreach ([
+            'First time signing in',
+            'Lecturers',
+            'Heads of Department, Deans and Finance',
+            'Forgot your password',
+            'Need help',
+        ] as $heading) {
+            $response->assertSee($heading);
+        }
+    }
+
     public function test_users_can_authenticate_using_the_login_screen(): void
     {
         $user = User::factory()->create();
