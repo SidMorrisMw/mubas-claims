@@ -1,6 +1,7 @@
 @php
-    $activeClass = 'flex items-center gap-3 min-h-11 px-3.5 py-2.5 bg-white/10 rounded-md text-sm font-medium';
-    $idleClass = 'flex items-center gap-3 min-h-11 px-3.5 py-2.5 rounded-md text-sm text-blue-100 hover:bg-white/10 transition';
+    $short = 'md:[@media(max-height:760px)]:min-h-9 md:[@media(max-height:760px)]:py-1.5';
+    $activeClass = 'flex items-center gap-3 min-h-11 px-3.5 py-2.5 bg-white/10 rounded-md text-sm font-medium '.$short;
+    $idleClass = 'flex items-center gap-3 min-h-11 px-3.5 py-2.5 rounded-md text-sm text-blue-100 hover:bg-white/10 transition '.$short;
 @endphp
 
 @if ($user->isLecturer())
@@ -76,7 +77,7 @@
     Finance upload their signature there. Shared across all roles rather
     than repeated in each branch above.
 --}}
-<div class="pt-4 mt-4 border-t border-white/10">
+<div class="pt-4 mt-4 border-t border-white/10 [@media(max-height:760px)]:pt-2 [@media(max-height:760px)]:mt-2">
     <a href="{{ route('profile.edit') }}" class="{{ request()->routeIs('profile.edit') ? $activeClass : $idleClass }}">
         <span class="material-symbols-outlined text-lg">person</span> Profile
     </a>

@@ -31,32 +31,30 @@
         </button>
     </header>
 
-    <aside id="sidebarMenu" role="dialog" aria-modal="true" aria-label="Navigation" class="fixed inset-y-0 left-0 transform -translate-x-full md:translate-x-0 md:sticky md:top-0 transition-transform duration-300 z-50 w-64 xl:w-72 bg-[#1c1669] text-white flex flex-col justify-between p-5 shrink-0 h-screen overflow-y-auto">
-        <div>
-            <div class="flex justify-end md:hidden">
-                <button type="button" data-drawer-close class="min-w-11 min-h-11 flex items-center justify-center text-white/70 hover:text-white cursor-pointer" aria-label="Close navigation menu">
-                    <span class="material-symbols-outlined">close</span>
-                </button>
-            </div>
-
-            <div class="flex flex-col items-center mb-7 border-b border-white/10 pb-6">
-                <img src="https://accommodation.mubas.ac.mw/images/logo-white.png" alt="MUBAS Crest" class="h-16 w-auto object-contain mb-3">
-                <p class="text-[11px] uppercase tracking-widest text-center font-semibold text-blue-100">Payment Claims</p>
-                <p class="text-[11px] text-blue-200/70 mt-0.5">{{ $user->role->label() }}</p>
-            </div>
-
-            <nav class="space-y-1">
-                @include('layouts.partials.nav')
-            </nav>
+    <aside id="sidebarMenu" role="dialog" aria-modal="true" aria-label="Navigation" class="fixed inset-y-0 left-0 transform -translate-x-full md:translate-x-0 md:sticky md:top-0 transition-transform duration-300 z-50 w-64 xl:w-72 bg-[#1c1669] text-white flex flex-col p-5 md:[@media(max-height:760px)]:py-3 shrink-0 h-screen">
+        <div class="flex justify-end md:hidden shrink-0">
+            <button type="button" data-drawer-close class="min-w-11 min-h-11 flex items-center justify-center text-white/70 hover:text-white cursor-pointer" aria-label="Close navigation menu">
+                <span class="material-symbols-outlined">close</span>
+            </button>
         </div>
 
-        <div class="border-t border-white/10 pt-5 flex flex-col items-center text-center mt-6">
-            <div class="w-10 h-10 bg-white/10 rounded-full flex items-center justify-center text-sm font-semibold mb-2">{{ $initials }}</div>
-            <h4 class="text-sm font-semibold truncate max-w-full">{{ $user->name }}</h4>
-            <p class="text-[11px] text-blue-200/70 mb-4 truncate max-w-full">{{ $user->email }}</p>
+        <div class="shrink-0 flex flex-col items-center mb-7 border-b border-white/10 pb-6 [@media(max-height:760px)]:mb-3 [@media(max-height:760px)]:pb-3">
+            <img src="https://accommodation.mubas.ac.mw/images/logo-white.png" alt="MUBAS Crest" class="h-16 [@media(max-height:760px)]:h-10 w-auto object-contain mb-3 [@media(max-height:760px)]:mb-1.5">
+            <p class="text-[11px] uppercase tracking-widest text-center font-semibold text-blue-100">Payment Claims</p>
+            <p class="text-[11px] text-blue-200/70 mt-0.5">{{ $user->role->label() }}</p>
+        </div>
+
+        <nav class="flex-1 min-h-0 overflow-y-auto space-y-1 [@media(max-height:760px)]:space-y-0.5">
+            @include('layouts.partials.nav')
+        </nav>
+
+        <div class="shrink-0 border-t border-white/10 pt-5 flex flex-col items-center text-center mt-6 [@media(max-height:760px)]:pt-3 [@media(max-height:760px)]:mt-3">
+            <div class="w-10 h-10 [@media(max-height:760px)]:w-8 [@media(max-height:760px)]:h-8 bg-white/10 rounded-full flex items-center justify-center text-sm [@media(max-height:760px)]:text-xs font-semibold mb-2 [@media(max-height:760px)]:mb-1">{{ $initials }}</div>
+            <h4 class="text-sm font-semibold truncate max-w-full [@media(max-height:760px)]:leading-tight">{{ $user->name }}</h4>
+            <p class="text-[11px] text-blue-200/70 mb-4 [@media(max-height:760px)]:mb-2 truncate max-w-full [@media(max-height:760px)]:leading-tight">{{ $user->email }}</p>
             <form method="POST" action="{{ route('logout') }}" class="w-full">
                 @csrf
-                <button type="submit" class="w-full min-h-11 bg-white/10 hover:bg-white/20 text-white text-sm font-medium rounded-md transition text-center flex items-center justify-center cursor-pointer">Sign out</button>
+                <button type="submit" class="w-full min-h-11 md:[@media(max-height:760px)]:min-h-8 bg-white/10 hover:bg-white/20 text-white text-sm md:[@media(max-height:760px)]:text-xs font-medium rounded-md transition text-center flex items-center justify-center cursor-pointer">Sign out</button>
             </form>
         </div>
     </aside>
