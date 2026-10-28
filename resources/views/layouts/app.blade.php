@@ -39,7 +39,9 @@
         </div>
 
         <div class="shrink-0 flex items-center gap-3 px-4 py-4 border-b border-white/10">
-            <img src="https://accommodation.mubas.ac.mw/images/logo-white.png" alt="MUBAS Crest" class="h-12 w-auto object-contain shrink-0">
+            <div class="bg-white rounded-full p-1 shrink-0 h-12 w-12 flex items-center justify-center">
+                <img src="{{ asset('images/MUBAS new logo.png') }}" alt="MUBAS Crest" class="h-10 w-10 object-contain">
+            </div>
             <div class="min-w-0">
                 <p class="text-xs uppercase tracking-widest font-bold text-blue-100">Payment Claims</p>
                 <p class="text-[11px] text-blue-200/70 mt-0.5 truncate">{{ $user->role->label() }}</p>
@@ -51,7 +53,7 @@
         </nav>
 
         <div class="shrink-0 border-t border-white/10 p-3 space-y-2">
-            <a href="{{ route('profile.edit') }}" class="flex items-center gap-3 min-h-11 px-3 py-2 rounded-md transition {{ request()->routeIs('profile.edit') ? 'bg-white/10' : 'hover:bg-white/10' }}">
+            <a href="{{ route('profile.edit') }}" class="flex items-center gap-3 min-h-11 px-3 py-2 rounded-md transition hover:bg-white/10">
                 <span class="w-9 h-9 shrink-0 bg-white/10 rounded-full flex items-center justify-center text-sm font-semibold">{{ $initials }}</span>
                 <span class="min-w-0 flex-1">
                     <span class="block text-sm font-semibold truncate">{{ $user->name }}</span>

@@ -69,3 +69,7 @@
         <span class="material-symbols-outlined text-lg">history</span> Audit log
     </a>
 @endif
+
+<a href="{{ route('profile.edit') }}" class="{{ request()->routeIs('profile.edit') ? $activeClass : $idleClass }}">
+    <span class="material-symbols-outlined text-lg">person</span> Profile
+</a>

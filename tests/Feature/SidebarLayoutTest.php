@@ -40,13 +40,41 @@ class SidebarLayoutTest extends TestCase
         $this->assertStringNotContainsString('max-height', $html);
 
         $this->assertSame(1, preg_match('#<nav class="[^"]*flex-1[^"]*min-h-0[^"]*overflow-y-auto[^"]*">(.*?)</nav>#s', $html, $nav));
-        $this->assertStringNotContainsString(route('profile.edit'), $nav[1]);
-        $this->assertStringNotContainsString('>person</span>', $nav[1]);
         $this->assertStringNotContainsString('my-auto', $html);
 
         $this->assertSame(1, preg_match('#</nav>\s*<div class="shrink-0 border-t[^"]*">(.*?)</aside>#s', $html, $bottom));
         $this->assertStringContainsString('href="'.route('profile.edit').'"', $bottom[1]);
         $this->assertStringContainsString($user->email, $bottom[1]);
         $this->assertStringContainsString('Sign out', $bottom[1]);
+    }
+
+    #[DataProvider('roles')]
+    public function test_profile_link_is_the_last_nav_item_for_every_role(UserRole $role, string $routeName): void
+    {
+        $user = User::factory()->create(['role' => $role, 'department_code' => 'CS']);
+
+        $html = $this->actingAs($user)->get(route($routeName))->assertOk()->getContent();
+
+        $this->assertSame(1, preg_match('#<nav class="[^"]*overflow-y-auto[^"]*">(.*?)</nav>#s', $html, $nav));
+        $this->assertSame(1, substr_count($nav[1], 'href="'.route('profile.edit').'"'));
+        $this->assertStringContainsString('>person</span> Profile', $nav[1]);
+
+        preg_match_all('#<a href="([^"]+)"#', $nav[1], $links);
+        $this->assertSame(route('profile.edit'), end($links[1]));
+        $this->assertStringNotContainsString('border-t', $nav[1]);
+    }
+
+    public function test_profile_link_is_highlighted_in_nav_only_on_the_profile_route(): void
+    {
+        $user = User::factory()->create(['role' => UserRole::Lecturer, 'department_code' => 'CS']);
+
+        $html = $this->actingAs($user)->get(route('profile.edit'))->assertOk()->getContent();
+
+        preg_match('#<nav class="[^"]*overflow-y-auto[^"]*">(.*?)</nav>#s', $html, $nav);
+        $this->assertMatchesRegularExpression('#href="'.preg_quote(route('profile.edit'), '#').'" class="[^"]*bg-white/10 rounded-md text-sm font-medium#', $nav[1]);
+
+        preg_match('#</nav>\s*<div class="shrink-0 border-t[^"]*">(.*?)</aside>#s', $html, $bottom);
+        $this->assertDoesNotMatchRegularExpression('#href="'.preg_quote(route('profile.edit'), '#').'" class="[^"]*\sbg-white/10(\s|")#', $bottom[1]);
+        $this->assertStringContainsString('href="'.route('profile.edit').'"', $bottom[1]);
     }
 }
