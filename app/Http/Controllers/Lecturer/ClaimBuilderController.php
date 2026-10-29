@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers\Lecturer;
 
+use App\Enums\ApprovalDecision;
+use App\Enums\ClaimStatus;
 use App\Enums\SessionSource;
 use App\Exceptions\ClaimOverlapException;
 use App\Exceptions\NoApplicableRateException;
@@ -257,6 +259,10 @@ class ClaimBuilderController extends Controller
             'rateError' => null,
             'ratePerHour' => $ratePerHour,
             'claim' => $claim,
+            // The same latest rejection the claim page shows.
+            'rejectionApproval' => $claim->status === ClaimStatus::Rejected
+                ? $claim->approvals()->where('decision', ApprovalDecision::Rejected)->orderByDesc('decided_at')->with('approver')->first()
+                : null,
             'sessionsByWeek' => $sessionsByWeek,
             'classes' => $classes,
             'studentCounts' => $studentCounts,

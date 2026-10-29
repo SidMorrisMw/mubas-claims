@@ -64,6 +64,15 @@ class ClaimDraftService
         $existing = $this->findResumable($lecturer, $periodType, $periodStart, $periodEnd, $periodLabel);
 
         if ($existing) {
+            // A returned claim the lecturer removed from their list is being
+            // revised again, so it comes back: otherwise it would resubmit
+            // while still hidden from their own dashboard.
+            if ($existing->archived_at !== null) {
+                $existing->forceFill(['archived_at' => null])->saveQuietly();
+
+                app(AuditLog::class)->record('claim.unarchived', 'A removed returned claim was reopened for revision', $existing, ['claim_id' => $existing->id, 'reference' => $existing->reference]);
+            }
+
             return $existing;
         }
 

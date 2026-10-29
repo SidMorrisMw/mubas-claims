@@ -44,6 +44,15 @@
         </div>
     @else
 
+        @if (($rejectionApproval ?? null) && $claim->status->value === 'rejected')
+            <div class="bg-amber-50 border border-amber-100 rounded-xl px-4 sm:px-5 py-3.5 space-y-1" data-returned-banner>
+                <p class="text-sm font-semibold text-amber-900">Returned by {{ $rejectionApproval->approver?->name ?? 'A reviewer' }}, {{ $rejectionApproval->stage->label() }}@if ($rejectionApproval->decided_at) <span class="font-normal text-amber-800">on {{ $rejectionApproval->decided_at->format('d M Y') }}</span>@endif</p>
+                @if ($rejectionApproval->comment)
+                    <p class="text-sm text-amber-800 break-words">{{ $rejectionApproval->comment }}</p>
+                @endif
+            </div>
+        @endif
+
         @if ($driftNotice)
             <div class="bg-amber-50 border border-amber-100 rounded-xl px-4 sm:px-5 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div class="flex items-start gap-2.5">

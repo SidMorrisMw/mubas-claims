@@ -433,6 +433,90 @@ class ClaimRevisionTest extends TestCase
         $this->assertSame(1, substr_count($response->getContent(), 'Please double-check the dates in week 2.'));
     }
 
+    public function test_the_builder_shows_who_returned_the_claim_and_why_only_for_a_rejected_claim(): void
+    {
+        $lecturer = $this->makeLecturer(['timetable_username' => 'enkhoma']);
+        $hod = User::factory()->create(['role' => UserRole::Hod, 'department_code' => 'CS', 'name' => 'Dr Banda']);
+        $claim = $this->makeRejectedClaim($lecturer, [], $hod);
+
+        $this->actingAs($lecturer)->get(route('lecturer.claims.sessions', ['period' => $claim->periodKey()]))
+            ->assertOk()
+            ->assertSee('data-returned-banner', false)
+            ->assertSee('Returned by Dr Banda', false)
+            ->assertSee('Please double-check the dates in week 2.', false)
+            ->assertSee(now()->subDays(2)->format('d M Y'), false);
+
+        $draft = Claim::create([
+            'lecturer_id' => $lecturer->id,
+            'period_type' => 'monthly',
+            'period_start' => '2026-09-01',
+            'period_end' => '2026-09-30',
+            'period_label' => 'September 2026',
+            'status' => 'draft',
+        ]);
+
+        $this->actingAs($lecturer)->get(route('lecturer.claims.sessions', ['period' => $draft->periodKey()]))
+            ->assertOk()
+            ->assertDontSee('data-returned-banner', false);
+    }
+
+    public function test_resuming_an_archived_rejected_claim_unarchives_it_and_it_stays_on_the_dashboard_after_resubmit(): void
+    {
+        $lecturer = $this->makeLecturer(['timetable_username' => 'enkhoma']);
+        TimetableLecturer::create(['username' => 'enkhoma', 'modules' => []]);
+        $claim = $this->makeRejectedClaim($lecturer, ['archived_at' => now()->subDay()]);
+
+        $this->actingAs($lecturer)->get(route('lecturer.claims.sessions', ['period' => $claim->periodKey()]))->assertOk();
+
+        $this->assertNull($claim->fresh()->archived_at);
+        $this->assertSame(1, Claim::count());
+
+        $this->actingAs($lecturer)->post(route('lecturer.claims.submit', $claim))
+            ->assertRedirect(route('lecturer.dashboard'));
+
+        $this->assertSame('submitted', $claim->fresh()->status->value);
+        $this->actingAs($lecturer)->get(route('lecturer.dashboard'))
+            ->assertOk()
+            ->assertSee('CLM-2026-08-0001', false);
+    }
+
+    public function test_duties_odel_and_marking_survive_reopening_a_rejected_claim(): void
+    {
+        $lecturer = $this->makeLecturer(['timetable_username' => 'enkhoma', 'teaches_odel' => true]);
+        $claim = $this->makeRejectedClaim($lecturer);
+
+        $duty = $claim->sessions()->create([
+            'source' => SessionSource::Manual, 'activity_type' => 'consultation', 'is_odel' => false,
+            'session_date' => '2026-08-10', 'hours' => 2, 'description' => 'Student consultation', 'confirmed' => true,
+        ]);
+        $marking = $claim->sessions()->create([
+            'source' => SessionSource::Manual, 'activity_type' => 'marking', 'is_odel' => false,
+            'hours' => 0, 'script_count' => 40, 'description' => 'CS101 exam', 'confirmed' => true,
+        ]);
+        $odel = $claim->sessions()->create([
+            'source' => SessionSource::Manual, 'activity_type' => 'other', 'is_odel' => true,
+            'session_date' => '2026-08-12', 'module_code' => 'CIS-DMS-321', 'class_code' => 'BIS2',
+            'hours' => 3, 'confirmed' => true,
+        ]);
+        $teaching = $claim->sessions()->where('source', SessionSource::Timetable)->first();
+        $teaching->update(['lecturer_note' => 'Covered for a colleague', 'student_count' => 55]);
+
+        $before = $claim->sessions()->count();
+
+        $this->actingAs($lecturer)->get(route('lecturer.claims.sessions', ['period' => $claim->periodKey()]))->assertOk();
+
+        $this->assertSame($before, $claim->sessions()->count());
+        $this->assertSame(2.0, (float) $duty->fresh()->hours);
+        $this->assertSame('Student consultation', $duty->fresh()->description);
+        $this->assertSame(40, (int) $marking->fresh()->script_count);
+        $this->assertTrue($odel->fresh()->is_odel);
+        $this->assertSame('CIS-DMS-321', $odel->fresh()->module_code);
+        $this->assertTrue($odel->fresh()->confirmed);
+        $this->assertTrue($teaching->fresh()->confirmed);
+        $this->assertSame('Covered for a colleague', $teaching->fresh()->lecturer_note);
+        $this->assertSame(55, (int) $teaching->fresh()->student_count);
+    }
+
     public function test_the_detail_page_shows_the_rejection_reason_and_a_revise_action(): void
     {
         $lecturer = $this->makeLecturer();
