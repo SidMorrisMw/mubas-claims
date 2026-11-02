@@ -37,6 +37,12 @@ class ReportBuilder
 
     protected const WAITING_LIST_LIMIT = 10;
 
+    /**
+     * The amount a claim adds to a headline total, per-lecturer total or
+     * per-department total: rejected claims are returned, not owed, so they add nothing.
+     */
+    protected const COUNTED_AMOUNT = "case when claims.status = 'rejected' then 0 else claims.total_amount end";
+
     /** A claim waiting longer than this many days is flagged under "Needs attention". */
     protected const ATTENTION_DAYS = 7;
 
@@ -64,7 +70,24 @@ class ReportBuilder
             filterSummary: $this->filterSummary($user, $filters),
             body: $body,
             generatedAt: now()->timezone(ClaimDay::TIMEZONE),
+            filterSentence: $this->filterSentence($filters),
+            paidBasis: $filters->paidBasis(),
+            monthChosen: $filters->month !== null,
         );
+    }
+
+    /** The active month filter in plain words, for the top of the page and the PDF header. */
+    protected function filterSentence(ReportFilters $f): string
+    {
+        if ($f->month === null) {
+            return 'Showing claims from all months.';
+        }
+
+        $month = Carbon::parse($f->month.'-01')->format('F Y');
+
+        return $f->paidBasis()
+            ? "Showing claims paid in {$month}."
+            : "Showing claims claimed for {$month}.";
     }
 
     /**
@@ -141,7 +164,7 @@ class ReportBuilder
         $oldest = $pending->filter(fn (Claim $c) => $c->submitted_at)->sortBy(fn (Claim $c) => $c->submitted_at->getTimestamp())->first();
 
         if ($oldest && ($days = $this->daysSince($oldest->submitted_at)) > self::ATTENTION_DAYS) {
-            $notes[] = "Your oldest unpaid claim, {$oldest->reference}, has been waiting {$days} days.";
+            $notes[] = "Your oldest unpaid claim, {$oldest->reference}, has been waiting ".Days::label($days).".";
         }
 
         $returned = $claims->where('status', ClaimStatus::Rejected)->whereNull('archived_at')->count();
@@ -173,7 +196,7 @@ class ReportBuilder
         $oldest = $waiting->first();
 
         if ($oldest && $oldest['days'] > self::ATTENTION_DAYS) {
-            $notes[] = "Claim {$oldest['reference']} from {$oldest['lecturer']} has been waiting for {$who} for {$oldest['days']} days.";
+            $notes[] = "Claim {$oldest['reference']} from {$oldest['lecturer']} has been waiting for {$who} for ".Days::label($oldest['days']).".";
         }
 
         if ($returned > 0) {
@@ -200,7 +223,7 @@ class ReportBuilder
         }
 
         $row = $this->scope($user, $previous)->toBase()
-            ->selectRaw('count(*) as claims, coalesce(sum(claims.total_amount), 0) as amount')
+            ->selectRaw('count(*) as claims, coalesce(sum('.self::COUNTED_AMOUNT.'), 0) as amount')
             ->first();
 
         if ($row === null || (int) $row->claims === 0) {
@@ -243,7 +266,7 @@ class ReportBuilder
                 'lecturer' => $rows->first()->lecturer,
                 'claims' => (int) $rows->sum('total'),
                 'hours' => (float) $rows->sum('hours'),
-                'amount' => (float) $rows->sum('amount'),
+                'amount' => (float) $this->countedRows($rows)->sum('amount'),
                 'statuses' => $this->orderedStatuses($rows)->map(fn ($row) => [
                     'status' => ClaimStatus::from($row->status)->label(),
                     'claims' => (int) $row->total,
@@ -432,7 +455,7 @@ class ReportBuilder
         if ($overdue->isNotEmpty()) {
             $oldest = $backlog->first();
             $attention[] = $overdue->count().' '.($overdue->count() === 1 ? 'claim worth' : 'claims worth').' MWK '.number_format((float) $overdue->sum('amount'), 2)
-                ." {$this->waitedPhrase($overdue->count())} more than ".self::ATTENTION_DAYS." days for payment. The oldest is {$oldest['reference']}, {$oldest['days']} days.";
+                ." {$this->waitedPhrase($overdue->count())} more than ".self::ATTENTION_DAYS." days for payment. The oldest is {$oldest['reference']}, ".Days::label($oldest['days']).".";
         }
 
         return [
@@ -564,7 +587,7 @@ class ReportBuilder
     protected function departmentRows(Builder $claims): Collection
     {
         return $claims->toBase()
-            ->selectRaw('users.department_code as dept, count(*) as total, sum(claims.total_hours) as hours, sum(claims.total_amount) as amount')
+            ->selectRaw('users.department_code as dept, count(*) as total, sum(claims.total_hours) as hours, sum('.self::COUNTED_AMOUNT.') as amount')
             ->groupBy('users.department_code')
             ->get()
             ->map(fn ($row) => [
@@ -598,6 +621,12 @@ class ReportBuilder
             ->filter(fn (ClaimStatus $s) => $counts->get($s->value, 0) > 0)
             ->map(fn (ClaimStatus $s) => ['status' => $s->label(), 'claims' => $counts->get($s->value)])
             ->values();
+    }
+
+    /** Per-status rows without the rejected one, for sums that leave rejected claims out. */
+    protected function countedRows(Collection $rows): Collection
+    {
+        return $rows->reject(fn ($row) => $row->status === ClaimStatus::Rejected->value);
     }
 
     protected function orderedStatuses(Collection $rows): Collection
@@ -758,7 +787,7 @@ class ReportBuilder
 
     /**
      * Whether the open-claim sections (waiting lists, backlog) ignore the
-     * month: they do when "Month means" is month paid, since unpaid claims
+     * month: they do when "Filter by" is month paid, since unpaid claims
      * have no payment month.
      */
     protected function openNote(ReportFilters $f): bool
@@ -788,7 +817,7 @@ class ReportBuilder
         $summary = [
             'Semester' => $semester['label'] ?? 'All semesters',
             'Month' => $f->month ? Carbon::parse($f->month.'-01')->format('F Y') : 'All months',
-            'Month means' => $f->paidBasis() ? 'Month paid' : 'Month claimed for',
+            'Filter by' => $f->paidBasis() ? 'Month paid' : 'Month claimed for',
         ];
 
         if ($this->hasDepartmentFilter($user)) {

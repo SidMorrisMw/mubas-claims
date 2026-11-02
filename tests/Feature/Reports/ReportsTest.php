@@ -11,6 +11,7 @@ use App\Models\Department;
 use App\Models\School;
 use App\Models\Semester;
 use App\Models\User;
+use App\Services\Days;
 use App\Services\ReportBuilder;
 use App\Services\ReportFilters;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -595,11 +596,53 @@ class ReportsTest extends TestCase
 
         foreach ([$this->hod, $this->dean, $this->finance] as $user) {
             $this->actingAs($user)->get(route('reports.show', $query))->assertOk()
-                ->assertSee('Month means is set to month paid')
+                ->assertSee('Filter by is set to month paid')
                 ->assertSee('not only those of the month');
-            $this->actingAs($user)->get(route('reports.show', ['month' => '2026-10']))->assertDontSee('Month means is set to month paid');
-            $this->actingAs($user)->get(route('reports.show', ['basis' => 'paid']))->assertDontSee('Month means is set to month paid');
+            $this->actingAs($user)->get(route('reports.show', ['month' => '2026-10']))->assertDontSee('Filter by is set to month paid');
+            $this->actingAs($user)->get(route('reports.show', ['basis' => 'paid']))->assertDontSee('Filter by is set to month paid');
         }
+    }
+
+    public function test_a_claim_worked_in_august_and_paid_in_october_follows_the_chosen_basis(): void
+    {
+        $this->claim($this->lecturer, 'paid', 30000, '2026-08-12', attributes: ['paid_at' => '2026-10-15 08:00:00']);
+        $builder = app(ReportBuilder::class);
+
+        $august = new ReportFilters(month: '2026-08');
+        $octoberClaimed = new ReportFilters(month: '2026-10');
+        $octoberPaid = new ReportFilters(month: '2026-10', basis: ReportFilters::BASIS_PAID);
+        $augustPaid = new ReportFilters(month: '2026-08', basis: ReportFilters::BASIS_PAID);
+
+        // Claimed for August: found in August, paid in October, and not found in October.
+        $body = $builder->build($this->finance, $august)->body;
+        $this->assertSame(1, $body['paid_count']);
+        $this->assertSame('October 2026', $body['paid_by_month']->first()['month']);
+        $this->assertSame(0, $builder->build($this->finance, $octoberClaimed)->body['paid_count']);
+
+        // Paid in October: found in October, not in August.
+        $body = $builder->build($this->finance, $octoberPaid)->body;
+        $this->assertSame(1, $body['paid_count']);
+        $this->assertSame(30000.0, $body['paid_amount']);
+        $this->assertCount(1, $body['reconciliation']);
+        $this->assertSame(1, $builder->build($this->hod, $octoberPaid)->body['totals']['claims']);
+        $this->assertSame(0, $builder->build($this->finance, $augustPaid)->body['paid_count']);
+        $this->assertSame(0, $builder->build($this->hod, $augustPaid)->body['totals']['claims']);
+
+        $this->assertSame('Showing claims claimed for August 2026.', $builder->build($this->finance, $august)->filterSentence);
+        $this->assertSame('Showing claims paid in October 2026.', $builder->build($this->finance, $octoberPaid)->filterSentence);
+        $this->assertSame('Month paid', $builder->build($this->finance, $octoberPaid)->filterSummary['Filter by']);
+
+        // The page: the claimed basis explains the payment month, the paid basis states the filter.
+        $this->actingAs($this->finance)->get(route('reports.show', ['month' => '2026-08']))->assertOk()
+            ->assertSee('When these claims were paid')
+            ->assertSee('Showing claims claimed for August 2026.')
+            ->assertSee('October 2026');
+        $this->actingAs($this->finance)->get(route('reports.show', ['month' => '2026-10', 'basis' => 'paid']))->assertOk()
+            ->assertSee('Showing claims paid in October 2026.')
+            ->assertDontSee('When these claims were paid')
+            ->assertSee('Paid by month')
+            ->assertSee('Filter by');
+        $this->actingAs($this->finance)->get(route('reports.pdf', ['month' => '2026-10', 'basis' => 'paid']))->assertOk();
     }
 
     public function test_the_pdf_generates_with_the_month_paid_basis_and_empty_data(): void
@@ -690,7 +733,7 @@ class ReportsTest extends TestCase
 
         $this->actingAs($this->dean)->get(route('reports.show'))->assertOk()
             ->assertSeeInOrder(['Headline figures', 'Claims waiting for the Dean', 'Claims in the school', 'Total hours', 'Total amount', 'Rejections'])
-            ->assertSee('MWK 17,000.00');
+            ->assertSee('MWK 12,000.00');
     }
 
     public function test_change_against_the_previous_month_shows_only_when_there_is_something_to_compare(): void
@@ -793,5 +836,57 @@ class ReportsTest extends TestCase
         $this->actingAs($this->lecturer)->get(route('reports.show'))->assertOk()
             ->assertSee(asset('images/MUBAS new logo-pdf.png'), false)
             ->assertSeeInOrder(['Headline figures', 'Claims by status', 'Paid by month', 'All claims']);
+    }
+
+    public function test_rejected_claims_are_left_out_of_every_total_so_the_report_reconciles(): void
+    {
+        $this->claim($this->lecturer, 'submitted', 12000);
+        $this->claim($this->lecturer, 'rejected', 5000);
+        $this->claim($this->otherLecturer, 'paid', 7000);
+
+        foreach ([$this->hod, $this->dean] as $user) {
+            $body = $this->report($user);
+
+            $this->assertSame(3, $body['totals']['claims']);
+            $this->assertSame(19000.0, $body['totals']['amount']);
+        }
+
+        $hod = $this->report($this->hod);
+        $this->assertSame([12000.0, 7000.0], $hod['per_lecturer']->pluck('amount')->all());
+        $this->assertSame($hod['totals']['amount'], (float) $hod['per_lecturer']->sum('amount'));
+
+        $dean = $this->report($this->dean);
+        $this->assertSame($dean['totals']['amount'], (float) $dean['departments']->sum('amount'));
+
+        $this->actingAs($this->hod)->get(route('reports.show'))->assertOk()
+            ->assertSee('Total amount (excluding rejected claims)')->assertSee('MWK 19,000.00')->assertDontSee('MWK 24,000.00');
+    }
+
+    public function test_the_month_comparison_also_leaves_out_rejected_claims(): void
+    {
+        $this->claim($this->lecturer, 'submitted', 10000, '2026-10-10');
+        $this->claim($this->lecturer, 'rejected', 90000, '2026-10-11');
+        $this->claim($this->lecturer, 'submitted', 20000, '2026-11-05');
+
+        $change = $this->report($this->hod, new ReportFilters(month: '2026-11'))['change'];
+
+        $this->assertSame(10000.0, $change['amount']['previous']);
+    }
+
+    public function test_days_are_pluralised_in_the_report(): void
+    {
+        $this->assertSame('1 day', Days::label(1));
+        $this->assertSame('1 day', Days::label(1.0));
+        $this->assertSame('2 days', Days::label(2));
+        $this->assertSame('0 days', Days::label(0));
+        $this->assertSame('0.4 days', Days::label(0.4));
+        $this->assertSame('1.5 days', Days::label(1.5));
+
+        $this->claim($this->lecturer, 'submitted', 12000, attributes: ['submitted_at' => Carbon::now()->subDays(8)]);
+        $this->claim($this->lecturer, 'paid', 1000, attributes: ['submitted_at' => '2026-11-04 08:00:00', 'paid_at' => '2026-11-05 08:00:00']);
+
+        $this->actingAs($this->lecturer)->get(route('reports.show'))->assertOk()
+            ->assertSee('1 day, based on 1 claim', false)->assertDontSee('1 days');
+        $this->actingAs($this->hod)->get(route('reports.show'))->assertOk()->assertDontSee('1 days');
     }
 }

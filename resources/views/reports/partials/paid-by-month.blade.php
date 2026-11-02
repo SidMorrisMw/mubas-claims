@@ -1,6 +1,9 @@
 {{-- Paid by month: a column chart with the table under it, kept together. Expects $rows (month, count, amount) and $money. Never disappears when empty. --}}
 <div class="{{ $rows->count() <= 12 ? 'keep' : '' }}">
-    <h2>Paid by month</h2>
+    <h2>{{ $claimedMonth ? 'When these claims were paid' : 'Paid by month' }}</h2>
+    @if ($claimedMonth)
+        <p class="note" style="margin-bottom: 4px;">Claims claimed for the chosen month, grouped by the month they were paid. This can be a later month.</p>
+    @endif
     <x-report-bars
         orientation="columns"
         caption="Amount paid per month, in MWK"

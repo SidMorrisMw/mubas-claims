@@ -4,8 +4,9 @@
     $money = fn ($v) => 'MWK '.number_format((float) $v, 2);
     $hours = fn ($v) => rtrim(rtrim(number_format((float) $v, 2), '0'), '.') ?: '0';
     $dash = fn ($v) => filled($v) ? $v : '-';
+    $claimedMonth = $report->monthChosen && ! $report->paidBasis;
     $claimsN = fn ($n) => $n.' '.($n === 1 ? 'claim' : 'claims');
-    $daysBased = fn ($v, $n) => $v === null ? '-' : $hours($v).' days, based on '.$claimsN($n);
+    $daysBased = fn ($v, $n) => $v === null ? '-' : \App\Services\Days::label(round((float) $v, 2)).', based on '.$claimsN($n);
     $statusRows = fn ($rows) => $rows->map(fn ($row) => ['label' => $row['status'], 'value' => $row['claims'], 'text' => (string) $row['claims']])->all();
     // A short section stays on one page with its heading; a long list may split but never strands its heading.
     $keep = fn ($rows) => $rows <= 12 ? 'keep' : '';
@@ -90,7 +91,7 @@
 
 @elseif ($report->role === 'hod')
     @if ($b['open_note'])
-        <p class="note">Month means is set to month paid, so the waiting figures and lists show all claims waiting now, not only those of the month.</p>
+        <p class="note">Filter by is set to month paid, so the waiting figures and lists show all claims waiting now, not only those of the month.</p>
     @endif
     <div class="keep">
         <h2>Headline figures</h2>
@@ -98,7 +99,7 @@
             <tr><td class="label">Claims waiting for the HOD</td><td class="value">{{ $b['waiting']->count() }} ({{ $money($b['waiting_amount']) }})</td></tr>
             <tr><td class="label">Claims in the department</td><td class="value">{{ $b['totals']['claims'] }}@if ($note = $changeNote($b['change'], 'claims'))<span class="chg">{{ $note }}</span>@endif</td></tr>
             <tr><td class="label">Total hours</td><td class="value">{{ $hours($b['totals']['hours']) }}</td></tr>
-            <tr><td class="label">Total amount</td><td class="value">{{ $money($b['totals']['amount']) }}@if ($note = $changeNote($b['change'], 'amount'))<span class="chg">{{ $note }}</span>@endif</td></tr>
+            <tr><td class="label">Total amount (excluding rejected claims)</td><td class="value">{{ $money($b['totals']['amount']) }}@if ($note = $changeNote($b['change'], 'amount'))<span class="chg">{{ $note }}</span>@endif</td></tr>
             <tr><td class="label">Rejections</td><td class="value">{{ $b['rejection_count'] }}</td></tr>
             <tr><td class="label">Average days from submitted to paid</td><td class="value">{{ $daysBased($b['average_days_to_paid'], $b['average_days_to_paid_count']) }}</td></tr>
         </table>
@@ -150,6 +151,7 @@
 
     <div>
         <h2>Per lecturer, by status</h2>
+        <p class="note" style="margin-bottom: 4px;">Lecturer totals leave out rejected claims. Their rejected rows are shown for information.</p>
         @if ($b['per_lecturer']->isEmpty())
             <p class="note">No claims match these filters.</p>
         @else
@@ -187,7 +189,7 @@
 
 @elseif ($report->role === 'dean')
     @if ($b['open_note'])
-        <p class="note">Month means is set to month paid, so the claims still with the HOD, Dean or Finance, the oldest waiting list and the committed amounts show all current claims, not only those of the month.</p>
+        <p class="note">Filter by is set to month paid, so the claims still with the HOD, Dean or Finance, the oldest waiting list and the committed amounts show all current claims, not only those of the month.</p>
     @endif
     <div class="keep">
         <h2>Headline figures</h2>
@@ -195,7 +197,7 @@
             <tr><td class="label">Claims waiting for the Dean</td><td class="value">{{ $b['waiting_total'] }} ({{ $money($b['waiting_amount']) }})</td></tr>
             <tr><td class="label">Claims in the school</td><td class="value">{{ $b['totals']['claims'] }}@if ($note = $changeNote($b['change'], 'claims'))<span class="chg">{{ $note }}</span>@endif</td></tr>
             <tr><td class="label">Total hours</td><td class="value">{{ $hours($b['totals']['hours']) }}</td></tr>
-            <tr><td class="label">Total amount</td><td class="value">{{ $money($b['totals']['amount']) }}@if ($note = $changeNote($b['change'], 'amount'))<span class="chg">{{ $note }}</span>@endif</td></tr>
+            <tr><td class="label">Total amount (excluding rejected claims)</td><td class="value">{{ $money($b['totals']['amount']) }}@if ($note = $changeNote($b['change'], 'amount'))<span class="chg">{{ $note }}</span>@endif</td></tr>
             <tr><td class="label">Rejections</td><td class="value">{{ $b['rejection_count'] }}</td></tr>
         </table>
     </div>
@@ -254,6 +256,7 @@
 
     <div class="{{ $keep($b['departments']->count()) }}">
         <h2>Per department</h2>
+        <p class="note" style="margin-bottom: 4px;">Amounts leave out rejected claims.</p>
         <x-report-bars
             caption="Amount per department, largest first, in MWK"
             :rows="$b['departments']->sortByDesc('amount')->map(fn ($row) => ['label' => $row['department'], 'value' => $row['amount'], 'text' => $money($row['amount'])])->values()->all()" />
@@ -274,7 +277,7 @@
 
 @elseif ($report->role === 'finance')
     @if ($b['open_note'])
-        <p class="note">Month means is set to month paid, so the payment backlog and its list show all claims awaiting payment now, not only those of the month.</p>
+        <p class="note">Filter by is set to month paid, so the payment backlog and its list show all claims awaiting payment now, not only those of the month.</p>
     @endif
     <div class="keep">
         <h2>Payment backlog (approved by the Dean, unpaid)</h2>

@@ -33,7 +33,7 @@
         </div>
 
         <div>
-            <label for="basis" class="block text-xs font-medium text-gray-500 mb-1">Month means</label>
+            <label for="basis" class="block text-xs font-medium text-gray-500 mb-1">Filter by</label>
             <select id="basis" name="basis" class="{{ $field }}">
                 <option value="claimed" @selected(! $filters->paidBasis())>Month claimed for</option>
                 <option value="paid" @selected($filters->paidBasis())>Month paid</option>
@@ -57,8 +57,10 @@
             <a href="{{ route('reports.show') }}" class="min-h-11 inline-flex items-center text-sm text-gray-500 px-2">Clear</a>
         </div>
     </form>
+    <p class="text-xs text-gray-500 -mt-2 px-1">A claim for August paid in October shows under August with "Month claimed for" and under October with "Month paid".</p>
 
     <div class="bg-white rounded-xl p-5 sm:p-6 border border-gray-100 overflow-x-auto">
+        <p class="text-sm font-medium text-gray-800 mb-3">{{ $report->filterSentence }}</p>
         @include('reports.partials.content', ['report' => $report])
     </div>
 

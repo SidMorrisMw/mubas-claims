@@ -21,5 +21,8 @@ final class ReportData
         public readonly array $filterSummary,
         public readonly array $body,
         public readonly Carbon $generatedAt,
+        public readonly string $filterSentence = '',
+        public readonly bool $paidBasis = false,
+        public readonly bool $monthChosen = false,
     ) {}
 }

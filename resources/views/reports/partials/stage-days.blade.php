@@ -10,6 +10,6 @@
             'value' => $value,
             'text' => $value === null
                 ? '- (no completed claims)'
-                : rtrim(rtrim(number_format((float) $value, 2), '0'), '.').' days, based on '.$b['stage_days_claims'][$label].' '.($b['stage_days_claims'][$label] === 1 ? 'claim' : 'claims'),
+                : \App\Services\Days::label(round((float) $value, 2)).', based on '.$b['stage_days_claims'][$label].' '.($b['stage_days_claims'][$label] === 1 ? 'claim' : 'claims'),
         ])->values()->all()" />
 </div>
