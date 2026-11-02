@@ -32,6 +32,17 @@
         </div>
     @endunless
 
+    @if (! empty($deadlineBanner))
+        <div class="bg-amber-50 border border-amber-100 rounded-xl px-4 py-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3" data-deadline-banner="{{ $deadlineBanner['late'] ? 'late' : 'due' }}">
+            @if ($deadlineBanner['late'])
+                <p class="text-sm text-amber-800">Your {{ $deadlineBanner['month'] }} claim is not submitted yet. The usual date was {{ $deadlineBanner['deadline'] }}, but you can still submit it now so your Head of Department can pass it on.</p>
+            @else
+                <p class="text-sm text-amber-800">Your {{ $deadlineBanner['month'] }} claim is not submitted yet. Submit it by {{ $deadlineBanner['deadline'] }} so your Head of Department can pass it on.</p>
+            @endif
+            <a href="{{ $deadlineBanner['url'] }}" class="inline-flex items-center justify-center min-h-11 px-4 bg-[#1c1669] hover:bg-[#15114f] text-white text-sm font-semibold rounded-md transition-colors shrink-0">Start claim</a>
+        </div>
+    @endif
+
     @if (session('timetable_notice'))
         <div class="bg-amber-50 border border-amber-100 text-amber-800 text-sm rounded-xl px-4 py-3">
             {{ session('timetable_notice') }}

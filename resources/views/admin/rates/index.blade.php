@@ -45,6 +45,22 @@
             </div>
             <button type="submit" class="min-h-11 bg-[#1c1669] hover:bg-[#15114f] text-white text-sm font-semibold px-5 rounded-md transition cursor-pointer">Save</button>
         </form>
+
+        <p class="text-sm text-gray-500 mt-6">Claim forms should reach the Registrar by this day of the month (1 to 28). Lecturers with an unsubmitted claim for last month are reminded before it.</p>
+
+        <form method="POST" action="{{ route('admin.rates.claimDeadlineDay.update') }}" class="mt-4 flex flex-col sm:flex-row sm:items-end gap-3">
+            @csrf
+            @method('PATCH')
+            <div class="space-y-1.5 sm:w-56">
+                <label for="claim_deadline_day" class="text-sm text-gray-700 block">Claim deadline (day of month)</label>
+                <input type="number" step="1" min="1" max="28" id="claim_deadline_day" name="claim_deadline_day" value="{{ old('claim_deadline_day', $claimDeadlineDay) }}" required
+                    class="w-full min-h-11 bg-[#eef1f8] border border-transparent rounded-md px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-[#1c1669]/25 focus:border-[#1c1669]/40 transition">
+                @error('claim_deadline_day')
+                    <p class="text-sm text-red-600">{{ $message }}</p>
+                @enderror
+            </div>
+            <button type="submit" class="min-h-11 bg-[#1c1669] hover:bg-[#15114f] text-white text-sm font-semibold px-5 rounded-md transition cursor-pointer">Save</button>
+        </form>
     </section>
 
     <section class="bg-white rounded-xl border border-gray-100 p-5 sm:p-6">

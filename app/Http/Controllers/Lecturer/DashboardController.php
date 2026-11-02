@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Lecturer;
 
 use App\Http\Controllers\Controller;
 use App\Models\Claim;
+use App\Services\ClaimDeadlineNudge;
 use App\Services\LecturerClaimsOverviewBuilder;
 use App\Services\LecturerDashboardService;
 use Illuminate\Http\RedirectResponse;
@@ -20,6 +21,7 @@ class DashboardController extends Controller
     public function __construct(
         protected LecturerDashboardService $dashboard,
         protected LecturerClaimsOverviewBuilder $overview,
+        protected ClaimDeadlineNudge $deadlineNudge,
     ) {}
 
     public function index(Request $request): View
@@ -33,6 +35,7 @@ class DashboardController extends Controller
             'data' => $this->dashboard->build($request->user(), q: $q, status: $status),
             // The summary is the lecturer's whole picture: it ignores the list's search and filter.
             'overview' => $this->overview->build($request->user()),
+            'deadlineBanner' => $this->deadlineNudge->bannerFor($request->user()),
             'q' => $q,
             'status' => $status,
         ]);

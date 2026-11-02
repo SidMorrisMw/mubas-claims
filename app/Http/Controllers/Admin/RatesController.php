@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Admin;
 use App\Enums\Qualification;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\StoreHourlyRateRequest;
+use App\Http\Requests\Admin\UpdateClaimDeadlineDayRequest;
 use App\Http\Requests\Admin\UpdateRemindAfterDaysRequest;
 use App\Http\Requests\Admin\UpdateScriptsPerHourRequest;
 use App\Models\AppSetting;
@@ -38,6 +39,7 @@ class RatesController extends Controller
             'history' => $history,
             'scriptsPerHour' => AppSetting::scriptsPerHour(),
             'remindAfterDays' => AppSetting::remindAfterDays(),
+            'claimDeadlineDay' => AppSetting::claimDeadlineDay(),
         ]);
     }
 
@@ -64,6 +66,18 @@ class RatesController extends Controller
         $this->audit->record('settings.remind_after_days', 'Changed remind after (days)', null, ['old' => $old, 'new' => $new]);
 
         return redirect()->route('admin.rates.index')->with('success', 'Reminder setting updated.');
+    }
+
+    public function updateClaimDeadlineDay(UpdateClaimDeadlineDayRequest $request): RedirectResponse
+    {
+        $old = AppSetting::claimDeadlineDay();
+        $new = (int) $request->validated('claim_deadline_day');
+
+        AppSetting::set(AppSetting::CLAIM_DEADLINE_DAY, (string) $new, Auth::id());
+
+        $this->audit->record('settings.claim_deadline_day', 'Changed claim submission deadline day', null, ['old' => $old, 'new' => $new]);
+
+        return redirect()->route('admin.rates.index')->with('success', 'Claim deadline day updated.');
     }
 
     public function store(StoreHourlyRateRequest $request): RedirectResponse

@@ -1,6 +1,7 @@
 <?php
 
 use App\Console\Commands\RefreshTimetableSessions;
+use App\Console\Commands\RemindClaimDeadline;
 use App\Console\Commands\RemindStalledClaims;
 use App\Console\Commands\SyncTimetableData;
 use App\Services\TimetableFreshnessPolicy;
@@ -17,6 +18,9 @@ Schedule::command(SyncTimetableData::class)->daily();
 
 // Remind approvers (one digest each) and lecturers about claims stalled at a stage.
 Schedule::command(RemindStalledClaims::class)->dailyAt('08:00')->timezone('Africa/Blantyre');
+
+// Nudge lecturers who have not submitted last month's claim, 7 and 2 days before the deadline day.
+Schedule::command(RemindClaimDeadline::class)->dailyAt('08:00')->timezone('Africa/Blantyre');
 
 // Tier 3: keep cached class-timetable sessions warm. Cadence tracks how
 // settled the current semester is — evaluated fresh on every scheduler

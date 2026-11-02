@@ -16,6 +16,10 @@ class AppSetting extends Model
 
     public const DEFAULT_REMIND_AFTER_DAYS = 7;
 
+    public const CLAIM_DEADLINE_DAY = 'claim_deadline_day';
+
+    public const DEFAULT_CLAIM_DEADLINE_DAY = 15;
+
     protected $primaryKey = 'key';
 
     public $incrementing = false;
@@ -50,5 +54,13 @@ class AppSetting extends Model
         $value = (int) static::get(self::REMIND_AFTER_DAYS);
 
         return $value >= 1 ? $value : self::DEFAULT_REMIND_AFTER_DAYS;
+    }
+
+    /** Day of the month by which a month's claim should reach the Registrar. Always 1 to 28, so it exists in every month. */
+    public static function claimDeadlineDay(): int
+    {
+        $value = (int) static::get(self::CLAIM_DEADLINE_DAY);
+
+        return $value >= 1 && $value <= 28 ? $value : self::DEFAULT_CLAIM_DEADLINE_DAY;
     }
 }
