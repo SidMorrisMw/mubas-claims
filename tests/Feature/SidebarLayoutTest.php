@@ -36,6 +36,7 @@ class SidebarLayoutTest extends TestCase
         preg_match('/<aside id="sidebarMenu"[^>]*class="([^"]*)"/', $html, $aside);
         $this->assertStringContainsString('flex-col', $aside[1]);
         $this->assertStringContainsString('h-screen', $aside[1]);
+        $this->assertStringContainsString('h-dvh', $aside[1]);
         $this->assertStringNotContainsString('overflow-y-auto', $aside[1]);
         $this->assertStringNotContainsString('max-height', $html);
 
@@ -46,6 +47,33 @@ class SidebarLayoutTest extends TestCase
         $this->assertStringContainsString('href="'.route('profile.edit').'"', $bottom[1]);
         $this->assertStringContainsString($user->email, $bottom[1]);
         $this->assertStringContainsString('Sign out', $bottom[1]);
+        $this->assertStringContainsString('safe-area-inset-bottom', $bottom[0]);
+    }
+
+    public function test_mobile_top_bar_uses_the_local_crest_in_a_white_badge(): void
+    {
+        $user = User::factory()->create(['role' => UserRole::Lecturer, 'department_code' => 'CS']);
+
+        $html = $this->actingAs($user)->get(route('lecturer.dashboard'))->assertOk()->getContent();
+
+        $this->assertSame(1, preg_match('#<header class="md:hidden[^"]*">(.*?)</header>#s', $html, $header));
+        $this->assertStringContainsString('bg-white rounded-full', $header[1]);
+        $this->assertStringContainsString(asset('images/MUBAS new logo.png'), $header[1]);
+        $this->assertStringContainsString('h-9 w-9', $header[1]);
+        $this->assertStringNotContainsString('accommodation.mubas.ac.mw', $html);
+    }
+
+    public function test_no_view_references_a_remote_logo_url(): void
+    {
+        foreach (new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator(resource_path('views'))) as $file) {
+            if ($file->isFile()) {
+                $this->assertDoesNotMatchRegularExpression(
+                    '#<img[^>]+src="https?://#i',
+                    file_get_contents($file->getPathname()),
+                    $file->getPathname().' has a remote image'
+                );
+            }
+        }
     }
 
     #[DataProvider('roles')]

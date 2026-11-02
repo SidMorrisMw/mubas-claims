@@ -23,36 +23,35 @@
 
     <header class="md:hidden w-full bg-[#1c1669] text-white px-4 py-3 flex items-center justify-between shadow-sm z-40 sticky top-0">
         <div class="flex items-center gap-2.5">
-            <img src="https://accommodation.mubas.ac.mw/images/logo-white.png" alt="MUBAS" class="h-7 w-auto object-contain">
-            <span class="text-sm font-semibold">{{ $title ?? 'Payment Claims' }}</span>
+            <div class="bg-white rounded-full p-0.5 shrink-0 h-9 w-9 flex items-center justify-center">
+                <img src="{{ asset('images/MUBAS new logo.png') }}" alt="MUBAS Crest" class="h-8 w-8 object-contain">
+            </div>
+            <span class="text-sm font-semibold truncate">{{ $title ?? 'Payment Claims' }}</span>
         </div>
         <button type="button" data-drawer-open class="min-w-11 min-h-11 flex items-center justify-center cursor-pointer" aria-label="Open navigation menu" aria-controls="sidebarMenu" aria-expanded="false">
             <span class="material-symbols-outlined text-2xl block">menu</span>
         </button>
     </header>
 
-    <aside id="sidebarMenu" role="dialog" aria-modal="true" aria-label="Navigation" class="fixed inset-y-0 left-0 transform -translate-x-full md:translate-x-0 md:sticky md:top-0 transition-transform duration-300 z-50 w-64 xl:w-72 bg-[#1c1669] text-white flex flex-col shrink-0 h-screen">
-        <div class="flex justify-end md:hidden shrink-0 px-3 pt-3">
-            <button type="button" data-drawer-close class="min-w-11 min-h-11 flex items-center justify-center text-white/70 hover:text-white cursor-pointer" aria-label="Close navigation menu">
-                <span class="material-symbols-outlined">close</span>
-            </button>
-        </div>
-
-        <div class="shrink-0 flex items-center gap-3 px-4 py-4 border-b border-white/10">
+    <aside id="sidebarMenu" role="dialog" aria-modal="true" aria-label="Navigation" class="fixed inset-y-0 left-0 transform -translate-x-full md:translate-x-0 md:sticky md:top-0 transition-transform duration-300 z-50 w-64 xl:w-72 bg-[#1c1669] text-white flex flex-col shrink-0 h-screen supports-[height:100dvh]:h-dvh">
+        <div class="shrink-0 flex items-center gap-3 px-4 py-3 md:py-4 border-b border-white/10">
             <div class="bg-white rounded-full p-1 shrink-0 h-12 w-12 flex items-center justify-center">
                 <img src="{{ asset('images/MUBAS new logo.png') }}" alt="MUBAS Crest" class="h-10 w-10 object-contain">
             </div>
-            <div class="min-w-0">
+            <div class="min-w-0 flex-1">
                 <p class="text-xs uppercase tracking-widest font-bold text-blue-100">Payment Claims</p>
                 <p class="text-[11px] text-blue-200/70 mt-0.5 truncate">{{ $user->role->label() }}</p>
             </div>
+            <button type="button" data-drawer-close class="md:hidden -mr-2 min-w-11 min-h-11 flex items-center justify-center text-white/70 hover:text-white cursor-pointer" aria-label="Close navigation menu">
+                <span class="material-symbols-outlined">close</span>
+            </button>
         </div>
 
         <nav class="flex-1 min-h-0 overflow-y-auto space-y-1 px-3 py-3">
             @include('layouts.partials.nav')
         </nav>
 
-        <div class="shrink-0 border-t border-white/10 p-3 space-y-2">
+        <div class="shrink-0 border-t border-white/10 p-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] space-y-2">
             <a href="{{ route('profile.edit') }}" class="flex items-center gap-3 min-h-11 px-3 py-2 rounded-md transition hover:bg-white/10">
                 <span class="w-9 h-9 shrink-0 bg-white/10 rounded-full flex items-center justify-center text-sm font-semibold">{{ $initials }}</span>
                 <span class="min-w-0 flex-1">
