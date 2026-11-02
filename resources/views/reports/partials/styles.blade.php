@@ -10,4 +10,21 @@
     .report table.figures td.label { width: 60%; background: #f9fafb; }
     .report table.figures td.value { font-weight: bold; text-align: right; }
     .report tr.total td { font-weight: bold; background: #f3f4f6; }
+
+    /* Bars: tables and inline sizes only, so the page and the PDF match. One navy; amber only for a warning bar. */
+    .report .rb-wrap { margin: 6px 0 10px; }
+    .report .rb-caption { font-size: 10px; color: #6b7280; margin: 0 0 3px; }
+    .report table.rb { width: 100%; border-collapse: collapse; margin-top: 2px; }
+    .report table.rb td { border: 0; padding: 2px 4px; vertical-align: middle; }
+    .report table.rb-bars td.rb-label { width: 28%; }
+    .report table.rb-bars td.rb-track { width: 47%; border-left: 1px solid #9ca3af; }
+    .report table.rb-bars td.rb-val { width: 25%; text-align: right; white-space: nowrap; font-weight: bold; }
+    .report .rb-bar { background: #1c1669; height: 10px; }
+    .report .rb-bar.warn { background: #b45309; }
+    .report table.rb-columns td { text-align: center; }
+    .report table.rb-columns td.rb-cval { font-size: 9px; font-weight: bold; vertical-align: bottom; }
+    .report table.rb-columns td.rb-ccell { vertical-align: bottom; border-bottom: 1px solid #9ca3af; }
+    .report table.rb-columns .rb-bar { width: 60%; margin: 0 auto; }
+    .report table.rb-columns td.rb-clabel { font-size: 9px; color: #374151; }
+    .report p.rb-empty { margin: 6px 0; }
 </style>

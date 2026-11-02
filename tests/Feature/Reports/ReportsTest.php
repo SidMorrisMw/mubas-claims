@@ -498,4 +498,117 @@ class ReportsTest extends TestCase
             ->assertOk()
             ->assertSee(e(route('reports.pdf', ['semester' => 1, 'month' => '2026-10', 'basis' => 'paid', 'department' => 'CS'])), false);
     }
+
+    // Charts and honest labels
+
+    public function test_every_role_page_carries_its_charts_and_the_pdf_still_generates(): void
+    {
+        $this->claim($this->lecturer, 'paid', 30000, attributes: ['paid_at' => Carbon::now()->subDays(5)]);
+        $this->claim($this->lecturer, 'submitted', 12000);
+        $this->claim($this->lecturer, 'hod_approved', 8000);
+        $this->claim($this->lecturer, 'dean_approved', 9000, attributes: ['dean_at' => Carbon::now()->subDays(20)]);
+        $this->claim($this->lecturer, 'rejected', 5000);
+
+        $charts = [
+            'lecturer' => [$this->lecturer, ['Claims per status', 'Amount paid per month, in MWK']],
+            'hod' => [$this->hod, ['Claims per status', 'Amount paid per month, in MWK']],
+            'dean' => [$this->dean, ['Claims per stage', 'Average days per completed stage', 'Amount paid per month, in MWK', 'Amount per department, largest first, in MWK']],
+            'finance' => [$this->finance, ['Amount awaiting payment by age since Dean approval, in MWK', 'Amount paid per month, in MWK', 'Amount paid per department, largest first, in MWK']],
+        ];
+
+        foreach ($charts as $role => [$user, $captions]) {
+            $page = $this->actingAs($user)->get(route('reports.show'))->assertOk();
+
+            foreach ($captions as $caption) {
+                $page->assertSee($caption);
+            }
+            $page->assertSee('class="rb-bar', false)->assertDontSee('No data yet');
+
+            $pdf = $this->actingAs($user)->get(route('reports.pdf'));
+            $pdf->assertOk();
+            $this->assertStringStartsWith('application/pdf', $pdf->headers->get('Content-Type'), $role);
+            $this->assertStringStartsWith('%PDF', $pdf->getContent(), $role);
+        }
+    }
+
+    public function test_the_finance_backlog_chart_uses_the_warning_colour_only_for_the_oldest_bucket(): void
+    {
+        $this->claim($this->lecturer, 'dean_approved', 9000, attributes: ['dean_at' => Carbon::now()->subDays(20)]);
+
+        $html = $this->actingAs($this->finance)->get(route('reports.show'))->assertOk()->getContent();
+
+        $this->assertSame(1, substr_count($html, 'rb-bar warn'));
+        $this->assertMatchesRegularExpression('#15\+ days</td>\s*<td class="rb-track">\s*<div class="rb-bar warn"#', $html);
+    }
+
+    public function test_empty_selections_show_no_data_yet_and_the_paid_sections_do_not_vanish(): void
+    {
+        foreach ([$this->lecturer, $this->hod, $this->dean, $this->finance] as $user) {
+            $this->actingAs($user)->get(route('reports.show'))->assertOk()
+                ->assertSee('Paid by month paid')
+                ->assertSee('No data yet')
+                ->assertSee('Nothing has been paid in this selection.');
+        }
+
+        $this->actingAs($this->finance)->get(route('reports.show'))->assertSee('Paid by department');
+    }
+
+    public function test_averages_say_how_many_claims_they_are_based_on(): void
+    {
+        $this->claim($this->lecturer, 'paid', 30000, attributes: ['paid_at' => Carbon::now()->subDays(5)]);
+        $this->claim($this->lecturer, 'paid', 20000, '2026-10-11', attributes: ['paid_at' => Carbon::now()->subDays(4)]);
+
+        $this->assertSame(2, $this->report($this->lecturer)['average_days_to_paid_count']);
+        $this->assertSame(2, $this->report($this->hod)['average_days_to_paid_count']);
+        $this->assertSame(2, $this->report($this->dean)['stage_days_claims']['HOD']);
+
+        $this->actingAs($this->lecturer)->get(route('reports.show'))->assertSee('based on 2 claims');
+        $this->actingAs($this->hod)->get(route('reports.show'))->assertSee('based on 2 claims');
+        $this->actingAs($this->dean)->get(route('reports.show'))
+            ->assertSee('based on 2 claims')
+            ->assertSee('Counts completed stages only');
+    }
+
+    public function test_a_stage_with_no_completed_claims_says_so_instead_of_showing_zero(): void
+    {
+        $this->claim($this->lecturer, 'hod_approved', 12000);
+
+        $this->assertSame(0, $this->report($this->dean)['stage_days_claims']['Finance']);
+        $this->actingAs($this->dean)->get(route('reports.show'))->assertOk()->assertSee('No completed claims');
+    }
+
+    public function test_the_hod_rejection_line_counts_rejections_and_those_with_a_reason(): void
+    {
+        $claim = $this->claim($this->lecturer, 'rejected', 5000);
+        ClaimApproval::create([
+            'claim_id' => $claim->id, 'approver_id' => $this->hod->id, 'stage' => ApprovalStage::Hod,
+            'decision' => ApprovalDecision::Rejected, 'decided_at' => Carbon::now()->subDays(1), 'comment' => null,
+        ]);
+
+        $this->actingAs($this->hod)->get(route('reports.show'))->assertOk()->assertSee('2 rejections, 1 with a recorded reason.');
+    }
+
+    public function test_the_month_paid_basis_explains_that_open_claim_sections_ignore_the_month(): void
+    {
+        $this->claim($this->lecturer, 'submitted', 12000);
+        $query = ['month' => '2026-10', 'basis' => 'paid'];
+
+        foreach ([$this->hod, $this->dean, $this->finance] as $user) {
+            $this->actingAs($user)->get(route('reports.show', $query))->assertOk()
+                ->assertSee('Month means is set to month paid')
+                ->assertSee('not only those of the month');
+            $this->actingAs($user)->get(route('reports.show', ['month' => '2026-10']))->assertDontSee('Month means is set to month paid');
+            $this->actingAs($user)->get(route('reports.show', ['basis' => 'paid']))->assertDontSee('Month means is set to month paid');
+        }
+    }
+
+    public function test_the_pdf_generates_with_the_month_paid_basis_and_empty_data(): void
+    {
+        foreach ([$this->lecturer, $this->hod, $this->dean, $this->finance] as $user) {
+            $response = $this->actingAs($user)->get(route('reports.pdf', ['month' => '2026-10', 'basis' => 'paid']));
+
+            $response->assertOk();
+            $this->assertStringStartsWith('%PDF', $response->getContent());
+        }
+    }
 }

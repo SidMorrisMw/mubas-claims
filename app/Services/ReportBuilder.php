@@ -106,6 +106,7 @@ class ReportBuilder
             'paid_amount' => (float) $paid->sum('total_amount'),
             'pending_amount' => (float) $pending->sum('total_amount'),
             'average_days_to_paid' => $this->averageDaysToPaid($paid),
+            'average_days_to_paid_count' => $this->averageDaysToPaidCount($paid),
             'last_payment' => $last ? [
                 'amount' => (float) $last->total_amount,
                 'paid_on' => $last->paid_at->timezone(ClaimDay::TIMEZONE)->format('j M Y'),
@@ -184,6 +185,8 @@ class ReportBuilder
                 ->sortBy([['oldest_days', 'desc'], ['lecturer', 'asc']])->values(),
             'by_status' => $this->statusRows($this->statusCounts($this->scope($user, $f))),
             'average_days_to_paid' => $this->averageDaysToPaid($paid),
+            'average_days_to_paid_count' => $this->averageDaysToPaidCount($paid),
+            'open_note' => $this->openNote($f),
             'paid_by_month' => $this->paidByMonth($paid),
             'per_lecturer' => $perLecturer,
             'totals' => [
@@ -242,6 +245,8 @@ class ReportBuilder
 
         $paidClaims = $this->scope($user, $f)->where('claims.status', ClaimStatus::Paid->value)->select('claims.*')->get();
 
+        $stageAverages = $this->stageAverages($this->scope($user, $f));
+
         return [
             'stages' => [
                 'With the HOD' => $open->get('submitted', 0),
@@ -251,7 +256,9 @@ class ReportBuilder
             ],
             'waiting_total' => $oldest->count(),
             'oldest' => $oldest->take(self::WAITING_LIST_LIMIT)->values(),
-            'stage_days' => $this->stageAverages($this->scope($user, $f)),
+            'stage_days' => $stageAverages['days'],
+            'stage_days_claims' => $stageAverages['claims'],
+            'open_note' => $this->openNote($f),
             'committed' => $committed,
             'committed_total' => (float) $committed->sum('amount'),
             'hours_by_type' => $this->hoursByType($this->scope($user, $f)),
@@ -311,6 +318,7 @@ class ReportBuilder
             ->sortBy('department', SORT_NATURAL | SORT_FLAG_CASE)->values();
 
         return [
+            'open_note' => $this->openNote($f),
             'backlog_count' => $backlog->count(),
             'backlog_amount' => (float) $backlog->sum('amount'),
             'buckets' => $buckets,
@@ -493,6 +501,12 @@ class ReportBuilder
         return $days->isEmpty() ? null : round((float) $days->avg(), 1);
     }
 
+    /** How many claims averageDaysToPaid() is based on. */
+    protected function averageDaysToPaidCount(Collection $paid): int
+    {
+        return $paid->filter(fn (Claim $c) => $c->paid_at && $c->submitted_at)->count();
+    }
+
     /**
      * Paid claims by the Blantyre month they were paid in, oldest first.
      *
@@ -566,7 +580,7 @@ class ReportBuilder
      * approval, then to the Dean's, then to payment. A claim counts toward
      * a stage only if it has both ends of it; null when none do.
      *
-     * @return array<string, float|null>
+     * @return array{days: array<string, float|null>, claims: array<string, int>}
      */
     protected function stageAverages(Builder $claims): array
     {
@@ -587,14 +601,29 @@ class ReportBuilder
                 return $from && $to ? max(0, ($to->getTimestamp() - $from->getTimestamp()) / 86400) : null;
             })->filter(fn ($d) => $d !== null);
 
-            return $days->isEmpty() ? null : round((float) $days->avg(), 1);
+            return ['days' => $days->isEmpty() ? null : round((float) $days->avg(), 1), 'claims' => $days->count()];
         };
 
-        return [
+        $stages = [
             'HOD' => $average(fn ($c, $d) => [$c->submitted_at, $d->get('hod')]),
             'Dean' => $average(fn ($c, $d) => [$d->get('hod'), $d->get('dean')]),
             'Finance' => $average(fn ($c, $d) => [$d->get('dean'), $c->paid_at]),
         ];
+
+        return [
+            'days' => array_map(fn (array $stage) => $stage['days'], $stages),
+            'claims' => array_map(fn (array $stage) => $stage['claims'], $stages),
+        ];
+    }
+
+    /**
+     * Whether the open-claim sections (waiting lists, backlog) ignore the
+     * month: they do when "Month means" is month paid, since unpaid claims
+     * have no payment month.
+     */
+    protected function openNote(ReportFilters $f): bool
+    {
+        return $f->month !== null && $f->paidBasis();
     }
 
     protected function approvedAtSql(ApprovalStage $stage): string

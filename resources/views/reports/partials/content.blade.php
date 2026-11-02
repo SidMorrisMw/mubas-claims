@@ -5,6 +5,9 @@
     $hours = fn ($v) => rtrim(rtrim(number_format((float) $v, 2), '0'), '.') ?: '0';
     $dash = fn ($v) => filled($v) ? $v : '-';
     $days = fn ($v) => $v === null ? '-' : $hours($v).' days';
+    $claimsN = fn ($n) => $n.' '.($n === 1 ? 'claim' : 'claims');
+    $daysBased = fn ($v, $n) => $v === null ? '-' : $hours($v).' days, based on '.$claimsN($n);
+    $statusRows = fn ($rows) => $rows->map(fn ($row) => ['label' => $row['status'], 'value' => $row['claims'], 'text' => (string) $row['claims']])->all();
 @endphp
 
 @include('reports.partials.styles')
@@ -15,7 +18,7 @@
     <table class="figures">
         <tr><td class="label">Paid amount</td><td class="value">{{ $money($b['paid_amount']) }}</td></tr>
         <tr><td class="label">Pending amount (submitted or approved, not yet paid)</td><td class="value">{{ $money($b['pending_amount']) }}</td></tr>
-        <tr><td class="label">Average days from submitted to paid</td><td class="value">{{ $days($b['average_days_to_paid']) }}</td></tr>
+        <tr><td class="label">Average days from submitted to paid</td><td class="value">{{ $daysBased($b['average_days_to_paid'], $b['average_days_to_paid_count']) }}</td></tr>
         <tr><td class="label">Last payment</td><td class="value">
             @if ($b['last_payment'])
                 {{ $money($b['last_payment']['amount']) }} on {{ $b['last_payment']['paid_on'] }}, payment reference {{ $dash($b['last_payment']['payment_reference']) }}
@@ -26,6 +29,7 @@
     </table>
 
     <h2>Claims by status</h2>
+    <x-report-bars caption="Claims per status" :rows="$statusRows($b['by_status'])" />
     @if ($b['by_status']->isEmpty())
         <p class="note">No claims match these filters.</p>
     @else
@@ -39,17 +43,7 @@
         </table>
     @endif
 
-    @if ($b['paid_by_month']->isNotEmpty())
-        <h2>Paid by month paid</h2>
-        <table>
-            <thead><tr><th>Month</th><th class="num">Claims</th><th class="num">Amount</th></tr></thead>
-            <tbody>
-            @foreach ($b['paid_by_month'] as $row)
-                <tr><td>{{ $row['month'] }}</td><td class="num">{{ $row['count'] }}</td><td class="num">{{ $money($row['amount']) }}</td></tr>
-            @endforeach
-            </tbody>
-        </table>
-    @endif
+    @include('reports.partials.paid-by-month', ['rows' => $b['paid_by_month']])
 
     <h2>Claims</h2>
     @if ($b['claims']->isEmpty())
@@ -69,6 +63,9 @@
     @endif
 
 @elseif ($report->role === 'hod')
+    @if ($b['open_note'])
+        <p class="note">Month means is set to month paid, so the waiting figures and lists show all claims waiting now, not only those of the month.</p>
+    @endif
     <h2>Headline figures</h2>
     <table class="figures">
         <tr><td class="label">Claims waiting for the HOD</td><td class="value">{{ $b['waiting']->count() }} ({{ $money($b['waiting_amount']) }})</td></tr>
@@ -76,10 +73,11 @@
         <tr><td class="label">Total hours</td><td class="value">{{ $hours($b['totals']['hours']) }}</td></tr>
         <tr><td class="label">Total amount</td><td class="value">{{ $money($b['totals']['amount']) }}</td></tr>
         <tr><td class="label">Rejections</td><td class="value">{{ $b['rejection_count'] }}</td></tr>
-        <tr><td class="label">Average days from submitted to paid</td><td class="value">{{ $days($b['average_days_to_paid']) }}</td></tr>
+        <tr><td class="label">Average days from submitted to paid</td><td class="value">{{ $daysBased($b['average_days_to_paid'], $b['average_days_to_paid_count']) }}</td></tr>
     </table>
 
     <h2>Claims by status</h2>
+    <x-report-bars caption="Claims per status" :rows="$statusRows($b['by_status'])" />
     @if ($b['by_status']->isEmpty())
         <p class="note">No claims match these filters.</p>
     @else
@@ -121,17 +119,7 @@
         </table>
     @endif
 
-    @if ($b['paid_by_month']->isNotEmpty())
-        <h2>Paid by month paid</h2>
-        <table>
-            <thead><tr><th>Month</th><th class="num">Claims</th><th class="num">Amount</th></tr></thead>
-            <tbody>
-            @foreach ($b['paid_by_month'] as $row)
-                <tr><td>{{ $row['month'] }}</td><td class="num">{{ $row['count'] }}</td><td class="num">{{ $money($row['amount']) }}</td></tr>
-            @endforeach
-            </tbody>
-        </table>
-    @endif
+    @include('reports.partials.paid-by-month', ['rows' => $b['paid_by_month']])
 
     <h2>Per lecturer, by status</h2>
     @if ($b['per_lecturer']->isEmpty())
@@ -154,7 +142,7 @@
     @endif
 
     <h2>Rejections</h2>
-    <p class="note" style="margin-bottom: 4px;">{{ $b['rejection_count'] }} {{ $b['rejection_count'] === 1 ? 'rejection' : 'rejections' }} recorded.</p>
+    <p class="note" style="margin-bottom: 4px;">{{ $b['rejection_count'] }} {{ $b['rejection_count'] === 1 ? 'rejection' : 'rejections' }}, {{ $b['rejections']->count() }} with a recorded reason.</p>
     @if ($b['rejections']->isNotEmpty())
         <table>
             <thead><tr><th>Reference</th><th>Lecturer</th><th>Rejected by</th><th>Date</th><th>Reason</th></tr></thead>
@@ -167,7 +155,11 @@
     @endif
 
 @elseif ($report->role === 'dean')
+    @if ($b['open_note'])
+        <p class="note">Month means is set to month paid, so the claims still with the HOD, Dean or Finance, the oldest waiting list and the committed amounts show all current claims, not only those of the month.</p>
+    @endif
     <h2>Claims at each stage</h2>
+    <x-report-bars caption="Claims per stage" :rows="collect($b['stages'])->map(fn ($count, $label) => ['label' => $label, 'value' => $count, 'text' => (string) $count])->values()->all()" />
     <table class="figures">
         @foreach ($b['stages'] as $label => $count)
             <tr><td class="label">{{ $label }}</td><td class="value">{{ $count }}</td></tr>
@@ -175,9 +167,14 @@
     </table>
 
     <h2>Average days per stage</h2>
+    <p class="note">Counts completed stages only: a claim is included in a stage once that stage has finished, so claims still waiting are not in these averages.</p>
+    <x-report-bars
+        caption="Average days per completed stage"
+        :empty-when-zero="false"
+        :rows="collect($b['stage_days'])->map(fn ($value, $label) => ['label' => $label, 'value' => $value, 'text' => $value === null ? 'No completed claims' : $daysBased($value, $b['stage_days_claims'][$label])])->values()->all()" />
     <table class="figures">
         @foreach ($b['stage_days'] as $label => $value)
-            <tr><td class="label">{{ $label }}</td><td class="value">{{ $days($value) }}</td></tr>
+            <tr><td class="label">{{ $label }}</td><td class="value">{{ $value === null ? '-' : $daysBased($value, $b['stage_days_claims'][$label]) }}</td></tr>
         @endforeach
     </table>
 
@@ -218,19 +215,12 @@
         @endforeach
     </table>
 
-    @if ($b['paid_by_month']->isNotEmpty())
-        <h2>Paid by month paid</h2>
-        <table>
-            <thead><tr><th>Month</th><th class="num">Claims</th><th class="num">Amount</th></tr></thead>
-            <tbody>
-            @foreach ($b['paid_by_month'] as $row)
-                <tr><td>{{ $row['month'] }}</td><td class="num">{{ $row['count'] }}</td><td class="num">{{ $money($row['amount']) }}</td></tr>
-            @endforeach
-            </tbody>
-        </table>
-    @endif
+    @include('reports.partials.paid-by-month', ['rows' => $b['paid_by_month']])
 
     <h2>Per department</h2>
+    <x-report-bars
+        caption="Amount per department, largest first, in MWK"
+        :rows="$b['departments']->sortByDesc('amount')->map(fn ($row) => ['label' => $row['department'], 'value' => $row['amount'], 'text' => $money($row['amount'])])->values()->all()" />
     @if ($b['departments']->isEmpty())
         <p class="note">No claims match these filters.</p>
     @else
@@ -246,7 +236,13 @@
     @endif
 
 @elseif ($report->role === 'finance')
+    @if ($b['open_note'])
+        <p class="note">Month means is set to month paid, so the payment backlog and its list show all claims awaiting payment now, not only those of the month.</p>
+    @endif
     <h2>Payment backlog (approved by the Dean, unpaid)</h2>
+    <x-report-bars
+        caption="Amount awaiting payment by age since Dean approval, in MWK"
+        :rows="collect($b['buckets'])->map(fn ($bucket, $label) => ['label' => $label, 'value' => $bucket['amount'], 'text' => $money($bucket['amount']).' ('.$claimsN($bucket['count']).')', 'warn' => $label === \App\Services\ReportBuilder::BACKLOG_BUCKETS[2]])->values()->all()" />
     <table class="figures">
         <tr><td class="label">Claims awaiting payment</td><td class="value">{{ $b['backlog_count'] }}</td></tr>
         <tr><td class="label">Total awaiting payment</td><td class="value">{{ $money($b['backlog_amount']) }}</td></tr>
@@ -280,18 +276,15 @@
         <tr><td class="label">Total paid</td><td class="value">{{ $money($b['paid_amount']) }}</td></tr>
     </table>
 
-    @if ($b['paid_by_month']->isNotEmpty())
-        <h2>Paid by month paid</h2>
-        <table>
-            <thead><tr><th>Month</th><th class="num">Claims</th><th class="num">Amount</th></tr></thead>
-            <tbody>
-            @foreach ($b['paid_by_month'] as $row)
-                <tr><td>{{ $row['month'] }}</td><td class="num">{{ $row['count'] }}</td><td class="num">{{ $money($row['amount']) }}</td></tr>
-            @endforeach
-            </tbody>
-        </table>
+    @include('reports.partials.paid-by-month', ['rows' => $b['paid_by_month']])
 
-        <h2>Paid by department</h2>
+    <h2>Paid by department</h2>
+    <x-report-bars
+        caption="Amount paid per department, largest first, in MWK"
+        :rows="$b['paid_by_department']->sortByDesc('amount')->map(fn ($row) => ['label' => $row['department'], 'value' => $row['amount'], 'text' => $money($row['amount'])])->values()->all()" />
+    @if ($b['paid_by_department']->isEmpty())
+        <p class="note">Nothing has been paid in this selection.</p>
+    @else
         <table>
             <thead><tr><th>Department</th><th class="num">Claims</th><th class="num">Amount</th></tr></thead>
             <tbody>
