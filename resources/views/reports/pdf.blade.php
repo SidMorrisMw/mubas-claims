@@ -35,7 +35,7 @@
             @foreach ($report->filterSummary as $label => $value){{ $label }}: {{ $value }}@if (! $loop->last) | @endif @endforeach
         </p>
         <p>{{ $report->filterSentence }}</p>
-        <p>Generated{{ $report->generatedAt->format('j F Y, H:i') }}</p>
+        <p>Generated {{ $report->generatedAt->format('j F Y, H:i') }}</p>
     </div>
 
     @include('reports.partials.content', ['report' => $report])

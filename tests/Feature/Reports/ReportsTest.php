@@ -682,6 +682,18 @@ class ReportsTest extends TestCase
         }
     }
 
+    public function test_the_report_header_puts_a_space_between_generated_and_the_date(): void
+    {
+        $this->actingAs($this->finance)->get(route('reports.show'))->assertOk()
+            ->assertSee('Generated 15 November 2026')->assertDontSee('Generated15');
+
+        $report = app(ReportBuilder::class)->build($this->finance, new ReportFilters);
+        $html = view('reports.pdf', ['report' => $report])->render();
+
+        $this->assertStringContainsString('Generated 15 November 2026', $html);
+        $this->assertStringNotContainsString('Generated15', $html);
+    }
+
     public function test_needs_attention_is_role_aware_and_hidden_when_there_is_nothing_to_flag(): void
     {
         foreach ([$this->lecturer, $this->hod, $this->dean, $this->finance] as $user) {
