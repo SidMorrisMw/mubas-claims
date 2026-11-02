@@ -1,5 +1,5 @@
 @php
-    $firstName = explode(' ', trim($data->user->name))[0] ?? $data->user->name;
+    $firstName = $data->user->firstName();
     $weeklyHoursDisplay = rtrim(rtrim(number_format($data->weeklyHours, 1), '0'), '.') ?: '0';
     $submittedClaim = session('claim_submitted') ? $data->claims->firstWhere('id', session('claim_submitted')) : null;
 

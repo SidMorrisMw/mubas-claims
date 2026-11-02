@@ -224,6 +224,50 @@ class User extends Authenticatable
         return $this->is_active !== false;
     }
 
+    /** Leading words that are a title, not a name (matched without the trailing dot, any case). */
+    protected const NAME_TITLES = ['mr', 'mrs', 'ms', 'miss', 'dr', 'prof', 'professor', 'eng', 'rev', 'hon', 'sir'];
+
+    /**
+     * The name to greet the user by: the first word that is not a title. A
+     * name made only of titles (or empty) falls back to the full name.
+     */
+    public function firstName(): string
+    {
+        return $this->nameWords()[0] ?? trim((string) $this->name);
+    }
+
+    /**
+     * Up to two capital letters for the avatar: the first letters of the
+     * first two words that are not titles. A name made only of titles falls
+     * back to the first two letters of the full name.
+     */
+    public function initials(): string
+    {
+        $words = array_slice($this->nameWords(), 0, 2);
+
+        if ($words === []) {
+            return mb_strtoupper(mb_substr(trim((string) $this->name), 0, 2));
+        }
+
+        return mb_strtoupper(implode('', array_map(fn (string $word) => mb_substr($word, 0, 1), $words)));
+    }
+
+    /**
+     * The words of the name once leading titles are dropped.
+     *
+     * @return list<string>
+     */
+    protected function nameWords(): array
+    {
+        $words = preg_split('/\s+/', trim((string) $this->name), -1, PREG_SPLIT_NO_EMPTY);
+
+        while ($words !== [] && in_array(strtolower(rtrim($words[0], '.')), self::NAME_TITLES, true)) {
+            array_shift($words);
+        }
+
+        return $words;
+    }
+
     public function isLecturer(): bool
     {
         return $this->role === UserRole::Lecturer;

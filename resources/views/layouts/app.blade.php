@@ -14,11 +14,7 @@
 
     @php
         $user = auth()->user();
-        $initials = collect(preg_split('/\s+/', trim($user->name)))
-            ->filter()
-            ->map(fn ($part) => strtoupper(substr($part, 0, 1)))
-            ->take(2)
-            ->implode('');
+        $initials = $user->initials();
     @endphp
 
     <header class="md:hidden w-full bg-[#1c1669] text-white px-4 py-3 flex items-center justify-between shadow-sm z-40 sticky top-0">

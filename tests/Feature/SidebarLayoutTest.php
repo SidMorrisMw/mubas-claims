@@ -105,4 +105,15 @@ class SidebarLayoutTest extends TestCase
         $this->assertDoesNotMatchRegularExpression('#href="'.preg_quote(route('profile.edit'), '#').'" class="[^"]*\sbg-white/10(\s|")#', $bottom[1]);
         $this->assertStringContainsString('href="'.route('profile.edit').'"', $bottom[1]);
     }
+
+    public function test_sidebar_avatar_initials_skip_the_title(): void
+    {
+        $user = User::factory()->create(['role' => UserRole::Lecturer, 'department_code' => 'CS', 'name' => 'Mr Giovannie Makondi']);
+
+        $html = $this->actingAs($user)->get(route('profile.edit'))->assertOk()->getContent();
+
+        $this->assertSame(1, preg_match('#</nav>\s*<div class="shrink-0 border-t[^"]*">(.*?)</aside>#s', $html, $bottom));
+        $this->assertMatchesRegularExpression('#rounded-full[^>]*>GM</span>#', $bottom[1]);
+        $this->assertStringNotContainsString('>MG</span>', $html);
+    }
 }
