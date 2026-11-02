@@ -1,7 +1,7 @@
 {{-- Plain CSS shared by the page and the PDF; dompdf has no flex, grid or Tailwind. --}}
 <style>
     .report { font-family: DejaVu Sans, Arial, sans-serif; font-size: 11px; color: #1f2937; }
-    .report h2 { font-size: 13px; color: #1c1669; margin: 18px 0 6px; padding-bottom: 3px; border-bottom: 1px solid #d1d5db; }
+    .report h2 { font-size: 13px; color: #1c1669; margin: 18px 0 6px; padding-bottom: 3px; border-bottom: 1px solid #d1d5db; page-break-after: avoid; }
     .report p.note { color: #6b7280; margin: 4px 0 0; }
     .report table { width: 100%; border-collapse: collapse; margin-top: 4px; }
     .report th { text-align: left; background: #eef1f8; color: #374151; font-weight: bold; padding: 5px 6px; border: 1px solid #d1d5db; }
@@ -27,4 +27,13 @@
     .report table.rb-columns .rb-bar { width: 60%; margin: 0 auto; }
     .report table.rb-columns td.rb-clabel { font-size: 9px; color: #374151; }
     .report p.rb-empty { margin: 6px 0; }
+
+    /* A heading, its chart and its table stay together on one page (PDF); a long list may split but never strands its heading. */
+    .report .keep { page-break-inside: avoid; }
+    .report thead { display: table-header-group; }
+    .report tr { page-break-inside: avoid; }
+    .report .attention { border: 1px solid #fcd34d; border-left: 4px solid #b45309; background: #fffbeb; padding: 6px 10px; margin: 6px 0 0; }
+    .report .attention p { margin: 2px 0; color: #1f2937; }
+    .report .attention p.attention-title { font-weight: bold; color: #92400e; }
+    .report .chg { display: block; font-weight: normal; font-size: 10px; color: #6b7280; }
 </style>

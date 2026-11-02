@@ -21,7 +21,7 @@
 @if (! $hasData)
     <p class="note rb-empty">{{ $emptyText }}</p>
 @elseif ($orientation === 'columns')
-    <table class="rb rb-columns">
+    <table class="rb rb-columns" style="width: {{ min(100, max(30, $rows->count() * 14)) }}%;">
         <tbody>
             <tr>
                 @foreach ($rows as $row)

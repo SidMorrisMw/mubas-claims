@@ -38,6 +38,21 @@ final class ReportFilters
         );
     }
 
+    /** The same filters one month earlier, or null when no month is chosen. */
+    public function previousMonth(): ?self
+    {
+        if ($this->month === null) {
+            return null;
+        }
+
+        return new self(
+            semester: $this->semester,
+            month: Carbon::parse($this->month.'-01')->subMonth()->format('Y-m'),
+            basis: $this->basis,
+            department: $this->department,
+        );
+    }
+
     public function paidBasis(): bool
     {
         return $this->basis === self::BASIS_PAID;

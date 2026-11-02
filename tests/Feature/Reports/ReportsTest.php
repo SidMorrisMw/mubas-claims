@@ -545,7 +545,7 @@ class ReportsTest extends TestCase
     {
         foreach ([$this->lecturer, $this->hod, $this->dean, $this->finance] as $user) {
             $this->actingAs($user)->get(route('reports.show'))->assertOk()
-                ->assertSee('Paid by month paid')
+                ->assertSee('Paid by month')
                 ->assertSee('No data yet')
                 ->assertSee('Nothing has been paid in this selection.');
         }
@@ -574,7 +574,7 @@ class ReportsTest extends TestCase
         $this->claim($this->lecturer, 'hod_approved', 12000);
 
         $this->assertSame(0, $this->report($this->dean)['stage_days_claims']['Finance']);
-        $this->actingAs($this->dean)->get(route('reports.show'))->assertOk()->assertSee('No completed claims');
+        $this->actingAs($this->dean)->get(route('reports.show'))->assertOk()->assertSee('(no completed claims)');
     }
 
     public function test_the_hod_rejection_line_counts_rejections_and_those_with_a_reason(): void
@@ -619,8 +619,179 @@ class ReportsTest extends TestCase
         foreach ([$this->lecturer, $this->hod, $this->dean, $this->finance] as $user) {
             $pdf = $this->actingAs($user)->get(route('reports.pdf'))->assertOk()->getContent();
 
-            // Whole DejaVu fonts made this about 880 KB; subsetted it is about 30 KB.
-            $this->assertLessThan(150000, strlen($pdf), $user->role->value.' report PDF is '.strlen($pdf).' bytes');
+            // Whole DejaVu fonts made this about 880 KB; subsetted it is about 30 KB, plus the small crest.
+            $this->assertLessThan(100000, strlen($pdf), $user->role->value.' report PDF is '.strlen($pdf).' bytes');
         }
+    }
+
+    // Masthead, needs attention, headline figures, change and tidy-up
+
+    public function test_the_masthead_carries_the_crest_on_the_page_and_in_every_pdf(): void
+    {
+        $this->claim($this->lecturer, 'paid', 30000, attributes: ['paid_at' => Carbon::now()->subDays(5)]);
+
+        foreach ([$this->lecturer, $this->hod, $this->dean, $this->finance] as $user) {
+            $this->actingAs($user)->get(route('reports.show'))->assertOk()
+                ->assertSee(asset('images/MUBAS new logo-pdf.png'), false);
+
+            $pdf = $this->actingAs($user)->get(route('reports.pdf'))->assertOk()->getContent();
+            $this->assertStringContainsString('/Subtype /Image', $pdf, $user->role->value.' PDF has no crest');
+        }
+    }
+
+    public function test_needs_attention_is_role_aware_and_hidden_when_there_is_nothing_to_flag(): void
+    {
+        foreach ([$this->lecturer, $this->hod, $this->dean, $this->finance] as $user) {
+            $this->actingAs($user)->get(route('reports.show'))->assertOk()->assertDontSee('Needs attention');
+        }
+
+        $waiting = $this->claim($this->lecturer, 'submitted', 12000);
+        $this->claim($this->lecturer, 'rejected', 5000);
+        $deanClaim = $this->claim($this->otherLecturer, 'hod_approved', 8000, attributes: ['hod_at' => Carbon::now()->subDays(12)]);
+        $payClaim = $this->claim($this->otherLecturer, 'dean_approved', 9000, attributes: ['dean_at' => Carbon::now()->subDays(20)]);
+
+        $this->actingAs($this->lecturer)->get(route('reports.show'))->assertSee('Needs attention')
+            ->assertSee("Your oldest unpaid claim, {$waiting->reference}, has been waiting 30 days.")
+            ->assertSee('One claim was returned for changes. Fix it and submit it again.');
+
+        $this->actingAs($this->hod)->get(route('reports.show'))->assertSee('Needs attention')
+            ->assertSee("Claim {$waiting->reference} from Lecturer One has been waiting for you for 30 days.")
+            ->assertSee('One claim is returned to its lecturer and not submitted again yet.');
+
+        $this->actingAs($this->dean)->get(route('reports.show'))->assertSee('Needs attention')
+            ->assertSee("Claim {$deanClaim->reference} from Lecturer Two has been waiting for you for 12 days.");
+
+        $this->actingAs($this->finance)->get(route('reports.show'))->assertSee('Needs attention')
+            ->assertSee('1 claim worth MWK 9,000.00 has waited more than 7 days for payment. The oldest is '.$payClaim->reference.', 20 days.');
+
+        foreach ([$this->lecturer, $this->hod, $this->dean, $this->finance] as $user) {
+            $this->assertLessThanOrEqual(3, count($this->report($user)['attention']));
+        }
+    }
+
+    public function test_a_claim_waiting_seven_days_or_less_is_not_flagged(): void
+    {
+        $this->claim($this->lecturer, 'submitted', 12000, attributes: ['submitted_at' => Carbon::now()->subDays(7)]);
+        $this->claim($this->otherLecturer, 'dean_approved', 9000, attributes: ['dean_at' => Carbon::now()->subDays(7)]);
+
+        $this->assertSame([], $this->report($this->lecturer)['attention']);
+        $this->assertSame([], $this->report($this->hod)['attention']);
+        $this->assertSame([], $this->report($this->finance)['attention']);
+    }
+
+    public function test_the_dean_report_has_the_headline_figures_the_hod_has(): void
+    {
+        $this->claim($this->lecturer, 'submitted', 12000);
+        $this->claim($this->lecturer, 'rejected', 5000);
+
+        $body = $this->report($this->dean);
+        $this->assertSame(2, $body['totals']['claims']);
+        $this->assertSame(1, $body['rejection_count']);
+
+        $this->actingAs($this->dean)->get(route('reports.show'))->assertOk()
+            ->assertSeeInOrder(['Headline figures', 'Claims waiting for the Dean', 'Claims in the school', 'Total hours', 'Total amount', 'Rejections'])
+            ->assertSee('MWK 17,000.00');
+    }
+
+    public function test_change_against_the_previous_month_shows_only_when_there_is_something_to_compare(): void
+    {
+        $this->claim($this->lecturer, 'submitted', 40000, '2026-10-10');
+        $this->claim($this->lecturer, 'submitted', 60000, '2026-11-05');
+        $this->claim($this->lecturer, 'submitted', 10000, '2026-11-06');
+
+        foreach ([$this->hod, $this->dean] as $user) {
+            $page = $this->actingAs($user)->get(route('reports.show', ['month' => '2026-11']))->assertOk();
+            $page->assertSee('up 75% from October 2026')->assertSee('up 1 from October 2026');
+
+            // Nothing before October, and no month at all: no comparison.
+            $this->actingAs($user)->get(route('reports.show', ['month' => '2026-10']))->assertOk()->assertDontSee('from September 2026');
+            $this->actingAs($user)->get(route('reports.show'))->assertOk()->assertDontSee(' from October 2026');
+        }
+
+        $this->assertNull($this->report($this->hod)['change']);
+        $this->assertSame(['current' => 2, 'previous' => 1], $this->report($this->hod, new ReportFilters(month: '2026-11'))['change']['claims']);
+    }
+
+    public function test_the_hod_report_has_the_average_days_per_stage_section(): void
+    {
+        $this->claim($this->lecturer, 'paid', 30000, attributes: ['paid_at' => Carbon::now()->subDays(5)]);
+
+        $this->actingAs($this->hod)->get(route('reports.show'))->assertOk()
+            ->assertSee('Average days per stage')
+            ->assertSee('Counts completed stages only')
+            ->assertSee('based on 1 claim');
+    }
+
+    public function test_negative_or_missing_durations_show_a_dash_not_a_number(): void
+    {
+        // Paid 40 days ago but submitted 30 days ago: impossible, so left out of the averages.
+        $this->claim($this->lecturer, 'paid', 30000, attributes: ['paid_at' => Carbon::now()->subDays(40)]);
+
+        $this->assertNull($this->report($this->lecturer)['average_days_to_paid']);
+        $this->assertSame(0, $this->report($this->lecturer)['average_days_to_paid_count']);
+        $this->assertNull($this->report($this->dean)['stage_days']['Finance']);
+
+        $page = $this->actingAs($this->hod)->get(route('reports.show'))->assertOk();
+        $page->assertDontSee('-10 days')->assertSee('- (no completed claims)');
+        $this->assertMatchesRegularExpression('#Average days from submitted to paid</td><td class="value">-</td>#', $page->getContent());
+    }
+
+    public function test_counts_are_charts_only_and_amounts_keep_their_table(): void
+    {
+        $this->claim($this->lecturer, 'paid', 30000, attributes: ['paid_at' => Carbon::now()->subDays(5)]);
+        $this->claim($this->lecturer, 'submitted', 12000);
+
+        // Status and stage counts are drawn once, as bars, with no repeating table.
+        foreach ([$this->lecturer, $this->hod] as $user) {
+            $html = $this->actingAs($user)->get(route('reports.show'))->getContent();
+            $this->assertStringNotContainsString('<thead><tr><th>Status</th><th class="num">Claims</th></tr></thead>', $html);
+            $this->assertStringContainsString('Claims per status', $html);
+        }
+
+        $html = $this->actingAs($this->dean)->get(route('reports.show'))->getContent();
+        $this->assertStringNotContainsString('<td class="label">With the HOD</td>', $html);
+        $this->assertStringNotContainsString('<td class="label">HOD</td>', $html);
+
+        // Money and hours keep their tables beside the chart.
+        $this->assertStringContainsString('<th class="num">Amount</th>', $html);
+        $this->assertStringContainsString('Amount per department, largest first, in MWK', $html);
+        $this->assertStringContainsString('<td class="label">Teaching</td>', $html);
+    }
+
+    public function test_titles_and_empty_messages_use_the_plain_wording(): void
+    {
+        foreach ([$this->lecturer, $this->hod, $this->dean, $this->finance] as $user) {
+            $this->actingAs($user)->get(route('reports.show'))->assertOk()
+                ->assertSee('Paid by month')->assertDontSee('Paid by month paid');
+        }
+
+        $this->actingAs($this->finance)->get(route('reports.show'))->assertSee('Nothing awaiting payment')->assertDontSee('Backlog list');
+
+        $this->claim($this->lecturer, 'dean_approved', 9000);
+        $this->actingAs($this->finance)->get(route('reports.show'))->assertDontSee('Nothing awaiting payment')->assertSee('Backlog list, oldest first');
+    }
+
+    public function test_sections_are_kept_together_and_headings_never_stand_alone_in_the_pdf_styles(): void
+    {
+        $this->claim($this->lecturer, 'paid', 30000, attributes: ['paid_at' => Carbon::now()->subDays(5)]);
+
+        foreach ([$this->lecturer, $this->hod, $this->dean, $this->finance] as $user) {
+            $html = $this->actingAs($user)->get(route('reports.show'))->getContent();
+
+            $this->assertStringContainsString('.report .keep { page-break-inside: avoid; }', $html);
+            $this->assertStringContainsString('page-break-after: avoid;', $html);
+            $this->assertStringContainsString('<div class="keep">', $html);
+            // The chart and its table share one kept block under the heading.
+            $this->assertMatchesRegularExpression('#<div class="keep">\s*<h2>Paid by month</h2>.*?rb-wrap.*?<table>#s', $html, $user->role->value);
+        }
+    }
+
+    public function test_the_lecturer_report_has_the_crest_headline_and_plain_headings(): void
+    {
+        $this->claim($this->lecturer, 'paid', 30000, attributes: ['paid_at' => Carbon::now()->subDays(5)]);
+
+        $this->actingAs($this->lecturer)->get(route('reports.show'))->assertOk()
+            ->assertSee(asset('images/MUBAS new logo-pdf.png'), false)
+            ->assertSeeInOrder(['Headline figures', 'Claims by status', 'Paid by month', 'All claims']);
     }
 }

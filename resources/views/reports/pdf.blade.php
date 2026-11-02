@@ -10,12 +10,26 @@
     .masthead .org { font-size: 11px; font-weight: bold; letter-spacing: 1px; color: #1c1669; }
     .masthead h1 { font-size: 17px; margin: 2px 0 4px; }
     .masthead p { margin: 1px 0; color: #374151; }
+    .masthead-row { border-collapse: collapse; }
+    .masthead-row td { padding: 0; vertical-align: middle; }
+    .masthead-crest { width: 64px; }
 </style>
 </head>
 <body>
+    @php
+        $crestPath = public_path('images/MUBAS new logo-pdf.png');
+        $crest = file_exists($crestPath) ? 'data:image/png;base64,'.base64_encode(file_get_contents($crestPath)) : null;
+    @endphp
     <div class="masthead">
-        <div class="org">MUBAS</div>
-        <h1>{{ $report->title }}</h1>
+        <table class="masthead-row"><tr>
+            @if ($crest)
+                <td class="masthead-crest"><img src="{{ $crest }}" alt="MUBAS crest" width="56" height="56"></td>
+            @endif
+            <td>
+                <div class="org">MUBAS</div>
+                <h1>{{ $report->title }}</h1>
+            </td>
+        </tr></table>
         <p>{{ $report->scope }}</p>
         <p>
             @foreach ($report->filterSummary as $label => $value){{ $label }}: {{ $value }}@if (! $loop->last) | @endif @endforeach

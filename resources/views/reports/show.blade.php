@@ -1,10 +1,13 @@
 <x-app-layout title="Reports">
 
     <div class="bg-white rounded-xl p-5 sm:p-6 border border-gray-100 flex flex-col sm:flex-row sm:items-start justify-between gap-4">
-        <div>
-            <p class="text-xs text-gray-500">{{ $report->scope }}</p>
-            <h1 class="text-xl font-bold text-gray-900 mt-0.5">{{ $report->title }}</h1>
-            <p class="text-sm text-gray-500 mt-1">Generated {{ $report->generatedAt->format('j F Y, H:i') }}</p>
+        <div class="flex items-center gap-4">
+            <img src="{{ asset('images/MUBAS new logo-pdf.png') }}" alt="MUBAS crest" width="60" height="60" class="h-[60px] w-[60px] shrink-0 object-contain">
+            <div>
+                <p class="text-xs text-gray-500">{{ $report->scope }}</p>
+                <h1 class="text-xl font-bold text-gray-900 mt-0.5">{{ $report->title }}</h1>
+                <p class="text-sm text-gray-500 mt-1">Generated {{ $report->generatedAt->format('j F Y, H:i') }}</p>
+            </div>
         </div>
         <a href="{{ route('reports.pdf', $filters->toQuery()) }}" class="min-h-11 inline-flex items-center justify-center gap-2 bg-[#1c1669] text-white text-sm font-medium px-4 rounded-md transition">
             <span class="material-symbols-outlined text-lg">picture_as_pdf</span> Download PDF

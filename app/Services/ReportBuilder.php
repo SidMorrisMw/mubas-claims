@@ -37,6 +37,9 @@ class ReportBuilder
 
     protected const WAITING_LIST_LIMIT = 10;
 
+    /** A claim waiting longer than this many days is flagged under "Needs attention". */
+    protected const ATTENTION_DAYS = 7;
+
     /** Semester groups of the user's whole scope, worked out once per build. */
     protected ?Collection $semesterGroups = null;
 
@@ -103,6 +106,7 @@ class ReportBuilder
         $last = $paid->filter(fn (Claim $c) => $c->paid_at)->sortByDesc(fn (Claim $c) => $c->paid_at->getTimestamp())->first();
 
         return [
+            'attention' => $this->lecturerAttention($claims, $pending),
             'paid_amount' => (float) $paid->sum('total_amount'),
             'pending_amount' => (float) $pending->sum('total_amount'),
             'average_days_to_paid' => $this->averageDaysToPaid($paid),
@@ -123,6 +127,90 @@ class ReportBuilder
                 'paid_on' => $c->paid_at?->timezone(ClaimDay::TIMEZONE)->format('j M Y'),
                 'payment_reference' => $c->paymentReference(),
             ])->values(),
+        ];
+    }
+
+    /**
+     * @param  Collection<int, Claim>  $claims
+     * @param  Collection<int, Claim>  $pending
+     * @return list<string>
+     */
+    protected function lecturerAttention(Collection $claims, Collection $pending): array
+    {
+        $notes = [];
+        $oldest = $pending->filter(fn (Claim $c) => $c->submitted_at)->sortBy(fn (Claim $c) => $c->submitted_at->getTimestamp())->first();
+
+        if ($oldest && ($days = $this->daysSince($oldest->submitted_at)) > self::ATTENTION_DAYS) {
+            $notes[] = "Your oldest unpaid claim, {$oldest->reference}, has been waiting {$days} days.";
+        }
+
+        $returned = $claims->where('status', ClaimStatus::Rejected)->whereNull('archived_at')->count();
+
+        if ($returned > 0) {
+            $notes[] = $returned === 1
+                ? 'One claim was returned for changes. Fix it and submit it again.'
+                : "{$returned} claims were returned for changes. Fix them and submit them again.";
+        }
+
+        return $notes;
+    }
+
+    /**
+     * Claims currently returned to lecturers and not removed from their list.
+     */
+    protected function returnedCount(User $user, ReportFilters $f): int
+    {
+        return $this->scope($user, $f)->where('claims.status', ClaimStatus::Rejected->value)->whereNull('claims.archived_at')->count();
+    }
+
+    /**
+     * @param  Collection<int, array{reference: string, lecturer: string, days: int}>  $waiting  oldest first
+     * @return list<string>
+     */
+    protected function approverAttention(Collection $waiting, string $who, int $returned): array
+    {
+        $notes = [];
+        $oldest = $waiting->first();
+
+        if ($oldest && $oldest['days'] > self::ATTENTION_DAYS) {
+            $notes[] = "Claim {$oldest['reference']} from {$oldest['lecturer']} has been waiting for {$who} for {$oldest['days']} days.";
+        }
+
+        if ($returned > 0) {
+            $notes[] = $returned === 1
+                ? 'One claim is returned to its lecturer and not submitted again yet.'
+                : "{$returned} claims are returned to their lecturers and not submitted again yet.";
+        }
+
+        return $notes;
+    }
+
+    /**
+     * Claims and amount for the chosen month against the month before it,
+     * or null when no month is chosen or nothing was claimed before.
+     *
+     * @return ?array{label: string, claims: array{current: int, previous: int}, amount: array{current: float, previous: float}}
+     */
+    protected function change(User $user, ReportFilters $f, int $claims, float $amount): ?array
+    {
+        $previous = $f->previousMonth();
+
+        if ($previous === null) {
+            return null;
+        }
+
+        $row = $this->scope($user, $previous)->toBase()
+            ->selectRaw('count(*) as claims, coalesce(sum(claims.total_amount), 0) as amount')
+            ->first();
+
+        if ($row === null || (int) $row->claims === 0) {
+            return null;
+        }
+
+        return [
+            'label' => Carbon::parse($previous->month.'-01')->format('F Y'),
+            'claims' => ['current' => $claims, 'previous' => (int) $row->claims],
+            'amount' => ['current' => $amount, 'previous' => (float) $row->amount],
         ];
     }
 
@@ -177,7 +265,15 @@ class ReportBuilder
             ->orderByDesc('decided_at')->orderByDesc('id')
             ->get();
 
+        $stageAverages = $this->stageAverages($this->scope($user, $f));
+        $totalClaims = (int) $perLecturer->sum('claims');
+        $totalAmount = (float) $perLecturer->sum('amount');
+
         return [
+            'attention' => $this->approverAttention($waiting, 'you', $this->returnedCount($user, $f)),
+            'change' => $this->change($user, $f, $totalClaims, $totalAmount),
+            'stage_days' => $stageAverages['days'],
+            'stage_days_claims' => $stageAverages['claims'],
             'waiting' => $waiting,
             'waiting_amount' => (float) $waiting->sum('amount'),
             'waiting_by_lecturer' => $waiting->groupBy('lecturer')
@@ -247,7 +343,20 @@ class ReportBuilder
 
         $stageAverages = $this->stageAverages($this->scope($user, $f));
 
+        $departmentTotals = [
+            'claims' => (int) $departments->sum('claims'),
+            'hours' => (float) $departments->sum('hours'),
+            'amount' => (float) $departments->sum('amount'),
+        ];
+
         return [
+            'attention' => $this->approverAttention($oldest, 'you', $this->returnedCount($user, $f)),
+            'change' => $this->change($user, $f, $departmentTotals['claims'], $departmentTotals['amount']),
+            'rejection_count' => ClaimApproval::query()
+                ->where('decision', ApprovalDecision::Rejected->value)
+                ->whereIn('claim_id', $this->scope($user, $f)->select('claims.id'))
+                ->count(),
+            'waiting_amount' => (float) $oldest->sum('amount'),
             'stages' => [
                 'With the HOD' => $open->get('submitted', 0),
                 'With the Dean' => $open->get('hod_approved', 0),
@@ -317,7 +426,17 @@ class ReportBuilder
             ])
             ->sortBy('department', SORT_NATURAL | SORT_FLAG_CASE)->values();
 
+        $overdue = $backlog->filter(fn (array $row) => $row['days'] > self::ATTENTION_DAYS);
+        $attention = [];
+
+        if ($overdue->isNotEmpty()) {
+            $oldest = $backlog->first();
+            $attention[] = $overdue->count().' '.($overdue->count() === 1 ? 'claim worth' : 'claims worth').' MWK '.number_format((float) $overdue->sum('amount'), 2)
+                ." {$this->waitedPhrase($overdue->count())} more than ".self::ATTENTION_DAYS." days for payment. The oldest is {$oldest['reference']}, {$oldest['days']} days.";
+        }
+
         return [
+            'attention' => $attention,
             'open_note' => $this->openNote($f),
             'backlog_count' => $backlog->count(),
             'backlog_amount' => (float) $backlog->sum('amount'),
@@ -495,8 +614,7 @@ class ReportBuilder
      */
     protected function averageDaysToPaid(Collection $paid): ?float
     {
-        $days = $paid->filter(fn (Claim $c) => $c->paid_at && $c->submitted_at)
-            ->map(fn (Claim $c) => ($c->paid_at->getTimestamp() - $c->submitted_at->getTimestamp()) / 86400);
+        $days = $this->daysToPaid($paid);
 
         return $days->isEmpty() ? null : round((float) $days->avg(), 1);
     }
@@ -504,7 +622,22 @@ class ReportBuilder
     /** How many claims averageDaysToPaid() is based on. */
     protected function averageDaysToPaidCount(Collection $paid): int
     {
-        return $paid->filter(fn (Claim $c) => $c->paid_at && $c->submitted_at)->count();
+        return $this->daysToPaid($paid)->count();
+    }
+
+    /**
+     * Days from submission to payment for each paid claim that has both
+     * dates. A payment dated before its submission is bad data and is left out.
+     *
+     * @param  Collection<int, Claim>  $paid
+     * @return Collection<int, float>
+     */
+    protected function daysToPaid(Collection $paid): Collection
+    {
+        return $paid->filter(fn (Claim $c) => $c->paid_at && $c->submitted_at)
+            ->map(fn (Claim $c) => ($c->paid_at->getTimestamp() - $c->submitted_at->getTimestamp()) / 86400)
+            ->filter(fn (float $days) => $days >= 0)
+            ->values();
     }
 
     /**
@@ -598,7 +731,9 @@ class ReportBuilder
             $days = $rows->map(function ($claim) use ($pair, $decided) {
                 [$from, $to] = $pair($claim, $decided->get($claim->id, collect()));
 
-                return $from && $to ? max(0, ($to->getTimestamp() - $from->getTimestamp()) / 86400) : null;
+                $taken = $from && $to ? ($to->getTimestamp() - $from->getTimestamp()) / 86400 : null;
+
+                return $taken !== null && $taken >= 0 ? $taken : null;
             })->filter(fn ($d) => $d !== null);
 
             return ['days' => $days->isEmpty() ? null : round((float) $days->avg(), 1), 'claims' => $days->count()];
@@ -614,6 +749,11 @@ class ReportBuilder
             'days' => array_map(fn (array $stage) => $stage['days'], $stages),
             'claims' => array_map(fn (array $stage) => $stage['claims'], $stages),
         ];
+    }
+
+    protected function waitedPhrase(int $count): string
+    {
+        return $count === 1 ? 'has waited' : 'have waited';
     }
 
     /**
