@@ -286,4 +286,29 @@ class ClaimFormLayoutAndLabelsTest extends TestCase
         $this->assertEqualsWithDelta(77.0, (int) $m[2] * 0.75, 3.0);
         $this->assertSame($m[1], $m[2]);
     }
+
+    public function test_a_claim_pdf_uses_the_small_crest_so_it_stays_light_for_a_draft_a_submitted_and_a_paid_claim(): void
+    {
+        $lecturer = $this->lecturer();
+        $row = ['source' => 'timetable', 'activity_type' => 'teaching', 'session_date' => '2026-08-03', 'day' => 'Monday', 'time' => '07:30 - 09:20', 'module_code' => 'CIS-DMS-321', 'module_name' => 'Database Systems', 'class_code' => 'BIS2', 'hours' => 2, 'confirmed' => true];
+        $builder = app(ClaimDocumentBuilder::class);
+
+        $claims = [
+            'draft' => $this->claim($lecturer, 'draft', '2026-08-01', '2026-08-31', [$row]),
+            'submitted' => $this->claim($lecturer, 'submitted', '2026-09-01', '2026-09-30', [array_merge($row, ['session_date' => '2026-09-07'])]),
+            'paid' => $this->claim($lecturer, 'paid', '2026-07-01', '2026-07-31', [array_merge($row, ['session_date' => '2026-07-06'])]),
+        ];
+
+        foreach ($claims as $status => $claim) {
+            $data = $builder->build($claim);
+
+            // The form shows the crest about an inch wide, so a 300px copy is plenty.
+            [$width] = getimagesizefromstring(base64_decode(substr($data->crestDataUri, strpos($data->crestDataUri, ',') + 1)));
+            $this->assertLessThanOrEqual(400, $width, "{$status} crest is {$width}px wide");
+
+            // The full-size crest alone made each of these about 300 KB.
+            $bytes = strlen($builder->pdf($data)->output());
+            $this->assertLessThan(100000, $bytes, "{$status} claim PDF is {$bytes} bytes");
+        }
+    }
 }

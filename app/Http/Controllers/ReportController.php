@@ -35,7 +35,10 @@ class ReportController extends Controller
         $filters = ReportFilters::fromRequest($request, $this->reports->hasDepartmentFilter($user));
         $report = $this->reports->build($user, $filters);
 
+        // Subsetting embeds only the glyphs used. Without it each DejaVu font is
+        // embedded whole and a text-only report weighs close to 900 KB.
         return Pdf::loadView('reports.pdf', ['report' => $report])
+            ->setOption('enable_font_subsetting', true)
             ->download('MUBAS-'.$user->role->value.'-report-'.$report->generatedAt->format('Y-m-d').'.pdf');
     }
 }

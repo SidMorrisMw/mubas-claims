@@ -245,6 +245,14 @@ class ClaimDocumentBuilder
      */
     protected function crestDataUri(): ?string
     {
+        // A 300px copy of the crest: the form shows it about 1 inch wide, and the
+        // full 1651px original alone made every claim PDF about 300 KB.
+        $path = public_path('images/MUBAS new logo-pdf.png');
+
+        if (file_exists($path)) {
+            return 'data:image/png;base64,'.base64_encode(file_get_contents($path));
+        }
+
         return $this->verification->crestDataUri();
     }
 

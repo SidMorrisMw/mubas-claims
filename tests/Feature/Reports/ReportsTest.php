@@ -611,4 +611,16 @@ class ReportsTest extends TestCase
             $this->assertStringStartsWith('%PDF', $response->getContent());
         }
     }
+
+    public function test_the_report_pdf_embeds_only_the_glyphs_it_uses_so_it_stays_small(): void
+    {
+        $this->claim($this->lecturer, 'paid', 30000, attributes: ['paid_at' => Carbon::now()->subDays(5)]);
+
+        foreach ([$this->lecturer, $this->hod, $this->dean, $this->finance] as $user) {
+            $pdf = $this->actingAs($user)->get(route('reports.pdf'))->assertOk()->getContent();
+
+            // Whole DejaVu fonts made this about 880 KB; subsetted it is about 30 KB.
+            $this->assertLessThan(150000, strlen($pdf), $user->role->value.' report PDF is '.strlen($pdf).' bytes');
+        }
+    }
 }
