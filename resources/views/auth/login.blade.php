@@ -5,8 +5,9 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="csrf-token" content="{{ csrf_token() }}">
     <title>{{ config('app.name') }} - Sign In</title>
-    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@24,400,0,0" />
     <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@24,400,0,0&display=block" />
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     @vite(['resources/css/app.css', 'resources/js/app.js'])
 </head>
@@ -18,11 +19,15 @@
         <div class="w-full md:w-[44%] p-7 sm:p-9 lg:p-8 flex flex-col justify-between">
 
             <div class="flex flex-col items-center text-center shrink-0">
-                <img
-                    src="{{ asset('images/MUBAS new logo.png') }}"
-                    alt="MUBAS Crest Logo"
-                    class="h-20 md:h-24 w-auto object-contain mb-3 md:mb-4"
-                >
+                <picture>
+                    <source type="image/webp" srcset="{{ asset('images/mubas-logo-192.webp') }}">
+                    <img
+                        src="{{ asset('images/mubas-logo-192.png') }}"
+                        alt="MUBAS Crest Logo"
+                        width="192" height="191"
+                        class="h-20 md:h-24 w-auto object-contain mb-3 md:mb-4"
+                    >
+                </picture>
                 <p class="text-base font-extrabold text-gray-900 mt-1">Payment Claims System</p>
             </div>
 
@@ -94,11 +99,18 @@
 
         <!-- Right: image panel -->
         <div class="hidden md:block flex-1 relative">
-            <img
-               src="{{ asset('images/lecturers-mubas.png') }}"
-                alt="MUBAS Campus"
-                class="absolute inset-0 w-full h-full object-cover object-center"
-            >
+            {{-- Only md+ screens match a <source>; below that the img keeps its 1px placeholder and the photo is never fetched. --}}
+            <picture>
+                <source media="(min-width: 768px)" type="image/webp" srcset="{{ asset('images/lecturers-mubas-800.webp') }}">
+                <source media="(min-width: 768px)" type="image/jpeg" srcset="{{ asset('images/lecturers-mubas-800.jpg') }}">
+                <img
+                    src="data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw=="
+                    alt="MUBAS Campus"
+                    width="800" height="1200"
+                    loading="lazy" decoding="async"
+                    class="absolute inset-0 w-full h-full object-cover object-center"
+                >
+            </picture>
             <div class="absolute inset-0 flex items-center justify-center p-6">
                 <div class="bg-[#1c1669] text-white font-bold uppercase tracking-widest text-xs lg:text-sm px-6 lg:px-8 py-4 rounded shadow-lg flex items-center gap-2.5 lg:gap-3 whitespace-nowrap">
                     <span>Submit</span>
