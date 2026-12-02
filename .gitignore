@@ -26,3 +26,14 @@ Homestead.json
 Homestead.yaml
 Thumbs.db
 commit_history.csv
+/database/*.sql
+/git_history.csv
+/gitLogs.csv
+/build.zip
+/public/build.zip
+/resources/views.zip
+/.env.testing
+/.env.browsercheck
+/README.mine.md
+/cleanup.patch
+/New Text Document.txt
